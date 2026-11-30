@@ -1,0 +1,5041 @@
+{
+ "schemaVersion": 1,
+ "generatedAt": "2026-11-30",
+ "gameBuild": "27009475",
+ "resources": {
+  "alcohol": {
+   "id": "alcohol",
+   "names": {
+    "en": "Alcohol",
+    "ru": "Алкоголь"
+   },
+   "unit": "t"
+  },
+  "alumina": {
+   "id": "alumina",
+   "names": {
+    "en": "Aluminum oxide",
+    "ru": "Глинозем"
+   },
+   "unit": "t"
+  },
+  "aluminium": {
+   "id": "aluminium",
+   "names": {
+    "en": "Aluminum",
+    "ru": "Алюминий"
+   },
+   "unit": "t"
+  },
+  "asphalt": {
+   "id": "asphalt",
+   "names": {
+    "en": "Asphalt",
+    "ru": "Асфальт"
+   },
+   "unit": "t"
+  },
+  "bauxite": {
+   "id": "bauxite",
+   "names": {
+    "en": "Bauxite",
+    "ru": "Бокситы"
+   },
+   "unit": "t"
+  },
+  "bitumen": {
+   "id": "bitumen",
+   "names": {
+    "en": "Bitumen",
+    "ru": "Битум"
+   },
+   "unit": "t"
+  },
+  "boards": {
+   "id": "boards",
+   "names": {
+    "en": "Boards",
+    "ru": "Доски"
+   },
+   "unit": "t"
+  },
+  "bricks": {
+   "id": "bricks",
+   "names": {
+    "en": "Bricks",
+    "ru": "Кирпичи"
+   },
+   "unit": "t"
+  },
+  "cement": {
+   "id": "cement",
+   "names": {
+    "en": "Cement",
+    "ru": "Цемент"
+   },
+   "unit": "t"
+  },
+  "chemicals": {
+   "id": "chemicals",
+   "names": {
+    "en": "Chemicals",
+    "ru": "Химикаты"
+   },
+   "unit": "t"
+  },
+  "clothes": {
+   "id": "clothes",
+   "names": {
+    "en": "Clothes",
+    "ru": "Одежда"
+   },
+   "unit": "t"
+  },
+  "coal": {
+   "id": "coal",
+   "names": {
+    "en": "Coal",
+    "ru": "Уголь"
+   },
+   "unit": "t"
+  },
+  "concrete": {
+   "id": "concrete",
+   "names": {
+    "en": "Concrete",
+    "ru": "Бетон"
+   },
+   "unit": "t"
+  },
+  "ecomponents": {
+   "id": "ecomponents",
+   "names": {
+    "en": "Electro comp.",
+    "ru": "Электродетали"
+   },
+   "unit": "t"
+  },
+  "eletric": {
+   "id": "eletric",
+   "names": {
+    "en": "Power",
+    "ru": "Электричество"
+   },
+   "unit": "MWh"
+  },
+  "eletronics": {
+   "id": "eletronics",
+   "names": {
+    "en": "Electronics",
+    "ru": "Электроника"
+   },
+   "unit": "t"
+  },
+  "explosives": {
+   "id": "explosives",
+   "names": {
+    "en": "Explosives",
+    "ru": "Взрывчатка"
+   },
+   "unit": "t"
+  },
+  "fabric": {
+   "id": "fabric",
+   "names": {
+    "en": "Fabric",
+    "ru": "Ткань"
+   },
+   "unit": "t"
+  },
+  "fertiliser": {
+   "id": "fertiliser",
+   "names": {
+    "en": "Fertilizer",
+    "ru": "Органические удобрения"
+   },
+   "unit": "t"
+  },
+  "fertiliser_liquid": {
+   "id": "fertiliser_liquid",
+   "names": {
+    "en": "Liquid fertilizer",
+    "ru": "Синтетические удобрения"
+   },
+   "unit": "t"
+  },
+  "food": {
+   "id": "food",
+   "names": {
+    "en": "Food",
+    "ru": "Пища"
+   },
+   "unit": "t"
+  },
+  "fuel": {
+   "id": "fuel",
+   "names": {
+    "en": "Fuel",
+    "ru": "Топливо"
+   },
+   "unit": "t"
+  },
+  "gravel": {
+   "id": "gravel",
+   "names": {
+    "en": "Gravel",
+    "ru": "Гравий"
+   },
+   "unit": "t"
+  },
+  "heat": {
+   "id": "heat",
+   "names": {
+    "en": "Heat",
+    "ru": "Тепло"
+   },
+   "unit": "m3"
+  },
+  "iron": {
+   "id": "iron",
+   "names": {
+    "en": "Iron",
+    "ru": "Железо"
+   },
+   "unit": "t"
+  },
+  "kerosene": {
+   "id": "kerosene",
+   "names": {},
+   "unit": "t"
+  },
+  "livestock": {
+   "id": "livestock",
+   "names": {
+    "en": "Livestock",
+    "ru": "Скот"
+   },
+   "unit": "t"
+  },
+  "lox": {
+   "id": "lox",
+   "names": {
+    "en": "Liquid Oxygen",
+    "ru": "Жидкий кислород"
+   },
+   "unit": "t"
+  },
+  "mcomponents": {
+   "id": "mcomponents",
+   "names": {
+    "en": "Mechanic comp.",
+    "ru": "Механ. детали"
+   },
+   "unit": "t"
+  },
+  "meat": {
+   "id": "meat",
+   "names": {
+    "en": "Meat",
+    "ru": "Мясо"
+   },
+   "unit": "t"
+  },
+  "nuclearfuel": {
+   "id": "nuclearfuel",
+   "names": {
+    "en": "Nuclear fuel",
+    "ru": "Ядерное топливо"
+   },
+   "unit": "t"
+  },
+  "nuclearfuelburned": {
+   "id": "nuclearfuelburned",
+   "names": {
+    "en": "Nuclear waste",
+    "ru": "Ядерные отходы"
+   },
+   "unit": "t"
+  },
+  "oil": {
+   "id": "oil",
+   "names": {
+    "en": "Oil",
+    "ru": "Нефть"
+   },
+   "unit": "t"
+  },
+  "plants": {
+   "id": "plants",
+   "names": {
+    "en": "Crops",
+    "ru": "Зерно"
+   },
+   "unit": "t"
+  },
+  "plastics": {
+   "id": "plastics",
+   "names": {
+    "en": "Plastics",
+    "ru": "Пластик"
+   },
+   "unit": "t"
+  },
+  "prefabpanels": {
+   "id": "prefabpanels",
+   "names": {
+    "en": "Prefab panels",
+    "ru": "Панели"
+   },
+   "unit": "t"
+  },
+  "rawbauxite": {
+   "id": "rawbauxite",
+   "names": {
+    "en": "Raw bauxite",
+    "ru": "Бокситы-сырцы"
+   },
+   "unit": "t"
+  },
+  "rawcoal": {
+   "id": "rawcoal",
+   "names": {
+    "en": "Coal ore",
+    "ru": "Уголь-сырец"
+   },
+   "unit": "t"
+  },
+  "rawgravel": {
+   "id": "rawgravel",
+   "names": {
+    "en": "Quarried stone",
+    "ru": "Камень"
+   },
+   "unit": "t"
+  },
+  "rawiron": {
+   "id": "rawiron",
+   "names": {
+    "en": "Iron ore",
+    "ru": "Железная руда"
+   },
+   "unit": "t"
+  },
+  "service_material": {
+   "id": "service_material",
+   "names": {
+    "en": "Service material",
+    "ru": "Ремкомплекты"
+   },
+   "unit": "t"
+  },
+  "steel": {
+   "id": "steel",
+   "names": {
+    "en": "Steel",
+    "ru": "Сталь"
+   },
+   "unit": "t"
+  },
+  "trains": {
+   "id": "trains",
+   "names": {
+    "en": "Trains",
+    "ru": "Поезда"
+   },
+   "unit": "other"
+  },
+  "uf6": {
+   "id": "uf6",
+   "names": {
+    "en": "UF6",
+    "ru": "Фторид урана"
+   },
+   "unit": "t"
+  },
+  "uranium": {
+   "id": "uranium",
+   "names": {
+    "en": "Uranium ore",
+    "ru": "Урановая руда"
+   },
+   "unit": "t"
+  },
+  "usagewater": {
+   "id": "usagewater",
+   "names": {
+    "en": "Waste water",
+    "ru": "Сточные воды"
+   },
+   "unit": "m3"
+  },
+  "vehicles": {
+   "id": "vehicles",
+   "names": {
+    "en": "Vehicles/containers",
+    "ru": "Техника/контейнеры"
+   },
+   "unit": "other"
+  },
+  "waste": {
+   "id": "waste",
+   "names": {
+    "en": "Waste",
+    "ru": "Отходы"
+   },
+   "unit": "t"
+  },
+  "waste_aluminium": {
+   "id": "waste_aluminium",
+   "names": {
+    "en": "Aluminum scrap",
+    "ru": "Алюминиевый лом"
+   },
+   "unit": "t"
+  },
+  "waste_ash": {
+   "id": "waste_ash",
+   "names": {
+    "en": "Ash",
+    "ru": "Зола"
+   },
+   "unit": "t"
+  },
+  "waste_bio": {
+   "id": "waste_bio",
+   "names": {
+    "en": "Biological waste",
+    "ru": "Биологические отходы"
+   },
+   "unit": "t"
+  },
+  "waste_burnable": {
+   "id": "waste_burnable",
+   "names": {
+    "en": "Burnable waste",
+    "ru": "Горючие отходы"
+   },
+   "unit": "t"
+  },
+  "waste_gravel": {
+   "id": "waste_gravel",
+   "names": {
+    "en": "Construction waste",
+    "ru": "Строительный мусор"
+   },
+   "unit": "t"
+  },
+  "waste_mixed": {
+   "id": "waste_mixed",
+   "names": {
+    "en": "Mixed waste",
+    "ru": "Смешанные отходы"
+   },
+   "unit": "t"
+  },
+  "waste_other": {
+   "id": "waste_other",
+   "names": {
+    "en": "Other waste",
+    "ru": "Прочие отходы"
+   },
+   "unit": "t"
+  },
+  "waste_plastic": {
+   "id": "waste_plastic",
+   "names": {
+    "en": "Plastic waste",
+    "ru": "Пластиковые отходы"
+   },
+   "unit": "t"
+  },
+  "waste_steel": {
+   "id": "waste_steel",
+   "names": {
+    "en": "Metal scrap",
+    "ru": "Железный лом"
+   },
+   "unit": "t"
+  },
+  "waste_toxic": {
+   "id": "waste_toxic",
+   "names": {
+    "en": "Hazardous waste",
+    "ru": "Опасные отходы"
+   },
+   "unit": "t"
+  },
+  "water": {
+   "id": "water",
+   "names": {
+    "en": "Water",
+    "ru": "Вода"
+   },
+   "unit": "m3"
+  },
+  "wood": {
+   "id": "wood",
+   "names": {
+    "en": "Wood",
+    "ru": "Древесина"
+   },
+   "unit": "t"
+  },
+  "yellowcake": {
+   "id": "yellowcake",
+   "names": {
+    "en": "Uranium oxide",
+    "ru": "Оксид урана"
+   },
+   "unit": "t"
+  }
+ },
+ "buildings": {
+  "dlc3:asphalt_plant": {
+   "id": "dlc3:asphalt_plant",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/asphalt_plant/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6169,
+   "names": {
+    "en": "Asphalt plant",
+    "ru": "Асфальтовый завод"
+   },
+   "workers": 5,
+   "production": [
+    {
+     "resource": "asphalt",
+     "perWorkerDay": 14
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "gravel",
+     "perWorkerDay": 12
+    },
+    {
+     "resource": "bitumen",
+     "perWorkerDay": 2
+    }
+   ],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 100
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OIL",
+     "capacity": 15
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 0.5
+    }
+   ]
+  },
+  "dlc3:brick_factory_small": {
+   "id": "dlc3:brick_factory_small",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/brick_factory_small/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6171,
+   "names": {
+    "en": "Brick factory",
+    "ru": "Кирпичный завод"
+   },
+   "workers": 30,
+   "production": [
+    {
+     "resource": "bricks",
+     "perWorkerDay": 0.5
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "coal",
+     "perWorkerDay": 0.35
+    }
+   ],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.7,
+     "withoutLighting": 0.6
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 75,
+     "resource": "coal"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 70
+    }
+   ]
+  },
+  "dlc3:cement_plant": {
+   "id": "dlc3:cement_plant",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/cement_plant/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6170,
+   "names": {
+    "en": "Cement plant",
+    "ru": "Цементный завод"
+   },
+   "workers": 20,
+   "production": [
+    {
+     "resource": "cement",
+     "perWorkerDay": 1.95
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "coal",
+     "perWorkerDay": 0.5625
+    },
+    {
+     "resource": "gravel",
+     "perWorkerDay": 5.25
+    }
+   ],
+   "electricity": {
+    "processMW": 0.06,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 75,
+     "resource": "coal"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 75,
+     "resource": "gravel"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_CEMENT",
+     "capacity": 70
+    }
+   ]
+  },
+  "dlc3:chemical_plant": {
+   "id": "dlc3:chemical_plant",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/chemical_plant/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6054,
+   "names": {
+    "en": "Chemical plant",
+    "ru": "Химический завод"
+   },
+   "workers": 200,
+   "production": [
+    {
+     "resource": "chemicals",
+     "perWorkerDay": 0.0135
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "gravel",
+     "perWorkerDay": 0.012
+    },
+    {
+     "resource": "wood",
+     "perWorkerDay": 0.014
+    },
+    {
+     "resource": "plants",
+     "perWorkerDay": 0.013
+    },
+    {
+     "resource": "oil",
+     "perWorkerDay": 0.02
+    },
+    {
+     "resource": "water",
+     "perWorkerDay": 0.17
+    }
+   ],
+   "electricity": {
+    "processMW": 0.75,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 30
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OIL",
+     "capacity": 60
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 30
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 30
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 30
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_WATER",
+     "capacity": 50
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_SEWAGE",
+     "capacity": 50
+    }
+   ]
+  },
+  "dlc3:clothing_factory": {
+   "id": "dlc3:clothing_factory",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/clothing_factory/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6352,
+   "names": {
+    "en": "Clothing factory",
+    "ru": "Швейная фабрика"
+   },
+   "workers": 80,
+   "production": [
+    {
+     "resource": "clothes",
+     "perWorkerDay": 0.0135
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "fabric",
+     "perWorkerDay": 0.027
+    }
+   ],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1.5,
+     "lighting": 1.25,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 30
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 15
+    }
+   ]
+  },
+  "dlc3:coal_processing": {
+   "id": "dlc3:coal_processing",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/coal_processing/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6162,
+   "names": {
+    "en": "Coal processing plant",
+    "ru": "Угольный комбинат"
+   },
+   "workers": 20,
+   "production": [
+    {
+     "resource": "coal",
+     "perWorkerDay": 8
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "rawcoal",
+     "perWorkerDay": 14
+    }
+   ],
+   "electricity": {
+    "processMW": 0.166,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 50
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 50
+    }
+   ]
+  },
+  "dlc3:concrete_plant": {
+   "id": "dlc3:concrete_plant",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/concrete_plant/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6168,
+   "names": {
+    "en": "Concrete plant",
+    "ru": "Бетонный завод"
+   },
+   "workers": 5,
+   "production": [
+    {
+     "resource": "concrete",
+     "perWorkerDay": 12
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "gravel",
+     "perWorkerDay": 9
+    },
+    {
+     "resource": "cement",
+     "perWorkerDay": 2
+    },
+    {
+     "resource": "water",
+     "perWorkerDay": 6
+    }
+   ],
+   "electricity": {
+    "processMW": 0.07,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 100
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_CEMENT",
+     "capacity": 20
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_WATER",
+     "capacity": 60
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_CONCRETE",
+     "capacity": 0.5
+    }
+   ]
+  },
+  "dlc3:distillery_old": {
+   "id": "dlc3:distillery_old",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/distillery_old/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6102,
+   "names": {
+    "en": "Distillery",
+    "ru": "Ликеро-водочный завод"
+   },
+   "workers": 100,
+   "production": [
+    {
+     "resource": "alcohol",
+     "perWorkerDay": 0.06
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "plants",
+     "perWorkerDay": 0.3
+    },
+    {
+     "resource": "water",
+     "perWorkerDay": 0.135
+    }
+   ],
+   "electricity": {
+    "processMW": 0.17,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 80
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 30
+    }
+   ]
+  },
+  "dlc3:distillery_small": {
+   "id": "dlc3:distillery_small",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/distillery_small/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6102,
+   "names": {
+    "en": "Distillery",
+    "ru": "Ликеро-водочный завод"
+   },
+   "workers": 35,
+   "production": [
+    {
+     "resource": "alcohol",
+     "perWorkerDay": 0.06
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "plants",
+     "perWorkerDay": 0.3
+    },
+    {
+     "resource": "water",
+     "perWorkerDay": 0.135
+    }
+   ],
+   "electricity": {
+    "processMW": 0.08,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 40
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 20
+    }
+   ]
+  },
+  "dlc3:electronic_components_factory": {
+   "id": "dlc3:electronic_components_factory",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/electronic_components_factory/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6355,
+   "names": {
+    "en": "Electrical components factory",
+    "ru": "Завод электродеталей"
+   },
+   "workers": 75,
+   "production": [
+    {
+     "resource": "ecomponents",
+     "perWorkerDay": 0.025
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "gravel",
+     "perWorkerDay": 0.03
+    },
+    {
+     "resource": "steel",
+     "perWorkerDay": 0.01
+    },
+    {
+     "resource": "chemicals",
+     "perWorkerDay": 0.008
+    }
+   ],
+   "yearFactors": {
+    "production": {
+     "p1": 1930,
+     "p2": 120,
+     "min": 0.2
+    },
+    "consumption": {
+     "p1": 1930,
+     "p2": 85,
+     "cap": 2
+    }
+   },
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1.4,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 30,
+     "resource": "gravel"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 15,
+     "resource": "steel"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 15,
+     "resource": "chemicals"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 20
+    }
+   ]
+  },
+  "dlc3:electronics_factory": {
+   "id": "dlc3:electronics_factory",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/electronics_factory/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6356,
+   "names": {
+    "en": "Electronics assembly hall",
+    "ru": "Завод электроники"
+   },
+   "workers": 150,
+   "production": [
+    {
+     "resource": "eletronics",
+     "perWorkerDay": 0.03
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "ecomponents",
+     "perWorkerDay": 0.01
+    },
+    {
+     "resource": "boards",
+     "perWorkerDay": 0.03
+    },
+    {
+     "resource": "mcomponents",
+     "perWorkerDay": 0.01
+    }
+   ],
+   "yearFactors": {
+    "production": {
+     "p1": 1930,
+     "p2": 110,
+     "min": 0.2
+    },
+    "consumption": {
+     "p1": 1930,
+     "p2": 100,
+     "cap": 2
+    }
+   },
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1.2,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 20,
+     "resource": "mcomponents"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 15,
+     "resource": "ecomponents"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 20,
+     "resource": "boards"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 70
+    }
+   ]
+  },
+  "dlc3:explosives_factory": {
+   "id": "dlc3:explosives_factory",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/explosives_factory/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 26365,
+   "names": {
+    "en": "Explosives factory",
+    "ru": "Завод взрывчатых веществ"
+   },
+   "workers": 75,
+   "production": [
+    {
+     "resource": "explosives",
+     "perWorkerDay": 0.015
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "chemicals",
+     "perWorkerDay": 0.01
+    },
+    {
+     "resource": "gravel",
+     "perWorkerDay": 0.03
+    },
+    {
+     "resource": "wood",
+     "perWorkerDay": 0.02
+    }
+   ],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 35
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 50
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 20
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 20
+    }
+   ]
+  },
+  "dlc3:fabric_factory": {
+   "id": "dlc3:fabric_factory",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/fabric_factory/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6351,
+   "names": {
+    "en": "Fabric factory",
+    "ru": "Ткацкая фабрика"
+   },
+   "workers": 100,
+   "production": [
+    {
+     "resource": "fabric",
+     "perWorkerDay": 0.05
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "plants",
+     "perWorkerDay": 0.2
+    },
+    {
+     "resource": "chemicals",
+     "perWorkerDay": 0.005
+    },
+    {
+     "resource": "water",
+     "perWorkerDay": 0.11
+    }
+   ],
+   "electricity": {
+    "processMW": 0.18,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 40
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_WATER",
+     "capacity": 20
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 15
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_SEWAGE",
+     "capacity": 20
+    }
+   ]
+  },
+  "dlc3:food_factory_old": {
+   "id": "dlc3:food_factory_old",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/food_factory_old/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6101,
+   "names": {
+    "en": "Food factory",
+    "ru": "Пищевой завод"
+   },
+   "workers": 150,
+   "production": [
+    {
+     "resource": "food",
+     "perWorkerDay": 0.1
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "plants",
+     "perWorkerDay": 0.25
+    },
+    {
+     "resource": "water",
+     "perWorkerDay": 0.05
+    }
+   ],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1.8,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 90
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 50
+    }
+   ]
+  },
+  "dlc3:food_factory_small": {
+   "id": "dlc3:food_factory_small",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/food_factory_small/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6101,
+   "names": {
+    "en": "Food factory",
+    "ru": "Пищевой завод"
+   },
+   "workers": 30,
+   "production": [
+    {
+     "resource": "food",
+     "perWorkerDay": 0.09
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "plants",
+     "perWorkerDay": 0.25
+    },
+    {
+     "resource": "water",
+     "perWorkerDay": 0.05
+    }
+   ],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 0.4,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 50
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 25
+    }
+   ]
+  },
+  "dlc3:h_woodcutting_post": {
+   "id": "dlc3:h_woodcutting_post",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/h_woodcutting_post/building.ini"
+   },
+   "kind": "mine",
+   "typeToken": "TYPE_MINE_WOOD",
+   "obsolete": false,
+   "nameId": 7001,
+   "names": {
+    "en": "Woodcutting post",
+    "ru": "Лесозаготовительная база"
+   },
+   "workers": 5,
+   "production": [
+    {
+     "resource": "wood",
+     "perWorkerDay": 6.25
+    }
+   ],
+   "consumption": [],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1
+    },
+    "totalAccuracy": "exact"
+   },
+   "vehicles": {
+    "workingNeeded": 5
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 50
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 12
+    }
+   ]
+  },
+  "dlc3:iron_processing": {
+   "id": "dlc3:iron_processing",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/iron_processing/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6161,
+   "names": {
+    "en": "Iron processing plant",
+    "ru": "Железорудный комбинат"
+   },
+   "workers": 8,
+   "production": [
+    {
+     "resource": "iron",
+     "perWorkerDay": 7
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "rawiron",
+     "perWorkerDay": 15
+    }
+   ],
+   "electricity": {
+    "processMW": 0.16,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 25
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 25
+    }
+   ]
+  },
+  "dlc3:livestock_farm": {
+   "id": "dlc3:livestock_farm",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/livestock_farm/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6104,
+   "names": {
+    "en": "Livestock farm",
+    "ru": "Мясной совхоз"
+   },
+   "workers": 35,
+   "production": [
+    {
+     "resource": "livestock",
+     "perWorkerDay": 0.2
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "plants",
+     "perWorkerDay": 0.4
+    },
+    {
+     "resource": "water",
+     "perWorkerDay": 0.25
+    }
+   ],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1,
+     "lighting": 1.3,
+     "withoutWorking": 0.7,
+     "withoutLighting": 0.6
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 50
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_LIVESTOCK",
+     "capacity": 25
+    }
+   ]
+  },
+  "dlc3:mechanical_components_factory": {
+   "id": "dlc3:mechanical_components_factory",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/mechanical_components_factory/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6357,
+   "names": {
+    "en": "Mechanical components factory",
+    "ru": "Завод механических деталей"
+   },
+   "workers": 40,
+   "production": [
+    {
+     "resource": "mcomponents",
+     "perWorkerDay": 0.1
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "steel",
+     "perWorkerDay": 0.15
+    }
+   ],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1.8,
+     "lighting": 1.2,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 40
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 35
+    }
+   ]
+  },
+  "dlc3:mine_coal": {
+   "id": "dlc3:mine_coal",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/mine_coal/building.ini"
+   },
+   "kind": "mine",
+   "typeToken": "TYPE_MINE_COAL",
+   "obsolete": false,
+   "nameId": 6159,
+   "names": {
+    "en": "Coal mine",
+    "ru": "Угольная шахта"
+   },
+   "workers": 100,
+   "production": [
+    {
+     "resource": "rawcoal",
+     "perWorkerDay": 4.2
+    }
+   ],
+   "consumption": [],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 0.7,
+     "lighting": 0.65
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 20
+    }
+   ]
+  },
+  "dlc3:mine_iron": {
+   "id": "dlc3:mine_iron",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/mine_iron/building.ini"
+   },
+   "kind": "mine",
+   "typeToken": "TYPE_MINE_IRON",
+   "obsolete": false,
+   "nameId": 6160,
+   "names": {
+    "en": "Iron mine",
+    "ru": "Железный рудник"
+   },
+   "workers": 125,
+   "production": [
+    {
+     "resource": "rawiron",
+     "perWorkerDay": 4
+    }
+   ],
+   "consumption": [],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 0.75,
+     "lighting": 0.65
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 20
+    }
+   ]
+  },
+  "dlc3:mine_uranium": {
+   "id": "dlc3:mine_uranium",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/mine_uranium/building.ini"
+   },
+   "kind": "mine",
+   "typeToken": "TYPE_MINE_URANIUM",
+   "obsolete": false,
+   "nameId": 6314,
+   "names": {
+    "en": "Uranium mine",
+    "ru": "Урановый рудник"
+   },
+   "workers": 75,
+   "production": [
+    {
+     "resource": "uranium",
+     "perWorkerDay": 0.75
+    }
+   ],
+   "consumption": [],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1.5,
+     "lighting": 1.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 20
+    }
+   ]
+  },
+  "dlc3:nuclear_fuel_plant": {
+   "id": "dlc3:nuclear_fuel_plant",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/nuclear_fuel_plant/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6317,
+   "names": {
+    "en": "Nuclear fuel fabrication",
+    "ru": "Завод ядерного топлива"
+   },
+   "workers": 50,
+   "production": [
+    {
+     "resource": "nuclearfuel",
+     "perWorkerDay": 0.0019
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "uf6",
+     "perWorkerDay": 0.008
+    },
+    {
+     "resource": "chemicals",
+     "perWorkerDay": 0.015
+    }
+   ],
+   "electricity": {
+    "processMW": 0.7,
+    "workerFactors": {
+     "living": 1
+    },
+    "loading": {
+     "loadingFactor": 4,
+     "unloadingFactor": 4
+    },
+    "totalAccuracy": "estimate"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 30
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_NUCLEAR1",
+     "capacity": 4
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_VEHICLES",
+     "capacity": 15
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_NUCLEAR2",
+     "capacity": 2
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_VEHICLES",
+     "capacity": 15
+    }
+   ]
+  },
+  "dlc3:prefab_factory": {
+   "id": "dlc3:prefab_factory",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/prefab_factory/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6172,
+   "names": {
+    "en": "Prefab panels factory",
+    "ru": "Завод бетонных панелей"
+   },
+   "workers": 50,
+   "production": [
+    {
+     "resource": "prefabpanels",
+     "perWorkerDay": 1.1
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "cement",
+     "perWorkerDay": 0.15
+    },
+    {
+     "resource": "gravel",
+     "perWorkerDay": 1
+    }
+   ],
+   "electricity": {
+    "processMW": 0.075,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_CEMENT",
+     "capacity": 25
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 70
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 120
+    }
+   ]
+  },
+  "dlc3:slaughterhouse": {
+   "id": "dlc3:slaughterhouse",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/slaughterhouse/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6105,
+   "names": {
+    "en": "Slaughterhouse",
+    "ru": "Мясокомбинат"
+   },
+   "workers": 35,
+   "production": [
+    {
+     "resource": "meat",
+     "perWorkerDay": 1.2
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "livestock",
+     "perWorkerDay": 3
+    }
+   ],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1.5
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_LIVESTOCK",
+     "capacity": 15
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COOLER",
+     "capacity": 7.5
+    }
+   ]
+  },
+  "dlc3:uranium_conversion": {
+   "id": "dlc3:uranium_conversion",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/uranium_conversion/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6316,
+   "names": {
+    "en": "Uranium conversion plant",
+    "ru": "Уранообогатительный комбинат"
+   },
+   "workers": 80,
+   "production": [
+    {
+     "resource": "uf6",
+     "perWorkerDay": 0.012
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "yellowcake",
+     "perWorkerDay": 0.025
+    },
+    {
+     "resource": "chemicals",
+     "perWorkerDay": 0.0026
+    }
+   ],
+   "electricity": {
+    "processMW": 0.8,
+    "workerFactors": {
+     "living": 1
+    },
+    "loading": {
+     "loadingFactor": 4,
+     "unloadingFactor": 4
+    },
+    "totalAccuracy": "estimate"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 70
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 30
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_NUCLEAR1",
+     "capacity": 4
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_VEHICLES",
+     "capacity": 15
+    }
+   ]
+  },
+  "dlc3:uranium_processing": {
+   "id": "dlc3:uranium_processing",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/uranium_processing/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6315,
+   "names": {
+    "en": "Uranium processing plant",
+    "ru": "Завод очистки урановой руды"
+   },
+   "workers": 60,
+   "production": [
+    {
+     "resource": "yellowcake",
+     "perWorkerDay": 0.0285
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "uranium",
+     "perWorkerDay": 0.6
+    }
+   ],
+   "electricity": {
+    "processMW": 0.6,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 100
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 50
+    }
+   ]
+  },
+  "dlc3:waste_gravel": {
+   "id": "dlc3:waste_gravel",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/waste_gravel/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 7565,
+   "names": {
+    "en": "Gravel recycling plant",
+    "ru": "Завод по переработке гравия"
+   },
+   "workers": 5,
+   "production": [
+    {
+     "resource": "gravel",
+     "perWorkerDay": 4
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "waste_gravel",
+     "perWorkerDay": 6
+    }
+   ],
+   "electricity": {
+    "processMW": 0.1,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "loading": {
+     "loadingFixedMW": 1,
+     "loadingFactor": 20
+    },
+    "totalAccuracy": "estimate"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 40
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 90
+    }
+   ]
+  },
+  "dlc3:water_well": {
+   "id": "dlc3:water_well",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/water_well/building.ini"
+   },
+   "kind": "mine",
+   "typeToken": "TYPE_MINE_WATER",
+   "obsolete": false,
+   "nameId": 7501,
+   "names": {
+    "en": "Big water well",
+    "ru": "Большая водозаборная скважина"
+   },
+   "workers": 8,
+   "production": [
+    {
+     "resource": "water",
+     "perWorkerDay": 240
+    }
+   ],
+   "consumption": [],
+   "electricity": {
+    "processMW": 0.105,
+    "workerFactors": {
+     "living": 1
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_WATER",
+     "capacity": 600
+    }
+   ]
+  },
+  "dlc3:water_well_small": {
+   "id": "dlc3:water_well_small",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/water_well_small/building.ini"
+   },
+   "kind": "mine",
+   "typeToken": "TYPE_MINE_WATER",
+   "obsolete": false,
+   "nameId": 7500,
+   "names": {
+    "en": "Small water well",
+    "ru": "Малая водозаборная скважина"
+   },
+   "workers": 5,
+   "production": [
+    {
+     "resource": "water",
+     "perWorkerDay": 50
+    }
+   ],
+   "consumption": [],
+   "electricity": {
+    "processMW": 0.035,
+    "workerFactors": {
+     "living": 1
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_WATER",
+     "capacity": 200
+    }
+   ]
+  },
+  "vanilla:alumina_plant": {
+   "id": "vanilla:alumina_plant",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/alumina_plant.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 26303,
+   "names": {
+    "en": "Alumina plant",
+    "ru": "Глиноземный завод"
+   },
+   "workers": 370,
+   "production": [
+    {
+     "resource": "alumina",
+     "perWorkerDay": 0.09
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "bauxite",
+     "perWorkerDay": 0.21
+    },
+    {
+     "resource": "coal",
+     "perWorkerDay": 0.08
+    },
+    {
+     "resource": "chemicals",
+     "perWorkerDay": 0.007
+    },
+    {
+     "resource": "water",
+     "perWorkerDay": 0.08
+    }
+   ],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 100,
+     "resource": "bauxite"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 100,
+     "resource": "coal"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 35
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_WATER",
+     "capacity": 65
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_CEMENT",
+     "capacity": 220
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_SEWAGE",
+     "capacity": 65
+    }
+   ]
+  },
+  "vanilla:aluminium_plant": {
+   "id": "vanilla:aluminium_plant",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/aluminium_plant.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 26304,
+   "names": {
+    "en": "Aluminum plant",
+    "ru": "Алюминиевый завод"
+   },
+   "workers": 350,
+   "production": [
+    {
+     "resource": "aluminium",
+     "perWorkerDay": 0.087
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "alumina",
+     "perWorkerDay": 0.15
+    },
+    {
+     "resource": "chemicals",
+     "perWorkerDay": 0.0072
+    }
+   ],
+   "electricity": {
+    "processMW": 2.35,
+    "workerFactors": {
+     "living": 1
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 45
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_CEMENT",
+     "capacity": 150
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 280
+    }
+   ]
+  },
+  "vanilla:animal_farm": {
+   "id": "vanilla:animal_farm",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/animal_farm.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6104,
+   "names": {
+    "en": "Livestock farm",
+    "ru": "Мясной совхоз"
+   },
+   "workers": 50,
+   "production": [
+    {
+     "resource": "livestock",
+     "perWorkerDay": 0.2
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "plants",
+     "perWorkerDay": 0.4
+    },
+    {
+     "resource": "water",
+     "perWorkerDay": 0.25
+    }
+   ],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1,
+     "lighting": 1.3,
+     "heating": 2,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 75
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_LIVESTOCK",
+     "capacity": 35
+    }
+   ]
+  },
+  "vanilla:asphalt_plant": {
+   "id": "vanilla:asphalt_plant",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/asphalt_plant.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6169,
+   "names": {
+    "en": "Asphalt plant",
+    "ru": "Асфальтовый завод"
+   },
+   "workers": 5,
+   "production": [
+    {
+     "resource": "asphalt",
+     "perWorkerDay": 29
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "gravel",
+     "perWorkerDay": 25
+    },
+    {
+     "resource": "bitumen",
+     "perWorkerDay": 4
+    }
+   ],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_OIL",
+     "capacity": 15
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 30
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 1
+    }
+   ]
+  },
+  "vanilla:bauxite_mine": {
+   "id": "vanilla:bauxite_mine",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/bauxite_mine.ini"
+   },
+   "kind": "mine",
+   "typeToken": "TYPE_MINE_BAUXITE",
+   "obsolete": false,
+   "nameId": 26301,
+   "names": {
+    "en": "Bauxite mine",
+    "ru": "Бокситовый рудник"
+   },
+   "workers": 45,
+   "production": [
+    {
+     "resource": "rawbauxite",
+     "perWorkerDay": 0.5
+    }
+   ],
+   "consumption": [],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1
+    },
+    "totalAccuracy": "exact"
+   },
+   "vehicles": {
+    "workingNeeded": 3
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 15
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OIL",
+     "capacity": 15
+    }
+   ]
+  },
+  "vanilla:bauxite_processing": {
+   "id": "vanilla:bauxite_processing",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/bauxite_processing.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 26302,
+   "names": {
+    "en": "Bauxite processing plant",
+    "ru": "Бокситообогатительный комбинат"
+   },
+   "workers": 25,
+   "production": [
+    {
+     "resource": "bauxite",
+     "perWorkerDay": 3
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "rawbauxite",
+     "perWorkerDay": 5
+    }
+   ],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 50
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 50
+    }
+   ]
+  },
+  "vanilla:brick_factory": {
+   "id": "vanilla:brick_factory",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/brick_factory.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": true,
+   "nameId": 6171,
+   "names": {
+    "en": "Brick factory",
+    "ru": "Кирпичный завод"
+   },
+   "workers": 75,
+   "production": [
+    {
+     "resource": "bricks",
+     "perWorkerDay": 0.68
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "coal",
+     "perWorkerDay": 0.45
+    }
+   ],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 75,
+     "resource": "coal"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 70
+    }
+   ]
+  },
+  "vanilla:brick_factory_v2": {
+   "id": "vanilla:brick_factory_v2",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/brick_factory_v2.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6171,
+   "names": {
+    "en": "Brick factory",
+    "ru": "Кирпичный завод"
+   },
+   "workers": 75,
+   "production": [
+    {
+     "resource": "bricks",
+     "perWorkerDay": 0.68
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "coal",
+     "perWorkerDay": 0.45
+    }
+   ],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 75,
+     "resource": "coal"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 70
+    }
+   ]
+  },
+  "vanilla:cement_plant": {
+   "id": "vanilla:cement_plant",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/cement_plant.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": true,
+   "nameId": 6170,
+   "names": {
+    "en": "Cement plant",
+    "ru": "Цементный завод"
+   },
+   "workers": 30,
+   "production": [
+    {
+     "resource": "cement",
+     "perWorkerDay": 2.7
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "coal",
+     "perWorkerDay": 0.75
+    },
+    {
+     "resource": "gravel",
+     "perWorkerDay": 7
+    }
+   ],
+   "electricity": {
+    "processMW": 0.1,
+    "workerFactors": {
+     "living": 1
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 75,
+     "resource": "coal"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 75,
+     "resource": "gravel"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_CEMENT",
+     "capacity": 70
+    }
+   ]
+  },
+  "vanilla:cement_plant_v2": {
+   "id": "vanilla:cement_plant_v2",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/cement_plant_v2.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": true,
+   "nameId": 6170,
+   "names": {
+    "en": "Cement plant",
+    "ru": "Цементный завод"
+   },
+   "workers": 30,
+   "production": [
+    {
+     "resource": "cement",
+     "perWorkerDay": 2.7
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "coal",
+     "perWorkerDay": 0.75
+    },
+    {
+     "resource": "gravel",
+     "perWorkerDay": 7
+    }
+   ],
+   "electricity": {
+    "processMW": 0.1,
+    "workerFactors": {
+     "living": 1
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 75,
+     "resource": "coal"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 75,
+     "resource": "gravel"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_CEMENT",
+     "capacity": 70
+    }
+   ]
+  },
+  "vanilla:cement_plant_v3": {
+   "id": "vanilla:cement_plant_v3",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/cement_plant_v3.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6170,
+   "names": {
+    "en": "Cement plant",
+    "ru": "Цементный завод"
+   },
+   "workers": 30,
+   "production": [
+    {
+     "resource": "cement",
+     "perWorkerDay": 2.7
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "coal",
+     "perWorkerDay": 0.75
+    },
+    {
+     "resource": "gravel",
+     "perWorkerDay": 7
+    }
+   ],
+   "electricity": {
+    "processMW": 0.1,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 75,
+     "resource": "coal"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 75,
+     "resource": "gravel"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_CEMENT",
+     "capacity": 70
+    }
+   ]
+  },
+  "vanilla:chemical_plant": {
+   "id": "vanilla:chemical_plant",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/chemical_plant.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6054,
+   "names": {
+    "en": "Chemical plant",
+    "ru": "Химический завод"
+   },
+   "workers": 60,
+   "production": [
+    {
+     "resource": "chemicals",
+     "perWorkerDay": 0.0135
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "gravel",
+     "perWorkerDay": 0.012
+    },
+    {
+     "resource": "wood",
+     "perWorkerDay": 0.014
+    },
+    {
+     "resource": "plants",
+     "perWorkerDay": 0.013
+    },
+    {
+     "resource": "oil",
+     "perWorkerDay": 0.02
+    },
+    {
+     "resource": "water",
+     "perWorkerDay": 0.17
+    }
+   ],
+   "electricity": {
+    "processMW": 0.24,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 10
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OIL",
+     "capacity": 20
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 10
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 10
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_WATER",
+     "capacity": 20
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 10
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_SEWAGE",
+     "capacity": 20
+    }
+   ]
+  },
+  "vanilla:clothing_factory": {
+   "id": "vanilla:clothing_factory",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/clothing_factory.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6352,
+   "names": {
+    "en": "Clothing factory",
+    "ru": "Швейная фабрика"
+   },
+   "workers": 80,
+   "production": [
+    {
+     "resource": "clothes",
+     "perWorkerDay": 0.015
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "fabric",
+     "perWorkerDay": 0.03
+    }
+   ],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1.5,
+     "lighting": 1.25,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 30
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 15
+    }
+   ]
+  },
+  "vanilla:coal_mine": {
+   "id": "vanilla:coal_mine",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/coal_mine.ini"
+   },
+   "kind": "mine",
+   "typeToken": "TYPE_MINE_COAL",
+   "obsolete": false,
+   "nameId": 6159,
+   "names": {
+    "en": "Coal mine",
+    "ru": "Угольная шахта"
+   },
+   "workers": 220,
+   "production": [
+    {
+     "resource": "rawcoal",
+     "perWorkerDay": 4.2
+    }
+   ],
+   "consumption": [],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1.4,
+     "lighting": 1.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 20
+    }
+   ]
+  },
+  "vanilla:coal_processing": {
+   "id": "vanilla:coal_processing",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/coal_processing.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6162,
+   "names": {
+    "en": "Coal processing plant",
+    "ru": "Угольный комбинат"
+   },
+   "workers": 30,
+   "production": [
+    {
+     "resource": "coal",
+     "perWorkerDay": 8
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "rawcoal",
+     "perWorkerDay": 14
+    }
+   ],
+   "electricity": {
+    "processMW": 0.25,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 100
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 100
+    }
+   ]
+  },
+  "vanilla:concrete_plant": {
+   "id": "vanilla:concrete_plant",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/concrete_plant.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": true,
+   "nameId": 6168,
+   "names": {
+    "en": "Concrete plant",
+    "ru": "Бетонный завод"
+   },
+   "workers": 5,
+   "production": [
+    {
+     "resource": "concrete",
+     "perWorkerDay": 35
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "gravel",
+     "perWorkerDay": 27
+    },
+    {
+     "resource": "cement",
+     "perWorkerDay": 6
+    },
+    {
+     "resource": "water",
+     "perWorkerDay": 17
+    }
+   ],
+   "electricity": {
+    "processMW": 0.2,
+    "workerFactors": {
+     "living": 1
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 80
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_CEMENT",
+     "capacity": 40
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_WATER",
+     "capacity": 60
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_CONCRETE",
+     "capacity": 0.5
+    }
+   ]
+  },
+  "vanilla:concrete_plant_v2": {
+   "id": "vanilla:concrete_plant_v2",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/concrete_plant_v2.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6168,
+   "names": {
+    "en": "Concrete plant",
+    "ru": "Бетонный завод"
+   },
+   "workers": 5,
+   "production": [
+    {
+     "resource": "concrete",
+     "perWorkerDay": 35
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "gravel",
+     "perWorkerDay": 27
+    },
+    {
+     "resource": "cement",
+     "perWorkerDay": 6
+    },
+    {
+     "resource": "water",
+     "perWorkerDay": 17
+    }
+   ],
+   "electricity": {
+    "processMW": 0.2,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 80
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_CEMENT",
+     "capacity": 40
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_WATER",
+     "capacity": 60
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_CONCRETE",
+     "capacity": 1
+    }
+   ]
+  },
+  "vanilla:distillery": {
+   "id": "vanilla:distillery",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/distillery.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6102,
+   "names": {
+    "en": "Distillery",
+    "ru": "Ликеро-водочный завод"
+   },
+   "workers": 100,
+   "production": [
+    {
+     "resource": "alcohol",
+     "perWorkerDay": 0.06
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "plants",
+     "perWorkerDay": 0.3
+    },
+    {
+     "resource": "water",
+     "perWorkerDay": 0.135
+    }
+   ],
+   "electricity": {
+    "processMW": 0.17,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 80
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 30
+    }
+   ]
+  },
+  "vanilla:eletronic_components_factory": {
+   "id": "vanilla:eletronic_components_factory",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/eletronic_components_factory.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6355,
+   "names": {
+    "en": "Electrical components factory",
+    "ru": "Завод электродеталей"
+   },
+   "workers": 150,
+   "production": [
+    {
+     "resource": "ecomponents",
+     "perWorkerDay": 0.025
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "plastics",
+     "perWorkerDay": 0.01
+    },
+    {
+     "resource": "steel",
+     "perWorkerDay": 0.01
+    },
+    {
+     "resource": "chemicals",
+     "perWorkerDay": 0.008
+    }
+   ],
+   "yearFactors": {
+    "production": {
+     "p1": 1960,
+     "p2": 120,
+     "min": 0.3
+    },
+    "consumption": {
+     "p1": 1960,
+     "p2": 85,
+     "cap": 1.7
+    }
+   },
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1.4,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 15,
+     "resource": "plastics"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 15,
+     "resource": "steel"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 15,
+     "resource": "chemicals"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 20
+    }
+   ]
+  },
+  "vanilla:eletronic_factory": {
+   "id": "vanilla:eletronic_factory",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/eletronic_factory.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6356,
+   "names": {
+    "en": "Electronics assembly hall",
+    "ru": "Завод электроники"
+   },
+   "workers": 150,
+   "production": [
+    {
+     "resource": "eletronics",
+     "perWorkerDay": 0.03
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "ecomponents",
+     "perWorkerDay": 0.01
+    },
+    {
+     "resource": "plastics",
+     "perWorkerDay": 0.015
+    },
+    {
+     "resource": "mcomponents",
+     "perWorkerDay": 0.01
+    }
+   ],
+   "yearFactors": {
+    "production": {
+     "p1": 1960,
+     "p2": 110,
+     "min": 0.3
+    },
+    "consumption": {
+     "p1": 1960,
+     "p2": 100,
+     "cap": 2
+    }
+   },
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1.2,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 20,
+     "resource": "mcomponents"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 15,
+     "resource": "ecomponents"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 20,
+     "resource": "plastics"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 70
+    }
+   ]
+  },
+  "vanilla:explosive_factory": {
+   "id": "vanilla:explosive_factory",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/explosive_factory.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 26365,
+   "names": {
+    "en": "Explosives factory",
+    "ru": "Завод взрывчатых веществ"
+   },
+   "workers": 75,
+   "production": [
+    {
+     "resource": "explosives",
+     "perWorkerDay": 0.015
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "chemicals",
+     "perWorkerDay": 0.01
+    },
+    {
+     "resource": "gravel",
+     "perWorkerDay": 0.03
+    },
+    {
+     "resource": "wood",
+     "perWorkerDay": 0.02
+    }
+   ],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 35
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 50
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 20
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 20
+    }
+   ]
+  },
+  "vanilla:fabric_factory": {
+   "id": "vanilla:fabric_factory",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/fabric_factory.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6351,
+   "names": {
+    "en": "Fabric factory",
+    "ru": "Ткацкая фабрика"
+   },
+   "workers": 100,
+   "production": [
+    {
+     "resource": "fabric",
+     "perWorkerDay": 0.05
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "plants",
+     "perWorkerDay": 0.2
+    },
+    {
+     "resource": "chemicals",
+     "perWorkerDay": 0.005
+    },
+    {
+     "resource": "water",
+     "perWorkerDay": 0.11
+    }
+   ],
+   "electricity": {
+    "processMW": 0.18,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 40
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_WATER",
+     "capacity": 20
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 15
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_SEWAGE",
+     "capacity": 20
+    }
+   ]
+  },
+  "vanilla:fertilizer": {
+   "id": "vanilla:fertilizer",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/fertilizer.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 7572,
+   "names": {
+    "en": "Composting plant",
+    "ru": "Завод органических удобрений"
+   },
+   "workers": 25,
+   "production": [
+    {
+     "resource": "fertiliser",
+     "perWorkerDay": 1
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "waste_bio",
+     "perWorkerDay": 1.2
+    },
+    {
+     "resource": "chemicals",
+     "perWorkerDay": 0.003
+    }
+   ],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_WASTE",
+     "capacity": 50,
+     "resource": "waste_bio"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 7,
+     "resource": "chemicals"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_WASTE",
+     "capacity": 32.5,
+     "resource": "waste_mixed"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_WASTE",
+     "capacity": 39,
+     "resource": "fertiliser"
+    }
+   ]
+  },
+  "vanilla:fertilizer_liquid": {
+   "id": "vanilla:fertilizer_liquid",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/fertilizer_liquid.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 7573,
+   "names": {
+    "en": "Synthetic fertilizer factory",
+    "ru": "Завод синтетических удобрений"
+   },
+   "workers": 25,
+   "production": [
+    {
+     "resource": "fertiliser_liquid",
+     "perWorkerDay": 0.7
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "chemicals",
+     "perWorkerDay": 0.0125
+    },
+    {
+     "resource": "water",
+     "perWorkerDay": 0.6
+    }
+   ],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_OIL",
+     "capacity": 75
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 15
+    }
+   ]
+  },
+  "vanilla:fertilizer_liquid_v2": {
+   "id": "vanilla:fertilizer_liquid_v2",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/fertilizer_liquid_v2.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 7573,
+   "names": {
+    "en": "Synthetic fertilizer factory",
+    "ru": "Завод синтетических удобрений"
+   },
+   "workers": 25,
+   "production": [
+    {
+     "resource": "fertiliser_liquid",
+     "perWorkerDay": 0.7
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "chemicals",
+     "perWorkerDay": 0.0125
+    },
+    {
+     "resource": "water",
+     "perWorkerDay": 0.6
+    }
+   ],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 15
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_WATER",
+     "capacity": 15
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OIL",
+     "capacity": 75
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_SEWAGE",
+     "capacity": 15
+    }
+   ]
+  },
+  "vanilla:food_factory": {
+   "id": "vanilla:food_factory",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/food_factory.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6101,
+   "names": {
+    "en": "Food factory",
+    "ru": "Пищевой завод"
+   },
+   "workers": 170,
+   "production": [
+    {
+     "resource": "food",
+     "perWorkerDay": 0.12
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "plants",
+     "perWorkerDay": 0.25
+    },
+    {
+     "resource": "water",
+     "perWorkerDay": 0.05
+    }
+   ],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1.5,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 90
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 50
+    }
+   ]
+  },
+  "vanilla:gravel_mine_big": {
+   "id": "vanilla:gravel_mine_big",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/gravel_mine_big.ini"
+   },
+   "kind": "mine",
+   "typeToken": "TYPE_MINE_GRAVEL",
+   "obsolete": false,
+   "nameId": 6155,
+   "names": {
+    "en": "Gravel quarry",
+    "ru": "Гравийный карьер"
+   },
+   "workers": 100,
+   "production": [
+    {
+     "resource": "rawgravel",
+     "perWorkerDay": 3.5
+    }
+   ],
+   "consumption": [],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 0.2,
+     "heating": 0.2
+    },
+    "loading": {
+     "loadingFactor": 5
+    },
+    "totalAccuracy": "estimate"
+   },
+   "vehicles": {
+    "workingNeeded": 3
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 100
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OIL",
+     "capacity": 30
+    }
+   ]
+  },
+  "vanilla:gravel_processing": {
+   "id": "vanilla:gravel_processing",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/gravel_processing.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6158,
+   "names": {
+    "en": "Gravel processing plant",
+    "ru": "Гравийно-сортировочный завод"
+   },
+   "workers": 15,
+   "production": [
+    {
+     "resource": "gravel",
+     "perWorkerDay": 5.5
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "rawgravel",
+     "perWorkerDay": 8
+    }
+   ],
+   "electricity": {
+    "processMW": 0.4,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 100
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 380
+    }
+   ]
+  },
+  "vanilla:gravel_processing_small": {
+   "id": "vanilla:gravel_processing_small",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/gravel_processing_small.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6158,
+   "names": {
+    "en": "Gravel processing plant",
+    "ru": "Гравийно-сортировочный завод"
+   },
+   "workers": 5,
+   "production": [
+    {
+     "resource": "gravel",
+     "perWorkerDay": 5.5
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "rawgravel",
+     "perWorkerDay": 8
+    }
+   ],
+   "electricity": {
+    "processMW": 0.15,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 10
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 145
+    }
+   ]
+  },
+  "vanilla:gravelmine": {
+   "id": "vanilla:gravelmine",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/gravelmine.ini"
+   },
+   "kind": "mine",
+   "typeToken": "TYPE_MINE_GRAVEL",
+   "obsolete": false,
+   "nameId": 6155,
+   "names": {
+    "en": "Gravel quarry",
+    "ru": "Гравийный карьер"
+   },
+   "workers": 40,
+   "production": [
+    {
+     "resource": "rawgravel",
+     "perWorkerDay": 3.5
+    }
+   ],
+   "consumption": [],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 0.2,
+     "heating": 0.2
+    },
+    "loading": {
+     "loadingFactor": 5
+    },
+    "totalAccuracy": "estimate"
+   },
+   "vehicles": {
+    "workingNeeded": 1
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 0.5
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OIL",
+     "capacity": 10
+    }
+   ]
+  },
+  "vanilla:iron_mine": {
+   "id": "vanilla:iron_mine",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/iron_mine.ini"
+   },
+   "kind": "mine",
+   "typeToken": "TYPE_MINE_IRON",
+   "obsolete": false,
+   "nameId": 6160,
+   "names": {
+    "en": "Iron mine",
+    "ru": "Железный рудник"
+   },
+   "workers": 250,
+   "production": [
+    {
+     "resource": "rawiron",
+     "perWorkerDay": 4
+    }
+   ],
+   "consumption": [],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1.5,
+     "lighting": 1.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 20
+    }
+   ]
+  },
+  "vanilla:iron_processing": {
+   "id": "vanilla:iron_processing",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/iron_processing.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6161,
+   "names": {
+    "en": "Iron processing plant",
+    "ru": "Железорудный комбинат"
+   },
+   "workers": 15,
+   "production": [
+    {
+     "resource": "iron",
+     "perWorkerDay": 7
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "rawiron",
+     "perWorkerDay": 15
+    }
+   ],
+   "electricity": {
+    "processMW": 0.28,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 100
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 100
+    }
+   ]
+  },
+  "vanilla:mechanical_components_factory": {
+   "id": "vanilla:mechanical_components_factory",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/mechanical_components_factory.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6357,
+   "names": {
+    "en": "Mechanical components factory",
+    "ru": "Завод механических деталей"
+   },
+   "workers": 150,
+   "production": [
+    {
+     "resource": "mcomponents",
+     "perWorkerDay": 0.1
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "steel",
+     "perWorkerDay": 0.15
+    }
+   ],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1.8,
+     "lighting": 1.2,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 40
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 35
+    }
+   ]
+  },
+  "vanilla:nuclear_fuel_plant": {
+   "id": "vanilla:nuclear_fuel_plant",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/nuclear_fuel_plant.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6317,
+   "names": {
+    "en": "Nuclear fuel fabrication",
+    "ru": "Завод ядерного топлива"
+   },
+   "workers": 50,
+   "production": [
+    {
+     "resource": "nuclearfuel",
+     "perWorkerDay": 0.0019
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "uf6",
+     "perWorkerDay": 0.008
+    },
+    {
+     "resource": "chemicals",
+     "perWorkerDay": 0.015
+    }
+   ],
+   "electricity": {
+    "processMW": 0.7,
+    "workerFactors": {
+     "living": 1
+    },
+    "loading": {
+     "loadingFactor": 4,
+     "unloadingFactor": 4
+    },
+    "totalAccuracy": "estimate"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 30
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_NUCLEAR1",
+     "capacity": 4
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_VEHICLES",
+     "capacity": 15
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_NUCLEAR2",
+     "capacity": 2
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_VEHICLES",
+     "capacity": 15
+    }
+   ]
+  },
+  "vanilla:oil_mine": {
+   "id": "vanilla:oil_mine",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/oil_mine.ini"
+   },
+   "kind": "mine",
+   "typeToken": "TYPE_MINE_OIL",
+   "obsolete": false,
+   "nameId": 6051,
+   "names": {
+    "en": "Pumpjack",
+    "ru": "Нефтяная скважина"
+   },
+   "workers": 0,
+   "production": [
+    {
+     "resource": "oil",
+     "perWorkerDay": 7
+    }
+   ],
+   "consumption": [],
+   "electricity": {
+    "processMW": 0.065,
+    "workerFactors": {
+     "living": 1
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_OIL",
+     "capacity": 15
+    }
+   ]
+  },
+  "vanilla:oil_rafinery": {
+   "id": "vanilla:oil_rafinery",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/oil_rafinery.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": true,
+   "nameId": 6053,
+   "names": {
+    "en": "Oil refinery",
+    "ru": "Нефтеперерабатывающий завод"
+   },
+   "workers": 500,
+   "production": [
+    {
+     "resource": "fuel",
+     "perWorkerDay": 0.25
+    },
+    {
+     "resource": "bitumen",
+     "perWorkerDay": 0.15
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "oil",
+     "perWorkerDay": 0.5
+    }
+   ],
+   "electricity": {
+    "processMW": 0.21,
+    "workerFactors": {
+     "living": 1
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_OIL",
+     "capacity": 450
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OIL",
+     "capacity": 340,
+     "resource": "fuel"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OIL",
+     "capacity": 250,
+     "resource": "bitumen"
+    }
+   ]
+  },
+  "vanilla:oil_rafinery_v2": {
+   "id": "vanilla:oil_rafinery_v2",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/oil_rafinery_v2.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6053,
+   "names": {
+    "en": "Oil refinery",
+    "ru": "Нефтеперерабатывающий завод"
+   },
+   "workers": 500,
+   "production": [
+    {
+     "resource": "fuel",
+     "perWorkerDay": 0.25
+    },
+    {
+     "resource": "bitumen",
+     "perWorkerDay": 0.15
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "oil",
+     "perWorkerDay": 0.5
+    }
+   ],
+   "electricity": {
+    "processMW": 0.21,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_OIL",
+     "capacity": 450
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OIL",
+     "capacity": 340,
+     "resource": "fuel"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OIL",
+     "capacity": 250,
+     "resource": "bitumen"
+    }
+   ]
+  },
+  "vanilla:panels_factory": {
+   "id": "vanilla:panels_factory",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/panels_factory.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": true,
+   "nameId": 6172,
+   "names": {
+    "en": "Prefab panels factory",
+    "ru": "Завод бетонных панелей"
+   },
+   "workers": 65,
+   "production": [
+    {
+     "resource": "prefabpanels",
+     "perWorkerDay": 1.1
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "cement",
+     "perWorkerDay": 0.15
+    },
+    {
+     "resource": "gravel",
+     "perWorkerDay": 1
+    }
+   ],
+   "electricity": {
+    "processMW": 0.1,
+    "workerFactors": {
+     "living": 1
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_CEMENT",
+     "capacity": 25
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 70
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 120
+    }
+   ]
+  },
+  "vanilla:panels_factory_v2": {
+   "id": "vanilla:panels_factory_v2",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/panels_factory_v2.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": true,
+   "nameId": 6172,
+   "names": {
+    "en": "Prefab panels factory",
+    "ru": "Завод бетонных панелей"
+   },
+   "workers": 65,
+   "production": [
+    {
+     "resource": "prefabpanels",
+     "perWorkerDay": 1.1
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "cement",
+     "perWorkerDay": 0.15
+    },
+    {
+     "resource": "gravel",
+     "perWorkerDay": 1
+    }
+   ],
+   "electricity": {
+    "processMW": 0.1,
+    "workerFactors": {
+     "living": 1
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_CEMENT",
+     "capacity": 25
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 70
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 120
+    }
+   ]
+  },
+  "vanilla:panels_factory_v3": {
+   "id": "vanilla:panels_factory_v3",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/panels_factory_v3.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6172,
+   "names": {
+    "en": "Prefab panels factory",
+    "ru": "Завод бетонных панелей"
+   },
+   "workers": 65,
+   "production": [
+    {
+     "resource": "prefabpanels",
+     "perWorkerDay": 1.1
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "cement",
+     "perWorkerDay": 0.15
+    },
+    {
+     "resource": "gravel",
+     "perWorkerDay": 1
+    }
+   ],
+   "electricity": {
+    "processMW": 0.1,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_CEMENT",
+     "capacity": 25
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 70
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 120
+    }
+   ]
+  },
+  "vanilla:plastics_factory": {
+   "id": "vanilla:plastics_factory",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/plastics_factory.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6354,
+   "names": {
+    "en": "Plastics factory",
+    "ru": "Завод пластмасс"
+   },
+   "workers": 60,
+   "production": [
+    {
+     "resource": "plastics",
+     "perWorkerDay": 0.11
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "chemicals",
+     "perWorkerDay": 0.05
+    },
+    {
+     "resource": "oil",
+     "perWorkerDay": 0.45
+    }
+   ],
+   "electricity": {
+    "processMW": 0.26,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 30
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OIL",
+     "capacity": 50
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 50
+    }
+   ]
+  },
+  "vanilla:sawmill": {
+   "id": "vanilla:sawmill",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/sawmill.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 7002,
+   "names": {
+    "en": "Sawmill",
+    "ru": "Лесопилка"
+   },
+   "workers": 20,
+   "production": [
+    {
+     "resource": "boards",
+     "perWorkerDay": 7
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "wood",
+     "perWorkerDay": 9
+    }
+   ],
+   "electricity": {
+    "processMW": 0.027,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "loading": {
+     "loadingFactor": 2,
+     "unloadingFactor": 2
+    },
+    "totalAccuracy": "estimate"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 60
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 50
+    }
+   ]
+  },
+  "vanilla:slaughterhouse": {
+   "id": "vanilla:slaughterhouse",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/slaughterhouse.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6105,
+   "names": {
+    "en": "Slaughterhouse",
+    "ru": "Мясокомбинат"
+   },
+   "workers": 50,
+   "production": [
+    {
+     "resource": "meat",
+     "perWorkerDay": 1.2
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "livestock",
+     "perWorkerDay": 3
+    }
+   ],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1.5,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_LIVESTOCK",
+     "capacity": 15
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COOLER",
+     "capacity": 7.5
+    }
+   ]
+  },
+  "vanilla:steel_mill": {
+   "id": "vanilla:steel_mill",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/steel_mill.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": true,
+   "nameId": 6353,
+   "names": {
+    "en": "Steel mill",
+    "ru": "Сталелитейный завод"
+   },
+   "workers": 500,
+   "production": [
+    {
+     "resource": "steel",
+     "perWorkerDay": 0.086
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "coal",
+     "perWorkerDay": 0.75
+    },
+    {
+     "resource": "iron",
+     "perWorkerDay": 0.4
+    }
+   ],
+   "electricity": {
+    "processMW": 0.19,
+    "workerFactors": {
+     "living": 1
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 150,
+     "resource": "iron"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 150,
+     "resource": "coal"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 150
+    }
+   ]
+  },
+  "vanilla:steel_mill_v2": {
+   "id": "vanilla:steel_mill_v2",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/steel_mill_v2.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6353,
+   "names": {
+    "en": "Steel mill",
+    "ru": "Сталелитейный завод"
+   },
+   "workers": 500,
+   "production": [
+    {
+     "resource": "steel",
+     "perWorkerDay": 0.086
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "coal",
+     "perWorkerDay": 0.75
+    },
+    {
+     "resource": "iron",
+     "perWorkerDay": 0.4
+    }
+   ],
+   "electricity": {
+    "processMW": 0.55,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 150,
+     "resource": "iron"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 150,
+     "resource": "coal"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 150
+    }
+   ]
+  },
+  "vanilla:uranium_conversion": {
+   "id": "vanilla:uranium_conversion",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/uranium_conversion.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6316,
+   "names": {
+    "en": "Uranium conversion plant",
+    "ru": "Уранообогатительный комбинат"
+   },
+   "workers": 80,
+   "production": [
+    {
+     "resource": "uf6",
+     "perWorkerDay": 0.012
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "yellowcake",
+     "perWorkerDay": 0.025
+    },
+    {
+     "resource": "chemicals",
+     "perWorkerDay": 0.0026
+    }
+   ],
+   "electricity": {
+    "processMW": 0.8,
+    "workerFactors": {
+     "living": 1
+    },
+    "loading": {
+     "loadingFactor": 4,
+     "unloadingFactor": 4
+    },
+    "totalAccuracy": "estimate"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 70
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 30
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_NUCLEAR1",
+     "capacity": 4
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_VEHICLES",
+     "capacity": 15
+    }
+   ]
+  },
+  "vanilla:uranium_mine": {
+   "id": "vanilla:uranium_mine",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/uranium_mine.ini"
+   },
+   "kind": "mine",
+   "typeToken": "TYPE_MINE_URANIUM",
+   "obsolete": false,
+   "nameId": 6314,
+   "names": {
+    "en": "Uranium mine",
+    "ru": "Урановый рудник"
+   },
+   "workers": 100,
+   "production": [
+    {
+     "resource": "uranium",
+     "perWorkerDay": 0.75
+    }
+   ],
+   "consumption": [],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1.5,
+     "lighting": 1.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 20
+    }
+   ]
+  },
+  "vanilla:uranium_processing": {
+   "id": "vanilla:uranium_processing",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/uranium_processing.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6315,
+   "names": {
+    "en": "Uranium processing plant",
+    "ru": "Завод очистки урановой руды"
+   },
+   "workers": 60,
+   "production": [
+    {
+     "resource": "yellowcake",
+     "perWorkerDay": 0.0285
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "uranium",
+     "perWorkerDay": 0.6
+    }
+   ],
+   "electricity": {
+    "processMW": 0.6,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "loading": {
+     "unloadingFactor": 0.6
+    },
+    "totalAccuracy": "estimate"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 100
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 50
+    }
+   ]
+  },
+  "vanilla:waste_aluminiumrecycling": {
+   "id": "vanilla:waste_aluminiumrecycling",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/waste_aluminiumrecycling.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 7571,
+   "names": {
+    "en": "Aluminum recycling plant",
+    "ru": "Завод по переработке алюминия"
+   },
+   "workers": 25,
+   "production": [
+    {
+     "resource": "aluminium",
+     "perWorkerDay": 0.5
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "waste_aluminium",
+     "perWorkerDay": 1
+    }
+   ],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 50
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 40
+    }
+   ]
+  },
+  "vanilla:waste_gravelrecycling": {
+   "id": "vanilla:waste_gravelrecycling",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/waste_gravelrecycling.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 7565,
+   "names": {
+    "en": "Gravel recycling plant",
+    "ru": "Завод по переработке гравия"
+   },
+   "workers": 15,
+   "production": [
+    {
+     "resource": "gravel",
+     "perWorkerDay": 4
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "waste_gravel",
+     "perWorkerDay": 6
+    }
+   ],
+   "electricity": {
+    "processMW": 0.3,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 40
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 270
+    }
+   ]
+  },
+  "vanilla:waste_plasticrecycling": {
+   "id": "vanilla:waste_plasticrecycling",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/waste_plasticrecycling.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 7564,
+   "names": {
+    "en": "Plastic recycling plant",
+    "ru": "Завод по переработке пластмасс"
+   },
+   "workers": 20,
+   "production": [
+    {
+     "resource": "plastics",
+     "perWorkerDay": 0.1
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "waste_plastic",
+     "perWorkerDay": 0.5
+    }
+   ],
+   "electricity": {
+    "processMW": 0.07,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 30
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 30
+    }
+   ]
+  },
+  "vanilla:waste_steelrecycling": {
+   "id": "vanilla:waste_steelrecycling",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/waste_steelrecycling.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 7570,
+   "names": {
+    "en": "Steel recycling plant",
+    "ru": "Завод по переработке стали"
+   },
+   "workers": 30,
+   "production": [
+    {
+     "resource": "steel",
+     "perWorkerDay": 0.65
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "waste_steel",
+     "perWorkerDay": 1.2
+    }
+   ],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 60
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 50
+    }
+   ]
+  },
+  "vanilla:water_to_water": {
+   "id": "vanilla:water_to_water",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/water_to_water.ini"
+   },
+   "kind": "mine",
+   "typeToken": "TYPE_MINE_WATER_SURFACE",
+   "obsolete": false,
+   "nameId": 7520,
+   "names": {
+    "en": "Surface water intake",
+    "ru": "Поверхностный водозабор"
+   },
+   "workers": 0,
+   "production": [
+    {
+     "resource": "water",
+     "perWorkerDay": 150
+    }
+   ],
+   "consumption": [],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_WATER",
+     "capacity": 3
+    }
+   ]
+  },
+  "vanilla:water_well_big": {
+   "id": "vanilla:water_well_big",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/water_well_big.ini"
+   },
+   "kind": "mine",
+   "typeToken": "TYPE_MINE_WATER",
+   "obsolete": false,
+   "nameId": 7501,
+   "names": {
+    "en": "Big water well",
+    "ru": "Большая водозаборная скважина"
+   },
+   "workers": 7,
+   "production": [
+    {
+     "resource": "water",
+     "perWorkerDay": 215
+    }
+   ],
+   "consumption": [],
+   "electricity": {
+    "processMW": 0.095,
+    "workerFactors": {
+     "living": 1
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_WATER",
+     "capacity": 500
+    }
+   ]
+  },
+  "vanilla:water_well_small": {
+   "id": "vanilla:water_well_small",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/water_well_small.ini"
+   },
+   "kind": "mine",
+   "typeToken": "TYPE_MINE_WATER",
+   "obsolete": false,
+   "nameId": 7500,
+   "names": {
+    "en": "Small water well",
+    "ru": "Малая водозаборная скважина"
+   },
+   "workers": 0,
+   "production": [
+    {
+     "resource": "water",
+     "perWorkerDay": 70
+    }
+   ],
+   "consumption": [],
+   "electricity": {
+    "processMW": 0.035,
+    "workerFactors": {
+     "living": 1
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_WATER",
+     "capacity": 280
+    }
+   ]
+  },
+  "vanilla:woodcutting_post": {
+   "id": "vanilla:woodcutting_post",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/woodcutting_post.ini"
+   },
+   "kind": "mine",
+   "typeToken": "TYPE_MINE_WOOD",
+   "obsolete": false,
+   "nameId": 7001,
+   "names": {
+    "en": "Woodcutting post",
+    "ru": "Лесозаготовительная база"
+   },
+   "workers": 10,
+   "production": [
+    {
+     "resource": "wood",
+     "perWorkerDay": 6.25
+    }
+   ],
+   "consumption": [],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 0.2,
+     "lighting": 0.6,
+     "heating": 0.2
+    },
+    "loading": {
+     "loadingFactor": 2,
+     "unloadingFactor": 2
+    },
+    "totalAccuracy": "estimate"
+   },
+   "vehicles": {
+    "workingNeeded": 3
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 50
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OIL",
+     "capacity": 20
+    }
+   ]
+  }
+ }
+}
