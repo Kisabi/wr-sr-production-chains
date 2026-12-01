@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "build-data": "tsx scripts/build-data.ts"
+    "build-data": "tsx scripts/build-data.ts",
+    "chain": "tsx scripts/chain.ts"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

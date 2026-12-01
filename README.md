@@ -3,7 +3,7 @@
 Калькулятор производственных цепочек для Workers & Resources: Soviet Republic. Данные берутся из ini-файлов игры.
 Production chains calculator for Workers & Resources: Soviet Republic. Data comes from the game's ini files.
 
-Статус: каркас проекта, расчётов пока нет. / Status: project scaffold, no calculations yet.
+Статус: минимальный интерфейс — ресурс, тонн в день, год, качество → здания, импорт, излишки. / Status: minimal UI — resource, tons per day, year, quality → buildings, import, surplus.
 
 ## Запуск локально / Running locally
 
@@ -13,6 +13,7 @@ npm run dev        # сервер разработки / dev server
 npm test           # тесты / tests
 npm run typecheck  # проверка типов / type check
 npm run build      # сборка в dist/ / production build
+npm run chain -- ecomponents 10 2053   # расчёт в консоли / chain in the console
 ```
 
 Нужен Node 22 (см. `.nvmrc`). / Node 22 required (see `.nvmrc`).
