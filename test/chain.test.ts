@@ -1,0 +1,315 @@
+import { describe, expect, it } from "vitest";
+import { calculateChain, emptyChainResult, producersOf, type ChainInput } from "../src/core/chain";
+import type { Building, GameData } from "../src/core/types";
+
+// Все здания — 10 рабочих без годовых токенов: perWorkerDay × 10 = т/день на здание.
+type Spec = {
+  kind?: Building["kind"];
+  out: Record<string, number>; // т/день на здание
+  in?: Record<string, number>;
+  obsolete?: boolean;
+  estimate?: boolean;
+};
+
+function building(id: string, s: Spec): Building {
+  const [src] = id.split(":");
+  return {
+    id,
+    source: src === "vanilla" ? { kind: "vanilla", path: id } : src === "dlc3" ? { kind: "dlc", dlc: "dlc3", path: id } : { kind: "workshop", path: id },
+    kind: s.kind ?? "factory",
+    typeToken: s.kind === "mine" ? "TYPE_MINE_TEST" : "TYPE_FACTORY",
+    obsolete: s.obsolete ?? false,
+    names: {},
+    workers: 10,
+    production: Object.entries(s.out).map(([resource, v]) => ({ resource, perWorkerDay: v / 10 })),
+    consumption: Object.entries(s.in ?? {}).map(([resource, v]) => ({ resource, perWorkerDay: v / 10 })),
+    electricity: {
+      processMW: 1,
+      workerFactors: { living: 1 },
+      totalAccuracy: s.estimate ? "estimate" : "exact",
+      ...(s.estimate ? { loading: { loadingFactor: 1 } } : {}),
+    },
+  };
+}
+
+function game(specs: Record<string, Spec>): GameData {
+  const buildings: Record<string, Building> = {};
+  for (const [id, s] of Object.entries(specs)) buildings[id] = building(id, s);
+  return { schemaVersion: 1, generatedAt: "2026-01-01", resources: {}, buildings };
+}
+
+function run(data: GameData, resource: string, perDay: number, extra: Partial<ChainInput> = {}) {
+  return calculateChain(data, { resource, perDay, year: 2053, quality: 1, recipe: {}, imports: [], ...extra });
+}
+
+const surplusOf = (r: ReturnType<typeof run>, res: string) => r.surplus.find((s) => s.resource === res)?.perDay;
+const importOf = (r: ReturnType<typeof run>, res: string) => r.imports.find((s) => s.resource === res)?.perDay;
+
+// A ← B ← C: A 1 т (ест 1.5 B), B 1 т (ест 2.5 C), C — шахта 2 т.
+const LINEAR = game({
+  "vanilla:a": { out: { A: 1 }, in: { B: 1.5 } },
+  "vanilla:b": { out: { B: 1 }, in: { C: 2.5 } },
+  "vanilla:c": { kind: "mine", out: { C: 2 } },
+});
+
+describe("линейная цепочка A ← B ← C", () => {
+  const r = run(LINEAR, "A", 2.5);
+
+  it("⌈n⌉ на каждом уровне", () => {
+    expect(r.nodes.A).toMatchObject({ demand: 2.5, n: 2.5, built: 3, producerId: "vanilla:a" });
+    expect(r.nodes.B).toMatchObject({ demand: 4.5, n: 4.5, built: 5 });
+    expect(r.nodes.C!.demand).toBeCloseTo(12.5, 10);
+    expect(r.nodes.C!.n).toBeCloseTo(6.25, 10);
+    expect(r.nodes.C!.built).toBe(7);
+  });
+
+  it("излишки на каждом уровне", () => {
+    expect(surplusOf(r, "A")).toBeCloseTo(0.5, 10);
+    expect(surplusOf(r, "B")).toBeCloseTo(0.5, 10);
+    expect(surplusOf(r, "C")).toBeCloseTo(1.5, 10);
+  });
+
+  it("здания и итоги", () => {
+    expect(r.buildings["vanilla:a"]!.count).toBe(3);
+    expect(r.buildings["vanilla:b"]!.count).toBe(5);
+    expect(r.buildings["vanilla:c"]!.count).toBe(7);
+    expect(r.totals.count).toBe(15);
+    expect(r.totals.workers).toBe(150);
+    expect(r.totals.waterPerDay).toBeCloseTo(3, 10);
+    expect(r.totals.processMW).toBe(15);
+    expect(r.totals.maxMW).toBeCloseTo(15 + 150 * 0.0005, 10);
+    expect(r.totals.maxMWhPerDay).toBeCloseTo((15 + 150 * 0.0005) * 60, 10);
+    expect(r.totals.accuracy).toBe("exact");
+    expect(r.imports).toEqual([]);
+    expect(r.warnings).toEqual([]);
+  });
+
+  it("дерево ссылается на узлы", () => {
+    expect(r.tree!.resource).toBe("A");
+    expect(r.tree!.perDay).toBe(2.5);
+    expect(r.tree!.inputs[0]!.resource).toBe("B");
+    expect(r.tree!.inputs[0]!.perDay).toBeCloseTo(4.5, 10);
+    expect(r.tree!.inputs[0]!.inputs[0]!.resource).toBe("C");
+    expect(r.tree!.inputs[0]!.inputs[0]!.inputs).toEqual([]);
+  });
+
+  it("результат сериализуется в JSON без потерь", () => {
+    expect(JSON.parse(JSON.stringify(r))).toEqual(r);
+  });
+
+  it("целое n не округляется лишний раз", () => {
+    const r2 = run(LINEAR, "A", 2);
+    expect(r2.nodes.A!.built).toBe(2);
+    expect(r2.nodes.B!.built).toBe(3);
+    expect(surplusOf(r2, "A")).toBeUndefined();
+  });
+});
+
+describe("агрегация спроса", () => {
+  // T ест X и Y; X ест 0.3 S, Y ест 0.4 S.
+  const data = game({
+    "vanilla:t": { out: { T: 1 }, in: { X: 1, Y: 1 } },
+    "vanilla:x": { out: { X: 1 }, in: { S: 0.3 } },
+    "vanilla:y": { out: { Y: 1 }, in: { S: 0.4 } },
+    "vanilla:s": { out: { S: 1 } },
+  });
+  const r = run(data, "T", 1);
+
+  it("два потребителя 0.3 и 0.4 завода → построен 1 завод S, не 2", () => {
+    expect(r.nodes.S!.demand).toBeCloseTo(0.7, 10);
+    expect(r.nodes.S!.n).toBeCloseTo(0.7, 10);
+    expect(r.nodes.S!.built).toBe(1);
+    expect(r.buildings["vanilla:s"]!.count).toBe(1);
+    expect(surplusOf(r, "S")).toBeCloseTo(0.3, 10);
+  });
+
+  it("в дереве S встречается в двух ветках со своими долями", () => {
+    const [x, y] = r.tree!.inputs;
+    expect(x!.inputs[0]).toMatchObject({ resource: "S" });
+    expect(x!.inputs[0]!.perDay).toBeCloseTo(0.3, 10);
+    expect(y!.inputs[0]!.perDay).toBeCloseTo(0.4, 10);
+  });
+});
+
+describe("побочный выход", () => {
+  // Q ест 1 P и 0.5 W; завод P даёт ещё 0.5 W; у W свой завод.
+  const data = game({
+    "vanilla:q": { out: { Q: 1 }, in: { P: 1, W: 0.5 } },
+    "vanilla:p": { out: { P: 1, W: 0.5 } },
+    "vanilla:w": { out: { W: 1 } },
+  });
+  const r = run(data, "Q", 1);
+
+  it("producersOf включает здание, где ресурс побочный", () => {
+    expect(producersOf(data, "W").map((b) => b.id)).toEqual(["vanilla:p", "vanilla:w"]);
+  });
+
+  it("по умолчанию предпочитается здание, где ресурс — первая строка production", () => {
+    expect(r.nodes.W!.producerId).toBe("vanilla:w");
+    expect(run(data, "Q", 1, { recipe: { W: "vanilla:p" } }).nodes.W!.producerId).toBe("vanilla:p");
+  });
+
+  it("если первой строкой ресурс нигде не идёт — выбор среди всех", () => {
+    const only = game({ "vanilla:p": { out: { P: 1, W: 0.5 } } });
+    expect(run(only, "W", 1).nodes.W!.producerId).toBe("vanilla:p");
+  });
+
+  it("идёт в излишки и спрос не покрывает", () => {
+    expect(r.nodes.W!.built).toBe(1);
+    expect(r.buildings["vanilla:w"]!.count).toBe(1);
+    // 0.5 от завода W сверх спроса + 0.5 побочного от завода P.
+    expect(surplusOf(r, "W")).toBeCloseTo(1.0, 10);
+    expect(surplusOf(r, "P")).toBeUndefined();
+  });
+});
+
+describe("цикл", () => {
+  // A ест B, B ест A.
+  const data = game({
+    "vanilla:a": { out: { A: 1 }, in: { B: 1 } },
+    "vanilla:b": { out: { B: 1 }, in: { A: 0.5 } },
+  });
+  const r = run(data, "A", 1);
+
+  it("замыкающий поток → импорт + предупреждение, без бесконечной рекурсии", () => {
+    expect(r.nodes.A!.built).toBe(1);
+    expect(r.nodes.B!.built).toBe(1);
+    expect(importOf(r, "A")).toBeCloseTo(0.5, 10);
+    expect(r.nodes.A!.importPerDay).toBeCloseTo(0.5, 10);
+    expect(r.nodes.A!.demand).toBe(1); // цикловая часть в спрос не входит
+    expect(r.warnings).toEqual([expect.objectContaining({ code: "cycle", resource: "A" })]);
+    const back = r.tree!.inputs[0]!.inputs[0]!;
+    expect(back).toMatchObject({ resource: "A", cycle: true, isImport: true, inputs: [] });
+  });
+
+  it("здание, потребляющее свой же выпуск", () => {
+    const self = game({ "vanilla:s": { out: { S: 1 }, in: { S: 0.2 } } });
+    const rs = run(self, "S", 1);
+    expect(rs.nodes.S!.built).toBe(1);
+    expect(importOf(rs, "S")).toBeCloseTo(0.2, 10);
+    expect(rs.warnings[0]!.code).toBe("cycle");
+  });
+});
+
+describe("импорт", () => {
+  it("ресурс в imports не раскрывается", () => {
+    const r = run(LINEAR, "A", 2.5, { imports: ["B"] });
+    expect(r.nodes.B).toMatchObject({ isImport: true, producerId: null, built: 0, demand: 4.5, importPerDay: 4.5 });
+    expect(r.nodes.C).toBeUndefined();
+    expect(r.imports).toEqual([{ resource: "B", perDay: 4.5 }]);
+    expect(r.buildings["vanilla:b"]).toBeUndefined();
+    expect(r.tree!.inputs[0]).toMatchObject({ resource: "B", isImport: true, inputs: [] });
+  });
+
+  it("ресурс без производителя — лист-импорт без предупреждения", () => {
+    const data = game({ "vanilla:a": { out: { A: 1 }, in: { ore: 2 } } });
+    const r = run(data, "A", 1);
+    expect(r.imports).toEqual([{ resource: "ore", perDay: 2 }]);
+    expect(r.warnings).toEqual([]);
+  });
+
+  it("производитель с нулевым выпуском — импорт с предупреждением", () => {
+    const data = game({ "vanilla:a": { out: { A: 1 }, in: { Z: 1 } }, "vanilla:z": { kind: "mine", out: { Z: 1 } } });
+    const r = run(data, "A", 1, { quality: 0 });
+    expect(r.nodes.Z).toMatchObject({ isImport: true, producerId: null });
+    expect(r.warnings).toEqual([expect.objectContaining({ code: "zeroOutput", resource: "Z" })]);
+    expect(importOf(r, "Z")).toBe(1);
+  });
+});
+
+describe("несколько производителей", () => {
+  const data = game({
+    "dlc3:m1": { out: { M: 2 } },
+    "vanilla:m0": { out: { M: 1 }, obsolete: true },
+    "vanilla:m2": { out: { M: 1 } },
+  });
+
+  it("producersOf отсортирован по id, obsolete — по флагу", () => {
+    expect(producersOf(data, "M").map((b) => b.id)).toEqual(["dlc3:m1", "vanilla:m2"]);
+    expect(producersOf(data, "M", { includeObsolete: true }).map((b) => b.id)).toEqual(["dlc3:m1", "vanilla:m0", "vanilla:m2"]);
+  });
+
+  it("по умолчанию — первое vanilla без obsolete", () => {
+    expect(run(data, "M", 1).nodes.M!.producerId).toBe("vanilla:m2");
+  });
+
+  it("выбор по recipe", () => {
+    const r = run(data, "M", 3, { recipe: { M: "dlc3:m1" } });
+    expect(r.nodes.M).toMatchObject({ producerId: "dlc3:m1", built: 2 });
+    expect(run(data, "M", 1, { recipe: { M: "vanilla:m0" } }).nodes.M!.producerId).toBe("vanilla:m0");
+  });
+
+  it("recipe с чужим зданием → предупреждение и выбор по умолчанию", () => {
+    const r = run(data, "M", 1, { recipe: { M: "vanilla:nope" } });
+    expect(r.nodes.M!.producerId).toBe("vanilla:m2");
+    expect(r.warnings[0]!.code).toBe("unknownRecipe");
+  });
+
+  it("без vanilla — первое без obsolete, иначе первое", () => {
+    const d2 = game({ "dlc3:b": { out: { M: 1 } }, "dlc3:a": { out: { M: 1 }, obsolete: true } });
+    expect(run(d2, "M", 1).nodes.M!.producerId).toBe("dlc3:b");
+    const d3 = game({ "vanilla:b": { out: { M: 1 }, obsolete: true }, "vanilla:a": { out: { M: 1 }, obsolete: true } });
+    expect(run(d3, "M", 1).nodes.M!.producerId).toBe("vanilla:a");
+  });
+
+  it("storage/station/other не производители", () => {
+    const d4 = game({ "vanilla:st": { kind: "storage", out: { M: 1 } } });
+    expect(producersOf(d4, "M")).toEqual([]);
+  });
+});
+
+describe("качество месторождения q", () => {
+  const data = game({
+    "vanilla:f": { out: { F: 1 }, in: { R: 1 } },
+    "vanilla:mine": { kind: "mine", out: { R: 2 }, in: { fuel: 0.4 } },
+  });
+  const r = run(data, "F", 2, { quality: 0.5 });
+
+  it("влияет на выпуск шахты", () => {
+    expect(r.nodes.R!.outPerBuilding).toBe(1);
+    expect(r.nodes.R!.built).toBe(2);
+  });
+  it("q обрезается до 0–1", () => {
+    expect(run(data, "F", 2, { quality: 3 }).nodes.R!.outPerBuilding).toBe(2);
+    expect(run(data, "F", 2, { quality: -1 }).nodes.R).toMatchObject({ isImport: true });
+    expect(run(data, "F", 2, { quality: NaN }).nodes.R).toMatchObject({ isImport: true });
+  });
+  it("не влияет на фабрику", () => {
+    expect(r.nodes.F!.outPerBuilding).toBe(1);
+    expect(r.nodes.F!.built).toBe(2);
+  });
+  it("не влияет на потребление", () => {
+    expect(r.nodes.F!.inputs[0]!.perDay).toBe(2);
+    expect(importOf(r, "fuel")).toBeCloseTo(0.8, 10);
+  });
+});
+
+describe("accuracy итога", () => {
+  it("наследуется от estimate-здания", () => {
+    const data = game({
+      "vanilla:a": { out: { A: 1 }, in: { B: 1 } },
+      "vanilla:b": { out: { B: 1 }, estimate: true },
+    });
+    const r = run(data, "A", 1);
+    expect(r.buildings["vanilla:a"]!.accuracy).toBe("exact");
+    expect(r.buildings["vanilla:b"]!.accuracy).toBe("estimate");
+    expect(r.totals.accuracy).toBe("estimate");
+  });
+});
+
+describe("цены", () => {
+  it("valuePerDay есть только при переданных ценах", () => {
+    const without = run(LINEAR, "A", 2.5);
+    expect(without.surplus.every((s) => !("valuePerDay" in s))).toBe(true);
+
+    const withPrices = run(LINEAR, "A", 2.5, { prices: { A: 100, C: 10 } });
+    expect(withPrices.surplus.find((s) => s.resource === "A")!.valuePerDay).toBeCloseTo(50, 10);
+    expect(withPrices.surplus.find((s) => s.resource === "C")!.valuePerDay).toBeCloseTo(15, 10);
+    expect("valuePerDay" in withPrices.surplus.find((s) => s.resource === "B")!).toBe(false);
+  });
+});
+
+describe("пустой результат", () => {
+  it("perDay = 0", () => expect(run(LINEAR, "A", 0)).toEqual(emptyChainResult()));
+  it("perDay < 0", () => expect(run(LINEAR, "A", -1)).toEqual(emptyChainResult()));
+});
