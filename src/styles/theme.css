@@ -1,0 +1,113 @@
+/*
+ * Цвета интерфейса — только здесь. Компоненты и app.css используют переменные.
+ * Тема: [data-theme="light"] / [data-theme="dark"] на <html>; без атрибута — системная (prefers-color-scheme).
+ * Контраст текста (WCAG AA ≥ 4.5:1) проверен для --text, --text-muted, --accent, --danger
+ * на --bg, --surface, --surface-2 и --warn-bg; рамки полей (--border-strong) ≥ 3:1.
+ */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f2ece1;          /* бумага */
+  --surface: #faf6ef;
+  --surface-2: #e9e1d3;
+  --line: #d8cebe;        /* разделители, декоративные рамки */
+  --border-strong: #8c7f6b; /* рамки полей ввода */
+  --text: #2b2620;
+  --text-muted: #5e5549;
+  --accent: #984a15;      /* приглушённый оранжевый: ссылки, активная вкладка, фокус */
+  --accent-soft: #f0dcc6;
+  --on-accent: #ffffff;
+  --danger: #a82d1b;
+  --warn-bg: #f6e5cc;
+  --warn-border: #c98a4b;
+  --placeholder: #dcd2c2;
+  --shadow: 0 1px 2px rgb(60 45 25 / 0.08), 0 2px 8px rgb(60 45 25 / 0.06);
+  /* Ленты схемы — по группе ресурса (ui/resourceGroups.ts); вода (м³) — отдельно. */
+  --flow-raw: #9a7646;
+  --flow-intermediate: #4d7889;
+  --flow-product: #b4532a;
+  --flow-water: #3a83c2;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1d1b18;          /* графит */
+  --surface: #26231f;     /* тёплый коричневато-серый */
+  --surface-2: #302c27;
+  --line: #3d3832;
+  --border-strong: #7a7064;
+  --text: #ede7dd;
+  --text-muted: #b3a99b;
+  --accent: #d98b45;
+  --accent-soft: #3d2d1e;
+  --on-accent: #1d1b18;
+  --danger: #f08a76;
+  --warn-bg: #3b2e1f;
+  --warn-border: #a06a35;
+  --placeholder: #3a352f;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 2px 8px rgb(0 0 0 / 0.2);
+  --flow-raw: #caa46c;
+  --flow-intermediate: #82adc0;
+  --flow-product: #e3844f;
+  --flow-water: #6db0e8;
+}
+
+/* Системная тема: атрибута нет — следуем prefers-color-scheme. Значения те же, что в [data-theme="dark"]. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --bg: #1d1b18;
+    --surface: #26231f;
+    --surface-2: #302c27;
+    --line: #3d3832;
+    --border-strong: #7a7064;
+    --text: #ede7dd;
+    --text-muted: #b3a99b;
+    --accent: #d98b45;
+    --accent-soft: #3d2d1e;
+    --on-accent: #1d1b18;
+    --danger: #f08a76;
+    --warn-bg: #3b2e1f;
+    --warn-border: #a06a35;
+    --placeholder: #3a352f;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 2px 8px rgb(0 0 0 / 0.2);
+    --flow-raw: #caa46c;
+    --flow-intermediate: #82adc0;
+    --flow-product: #e3844f;
+    --flow-water: #6db0e8;
+  }
+}
+
+/*
+ * Полосы прокрутки — один набор на весь сайт (окно, списки выбора, техника в Настройках, схема, таблица, карточки).
+ * Только мышь/трекпад: на тач-устройствах полосы оверлейные, их не трогаем.
+ * Цвета — из переменных темы, поэтому светлая, тёмная и системная тёмная темы работают без дублирования.
+ * Chromium/Safari: ::-webkit-scrollbar*. Стандартные scrollbar-width/-color в Chromium стрелки-кнопки не убирают
+ * (проверено в Edge 158: «тонкая» полоса со стрелками), а при их наличии ::-webkit-* игнорируются — поэтому
+ * стандартные свойства заданы только там, где ::-webkit-scrollbar не поддерживается (Firefox).
+ */
+:root {
+  --scroll-thumb: color-mix(in srgb, var(--text) 32%, transparent);
+  --scroll-thumb-hover: var(--accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root {
+    /* Только у окна: полоса страницы не меняет ширину области при появлении/исчезновении (нет скачка таблицы).
+       У списков не используем: он добавил бы пустую колонку справа даже без прокрутки и сдвинул бы ширины. */
+    scrollbar-gutter: stable;
+  }
+
+  ::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+  ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border: 2px solid transparent; background-clip: content-box; border-radius: 6px; }
+  ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background: var(--scroll-thumb-hover); background-clip: content-box; }
+
+  @supports not selector(::-webkit-scrollbar) {
+    :root, * { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
+    :not(:root):hover { scrollbar-color: var(--scroll-thumb-hover) transparent; }
+  }
+}

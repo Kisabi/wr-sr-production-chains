@@ -3,29 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <title>WR:SR Chains</title>
   </head>
   <body>
-    <header>
-      <h1 id="title"></h1>
-      <button id="lang" type="button"></button>
-    </header>
-    <main>
-      <form id="controls" class="controls" novalidate>
-        <label><span id="l-resource"></span><select id="resource"></select></label>
-        <label><span id="l-perDay"></span><input id="perDay" type="number" min="0" step="any" inputmode="decimal" /></label>
-        <label><span id="l-year"></span><input id="year" type="number" step="1" inputmode="numeric" /></label>
-        <label
-          ><span id="l-quality"></span><input id="quality" type="number" min="0" max="100" step="any" inputmode="decimal" /><small
-            id="l-qualityHint"
-          ></small
-        ></label>
-      </form>
-      <p id="status" class="status" aria-live="polite"></p>
-      <div id="results"></div>
-      <div id="how"></div>
-    </main>
-    <footer id="footer"></footer>
-    <script type="module" src="/src/main.ts"></script>
+    <div id="app"></div>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

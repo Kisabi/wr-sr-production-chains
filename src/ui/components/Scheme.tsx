@@ -1,0 +1,551 @@
+// Вкладка «Схема»: Sankey всей цепочки. Модель — ui/sankey.ts, раскладка — ui/sankeyLayout.ts (d3-sankey), отрисовка — здесь.
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import type { ChainResult, GameData } from "../../core";
+import { fill, type Dict, type Lang } from "../../i18n";
+import { formatBuildings, formatPercent, formatSignificant, formatTons } from "../format";
+import { buildingLabels, dlcName, perDayUnit, resourceName, type BuildingLabel } from "../names";
+import { resourceGroups, type ResourceGroup } from "../resourceGroups";
+import { connected, sankeyModel, type SankeyModel } from "../sankey";
+import { LABEL_GAP, labelLimits, layoutSankey, MIN_SCHEME_HEIGHT, NARROW_WIDTH, NODE_WIDTH, type LabelNode, type LaidLink, type LaidNode } from "../sankeyLayout";
+import { fitText, textWidth, wrapText } from "../textWidth";
+import type { BuildingNameMode } from "../settings";
+import type { BuildingCard } from "../viewModel";
+import { BuildingCardView } from "./Cards";
+import { useHoverCard } from "./HoverCard";
+
+/** Размер контейнера до первого замера (и при отрисовке в строку в тестах). */
+const DEFAULT_SIZE: SchemeSize = { width: 960, height: 640, narrow: false };
+
+/** Ширина контейнера, доступная высота и узкое ли окно (< NARROW_WIDTH). */
+interface SchemeSize {
+  width: number;
+  height: number;
+  narrow: boolean;
+}
+/** Шрифт подписей, px: основная строка, у цели — полужирная крупнее; вторая строка и метки. */
+const FONT_MAIN = 12;
+const FONT_STRONG = 13;
+const FONT_SUB = 11;
+/** Загрузка ниже — показывается «загрузка 23 %» (в карточке; в «Развернуть» — и строкой подписи). */
+const FULL_LOAD = 0.9995;
+
+type FlowClass = ResourceGroup | "water";
+
+interface Ctx {
+  t: Dict;
+  lang: Lang;
+  data: GameData;
+  labels: Record<string, BuildingLabel>;
+  cards: Record<string, BuildingCard | undefined>;
+  nameMode: BuildingNameMode;
+  /** Схема развёрнута: загрузка — строкой под названием (иначе только в карточке). */
+  expanded: boolean;
+  /** Высота viewBox, px: подписи не выходят за неё. */
+  height: number;
+  nodeById: Map<string, LaidNode>;
+}
+
+function valueText(c: Pick<Ctx, "t" | "lang" | "data">, resource: string | undefined, perDay: number): string {
+  return `${formatTons(perDay, c.lang)} ${resource ? perDayUnit(c.data, resource, c.lang) : c.t.colPerDayM3}`;
+}
+
+/** Название узла для подписи ленты («откуда → куда») и списка для скринридера. */
+function nodeName(c: Ctx, n: LaidNode): string {
+  const r = n.resource ? resourceName(c.data, n.resource, c.lang) : "";
+  switch (n.kind) {
+    case "building":
+      return c.labels[n.buildingId!]?.short ?? n.buildingId!;
+    case "raw":
+      return `${r} (${c.t.schemeRaw})`;
+    case "import":
+      return `${r} (${n.cycle ? c.t.schemeCycle : c.t.schemeImport})`;
+    case "target":
+      return `${r} (${c.t.schemeTarget})`;
+    case "surplus":
+      return `${r} (${c.t.schemeSurplus})`;
+    case "workersWater":
+      return c.t.schemeWorkers;
+  }
+}
+
+function iconOf(c: Ctx, n: LaidNode): string | undefined {
+  if (n.kind === "building") return c.data.buildings[n.buildingId!]?.icon;
+  if (n.kind === "workersWater") return c.data.uiIcons?.workers;
+  return n.resource ? c.data.resources[n.resource]?.icon : undefined;
+}
+
+/**
+ * Подпись узла до раскладки: head — полужирная строка (значение цели), name — название (переносится на две строки),
+ * badges — «♻» и метка DLC после названия, sub — мелкая строка (вид источника и значение, загрузка в «Развернуть»).
+ */
+export interface NodeLines {
+  head?: string;
+  name: string;
+  sub?: string;
+  /** Мелкая строка, если sub не помещается: только значение (вид источника — в карточке). */
+  subShort?: string;
+  badges?: { recycling: boolean; dlc?: string };
+}
+
+/** Опции подписи: язык и данные, «Название здания», схема развёрнута (загрузка — строкой под названием). */
+type LineCtx = Pick<Ctx, "t" | "lang" | "data" | "labels" | "nameMode" | "expanded">;
+
+const loadText = (c: Pick<Ctx, "t" | "lang">, load: number | undefined) =>
+  (load ?? 1) < FULL_LOAD ? fill(c.t.outputLoad, { value: formatPercent(load ?? 0, c.lang) }) : undefined;
+
+export function nodeLines(c: LineCtx, n: LabelNode): NodeLines {
+  const r = n.resource ? resourceName(c.data, n.resource, c.lang) : "";
+  switch (n.kind) {
+    case "building": {
+      // «Только иконка»: подписи нет (название — в карточке и aria-label); «×N» — значок на иконке.
+      if (c.nameMode === "icon") return { name: "" };
+      const id = n.buildingId!;
+      const l = c.labels[id];
+      return {
+        name: l?.short ?? id,
+        sub: c.expanded ? loadText(c, n.load) : undefined,
+        badges: { recycling: c.data.buildings[id]?.recycling === true, dlc: l?.dlc ? dlcName(c.t, l.dlc) : undefined },
+      };
+    }
+    case "raw":
+      return { name: r, sub: `${c.t.schemeRaw} · ${valueText(c, n.resource, n.outPerDay)}`, subShort: valueText(c, n.resource, n.outPerDay) };
+    case "import":
+      return {
+        name: r,
+        sub: `${n.cycle ? c.t.schemeCycle : c.t.schemeImport} · ${valueText(c, n.resource, n.outPerDay)}`,
+        subShort: valueText(c, n.resource, n.outPerDay),
+      };
+    case "target":
+      return { head: valueText(c, n.resource, n.inPerDay), name: r };
+    case "surplus":
+      return { name: r, sub: `${c.t.schemeSurplus} · ${valueText(c, n.resource, n.inPerDay)}`, subShort: valueText(c, n.resource, n.inPerDay) };
+    case "workersWater":
+      return { name: c.t.schemeWorkers, sub: valueText(c, undefined, n.inPerDay) };
+  }
+}
+
+const badgeText = (b: NodeLines["badges"]) => `${b?.recycling ? " ♻" : ""}${b?.dlc ? ` · ${b.dlc}` : ""}`;
+
+/** Ширина подписи без переноса и укорачивания (место справа под последнюю колонку): самая длинная строка. */
+export function labelWidth(lines: NodeLines): number {
+  return Math.max(
+    lines.head ? textWidth(lines.head, FONT_STRONG, true) : 0,
+    textWidth(lines.name, FONT_MAIN) + textWidth(badgeText(lines.badges), FONT_SUB),
+    lines.sub ? textWidth(lines.sub, FONT_SUB) : 0,
+  );
+}
+
+/** Строка готовой подписи: текст, класс (strong — значение цели, main — название, sub — мелкая), метки, ширина. */
+export interface LabelLine {
+  text: string;
+  kind: "strong" | "main" | "sub";
+  badges?: NodeLines["badges"];
+  width: number;
+}
+export interface FittedLabel {
+  lines: LabelLine[];
+  /** Ширина и высота текста, px (без подложки). */
+  width: number;
+  height: number;
+  /** Что-то укорочено или убрано (метки, вид источника): полное — в <title> и карточке. */
+  truncated: boolean;
+  /** Укорочено само название (многоточие). */
+  nameTruncated: boolean;
+}
+
+const LINE_SIZE = { strong: FONT_STRONG, main: FONT_MAIN, sub: FONT_SUB } as const;
+/** Высота строки — 1,3 кегля. */
+export const lineHeight = (kind: LabelLine["kind"]) => Math.round(LINE_SIZE[kind] * 1.3 * 10) / 10;
+
+/**
+ * Подпись шириной не больше max px: значение цели и мелкая строка — одной строкой (многоточие), название — перенос
+ * на две строки (wrapText); «♻» и метка DLC остаются после последней строки названия, если помещаются, иначе — только в карточке;
+ * мелкая строка «вид · значение» не помещается — остаётся только значение (subShort).
+ */
+export function fitLabel(src: NodeLines, max: number): FittedLabel {
+  const lines: LabelLine[] = [];
+  let truncated = false;
+  let nameTruncated = false;
+  const one = (text: string, kind: LabelLine["kind"]) => {
+    const fit = fitText(text, max, LINE_SIZE[kind], kind === "strong");
+    if (fit !== text) truncated = true;
+    if (fit) lines.push({ text: fit, kind, width: textWidth(fit, LINE_SIZE[kind], kind === "strong") });
+  };
+  if (src.head) one(src.head, "strong");
+  if (src.name) {
+    const w = wrapText(src.name, max, FONT_MAIN);
+    if (w.truncated) truncated = nameTruncated = true;
+    for (const text of w.lines) lines.push({ text, kind: "main", width: textWidth(text, FONT_MAIN) });
+    const b = badgeText(src.badges);
+    const last = lines[lines.length - 1];
+    if (b && last?.kind === "main") {
+      const bw = textWidth(b, FONT_SUB);
+      if (last.width + bw <= max) {
+        last.badges = src.badges;
+        last.width += bw;
+      } else truncated = true;
+    }
+  }
+  if (src.sub) {
+    if (src.subShort && textWidth(src.sub, FONT_SUB) > max) {
+      truncated = true;
+      one(src.subShort, "sub");
+    } else one(src.sub, "sub");
+  }
+  return {
+    lines,
+    width: Math.max(0, ...lines.map((l) => l.width)),
+    height: lines.reduce((s, l) => s + lineHeight(l.kind), 0),
+    truncated,
+    nameTruncated,
+  };
+}
+
+/** Подложка подписи: текст + LABEL_PAD px по краям. */
+export const LABEL_PAD = 4;
+/** Значок «×N»: высота, кегль, внутренний отступ по горизонтали, px. */
+export const PILL_HEIGHT = 14;
+const PILL_FONT = 11;
+const PILL_PAD_X = 4;
+
+/**
+ * Значок «×N» в правом нижнем углу иконки: выступает за иконку вправо и вниз так, чтобы перекрывать не больше трети
+ * её площади. Вправо — не дальше середины отступа подписи (блок + LABEL_GAP / 2), вниз — не больше чем на 8 px.
+ */
+export function pillBox(iconX: number, iconY: number, icon: number, textW: number, blockRight: number) {
+  const h = PILL_HEIGHT;
+  const w = Math.max(h, Math.ceil(textW) + 2 * PILL_PAD_X);
+  const area = (icon * icon) / 3;
+  const iconR = iconX + icon;
+  const iconB = iconY + icon;
+  const maxDx = Math.max(2, blockRight + LABEL_GAP / 2 - iconR);
+  let dx = 2;
+  let dy = 3;
+  const overlap = () => Math.max(0, Math.min(w, w - dx)) * Math.max(0, Math.min(h, h - dy));
+  while (overlap() > area && dx < maxDx) dx = Math.min(maxDx, dx + 1);
+  while (overlap() > area && dy < 8) dy++;
+  return { x: iconR + dx - w, y: iconB + dy - h, w, h };
+}
+
+function SvgIcon({ href, x, y, size }: { href?: string; x: number; y: number; size: number }) {
+  if (!href) return <rect class="scheme-icon-ph" x={x} y={y} width={size} height={size} rx={4} />;
+  return <image href={import.meta.env.BASE_URL + href} x={x} y={y} width={size} height={size} />;
+}
+
+/** Карточка узла, кроме здания: иконка, название, значение. */
+function NodeCard({ c, n }: { c: Ctx; n: LaidNode }) {
+  const href = iconOf(c, n);
+  return (
+    <div class="hcard-body">
+      <div class="hcard-head">
+        {href ? <img class="icon" src={import.meta.env.BASE_URL + href} width={48} height={48} alt="" /> : null}
+        <strong>{nodeName(c, n)}</strong>
+      </div>
+      <p class="hcard-row num">{n.kind === "raw" || n.kind === "import" ? valueText(c, n.resource, n.outPerDay) : valueText(c, n.resource, n.inPerDay)}</p>
+    </div>
+  );
+}
+
+function SchemeNode(props: { c: Ctx; n: LaidNode; lines: NodeLines; maxLabel: number; icon: number; dim: boolean; selected: boolean; onSelect: (id: string) => void }) {
+  const { c, n, icon, dim, selected, onSelect } = props;
+  const card = n.kind === "building" ? c.cards[n.buildingId!] : undefined;
+  const load = n.kind === "building" ? loadText(c, n.load) : undefined;
+  const hc = useHoverCard(() => (card ? <BuildingCardView t={c.t} c={card} load={load} /> : <NodeCard c={c} n={n} />));
+  const label = fitLabel(props.lines, props.maxLabel);
+  const h = n.by1 - n.by0;
+  const cx = n.x0 + NODE_WIDTH / 2;
+  const cy = (n.by0 + n.by1) / 2;
+  const tx = n.x1 + LABEL_GAP;
+  // Подпись — по центру узла по вертикали, но с подложкой внутри viewBox.
+  const top = Math.min(Math.max(cy - label.height / 2, LABEL_PAD), c.height - LABEL_PAD - label.height);
+  const name = nodeName(c, n);
+  const cls = ["scheme-node", `node-${n.kind}`, n.cycle ? "node-cycle" : "", dim ? "dim" : "", selected ? "selected" : ""].filter(Boolean).join(" ");
+  const { ref, ...handlers } = hc.trigger;
+  const ix = cx - icon / 2;
+  const iy = cy - icon / 2;
+  const pillText = n.kind === "building" ? `×${n.built ?? 0}` : undefined;
+  const pill = pillText ? pillBox(ix, iy, icon, textWidth(pillText, PILL_FONT), n.x1) : undefined;
+  let y = top;
+  return (
+    <>
+      <g
+        ref={ref as preact.Ref<SVGGElement>}
+        {...(handlers as Record<string, unknown>)}
+        class={cls}
+        role="button"
+        aria-label={pillText ? `${name}, ${pillText}` : name}
+        aria-pressed={selected}
+        onClick={(e) => {
+          e.stopPropagation();
+          hc.trigger.onClick();
+          onSelect(n.id);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onSelect(n.id);
+          }
+        }}
+      >
+        {(label.truncated || label.lines.length === 0) && <title>{name}</title>}
+        <rect class="scheme-block" x={n.x0} y={n.by0} width={NODE_WIDTH} height={h} rx={6} />
+        <SvgIcon href={iconOf(c, n)} x={ix} y={iy} size={icon} />
+        {pill && (
+          <g class="scheme-pill" aria-hidden="true">
+            <rect x={pill.x} y={pill.y} width={pill.w} height={pill.h} rx={pill.h / 2} />
+            <text x={pill.x + pill.w / 2} y={pill.y + pill.h / 2} dy="0.35em" text-anchor="middle">{pillText}</text>
+          </g>
+        )}
+        {label.lines.length > 0 && (
+          <>
+            <rect
+              class="scheme-label-bg"
+              x={tx - LABEL_PAD}
+              y={round1(top - LABEL_PAD)}
+              width={round1(label.width + 2 * LABEL_PAD)}
+              height={round1(label.height + 2 * LABEL_PAD)}
+              rx={4}
+            />
+            <text class="scheme-label" x={tx} y={round1(top)}>
+              {label.lines.map((l, i) => {
+                const lh = lineHeight(l.kind);
+                const ty = round1(y + lh / 2);
+                y += lh;
+                return (
+                  <tspan key={i} x={tx} y={ty} dy="0.35em" class={l.kind === "main" ? undefined : l.kind === "sub" ? "scheme-sub" : "strong"}>
+                    {l.text}
+                    {l.badges?.recycling && <tspan class="scheme-badge"> ♻</tspan>}
+                    {l.badges?.dlc && <tspan class="scheme-badge"> · {l.badges.dlc}</tspan>}
+                  </tspan>
+                );
+              })}
+            </text>
+          </>
+        )}
+      </g>
+      {hc.card}
+    </>
+  );
+}
+
+const round1 = (v: number) => Math.round(v * 10) / 10;
+
+function SchemeLink({ c, l, flow, dim, on }: { c: Ctx; l: LaidLink; flow: FlowClass; dim: boolean; on: boolean }) {
+  const from = c.nodeById.get(l.source);
+  const to = c.nodeById.get(l.target);
+  const name = resourceName(c.data, l.resource, c.lang);
+  const route = `${from ? nodeName(c, from) : l.source} → ${to ? nodeName(c, to) : l.target}`;
+  const hc = useHoverCard(
+    () => (
+      <div class="hcard-body">
+        <div class="hcard-head">
+          {c.data.resources[l.resource]?.icon && <img class="icon" src={import.meta.env.BASE_URL + c.data.resources[l.resource]!.icon} width={32} height={32} alt="" />}
+          <strong>{name}</strong>
+        </div>
+        <p class="hcard-row num">{valueText(c, l.resource, l.perDay)}</p>
+        <p class="hcard-sub">{route}</p>
+      </div>
+    ),
+    false,
+  );
+  const { ref, ...handlers } = hc.trigger;
+  return (
+    <>
+      <path
+        ref={ref as preact.Ref<SVGPathElement>}
+        {...(handlers as Record<string, unknown>)}
+        class={["scheme-link", `flow-${flow}`, l.long ? "long" : "", dim ? "dim" : "", on ? "on" : ""].filter(Boolean).join(" ")}
+        d={l.path}
+        stroke-width={l.width}
+      />
+      {hc.card}
+    </>
+  );
+}
+
+export interface SchemeProps {
+  t: Dict;
+  lang: Lang;
+  data: GameData;
+  result: ChainResult;
+  /** Карточки зданий (те же, что в таблице): id здания → карточка. */
+  cards: Record<string, BuildingCard | undefined>;
+  nameMode: BuildingNameMode;
+  showWater: boolean;
+  onShowWater: (v: boolean) => void;
+  /** Размер до первого замера (отрисовка в строку в тестах); narrow по умолчанию — ширина < 900 px. */
+  initialSize?: { width: number; height: number; narrow?: boolean };
+}
+
+export function Scheme({ t, lang, data, result, cards, nameMode, showWater, onShowWater, initialSize }: SchemeProps) {
+  const uid = useId();
+  const wrap = useRef<HTMLDivElement>(null);
+  const expandBtn = useRef<HTMLButtonElement>(null);
+  const [size, setSize] = useState<SchemeSize>(initialSize ? { narrow: initialSize.width < NARROW_WIDTH, ...initialSize } : DEFAULT_SIZE);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const hasBuildings = Object.keys(result.buildings).length > 0;
+
+  // Ширина — контейнер; высота — окно ниже верха контейнера (в документе; развёрнуто — в окне), рамка — 2 px.
+  // Узкое — окно, а не контейнер: при 1280 px контейнер рядом с панелью ввода ≈ 880 px, и прокрутки быть не должно.
+  useLayoutEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const measure = () => {
+      const width = el.clientWidth;
+      // Обычный режим — почти вся высота окна (страница прокручивается, внутренняя полоса нужна реже); «Развернуть» — окно ниже верха.
+      const height = expanded
+        ? Math.max(MIN_SCHEME_HEIGHT, Math.floor(window.innerHeight - el.getBoundingClientRect().top - 2 - 12))
+        : Math.max(MIN_SCHEME_HEIGHT, Math.floor(window.innerHeight - 60));
+      const narrow = window.innerWidth < NARROW_WIDTH;
+      setSize((s) => (s.width === width && s.height === height && s.narrow === narrow ? s : { width, height, narrow }));
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    ro?.observe(el);
+    return () => {
+      window.removeEventListener("resize", measure);
+      ro?.disconnect();
+    };
+  }, [expanded, hasBuildings]);
+
+  // Развёрнуто: страница под оверлеем не прокручивается.
+  useEffect(() => {
+    if (!expanded) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [expanded]);
+
+  const model: SankeyModel = useMemo(() => sankeyModel(result, data, { showWater }), [result, data, showWater]);
+  const labels = useMemo(() => buildingLabels(data, lang), [data, lang]);
+  const layout = useMemo(
+    () => layoutSankey(model, size.width, size.height, size.narrow, (n) => labelWidth(nodeLines({ t, lang, data, labels, nameMode, expanded }, n))),
+    [model, size, t, lang, data, labels, nameMode, expanded],
+  );
+  const groupOf = useMemo(() => {
+    const m = new Map<string, ResourceGroup>();
+    for (const [g, ids] of Object.entries(resourceGroups(data)) as [ResourceGroup, string[]][]) for (const id of ids) m.set(id, g);
+    return m;
+  }, [data]);
+
+  // Выделение снимается при смене схемы (узла может не стать). Esc: сначала выделение, затем «Развернуть».
+  useEffect(() => setSelected(null), [model]);
+  useEffect(() => {
+    if (selected === null && !expanded) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (selected !== null) setSelected(null);
+      else {
+        setExpanded(false);
+        expandBtn.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [selected, expanded]);
+
+  const toggle = (
+    <label class="switch" title={model.waterForced ? t.schemeShowWaterForced : t.schemeShowWaterHint}>
+      <input
+        type="checkbox"
+        role="switch"
+        checked={model.showWater}
+        disabled={model.waterForced}
+        aria-describedby={`${uid}-water`}
+        onChange={(e) => onShowWater((e.currentTarget as HTMLInputElement).checked)}
+      />
+      <span class="switch-track" aria-hidden="true" />
+      <span>{t.schemeShowWater}</span>
+      <span id={`${uid}-water`} class="sr-only">{model.waterForced ? t.schemeShowWaterForced : t.schemeShowWaterHint}</span>
+    </label>
+  );
+
+  if (!hasBuildings) {
+    return (
+      <div class="scheme">
+        <p class="muted">{t.noBuildings}</p>
+      </div>
+    );
+  }
+
+  const nodeById = new Map(layout.nodes.map((n) => [n.id, n]));
+  const c: Ctx = { t, lang, data, labels, cards, nameMode, expanded, height: layout.height, nodeById };
+  const hi = selected !== null ? connected(layout, selected) : null;
+  const flowOf = (l: LaidLink): FlowClass => (l.unit === "m3" ? "water" : (groupOf.get(l.resource) ?? "intermediate"));
+  const buildingsShown = layout.nodes.reduce((s, n) => s + (n.kind === "building" ? (n.built ?? 0) : 0), 0);
+  const select = (id: string) => setSelected((s) => (s === id ? null : id));
+  const lines = new Map(layout.nodes.map((n) => [n.id, nodeLines(c, n)]));
+  const limits = labelLimits(layout);
+  // Ленты через несколько колонок — первыми (под остальными).
+  const drawLinks = [...layout.links].sort((a, b) => Number(b.long) - Number(a.long) || a.index - b.index);
+  const toggleExpanded = () => setExpanded((e) => !e);
+
+  return (
+    <div
+      class={expanded ? "scheme scheme-expanded" : "scheme"}
+      {...(expanded ? { role: "dialog", "aria-modal": "true", "aria-label": t.tabScheme } : {})}
+    >
+      <div class="scheme-options">
+        {toggle}
+        <button ref={expandBtn} type="button" class="btn scheme-expand" aria-expanded={expanded} onClick={toggleExpanded}>
+          {expanded ? t.schemeCollapse : t.schemeExpand}
+        </button>
+      </div>
+      <div class="scheme-wrap" ref={wrap} style={layout.height > size.height ? { maxHeight: `${size.height + 2}px` } : undefined}>
+        <svg
+          class={hi ? "scheme-svg has-selection" : "scheme-svg"}
+          width={layout.width}
+          height={layout.height}
+          viewBox={`0 0 ${layout.width} ${layout.height}`}
+          role="img"
+          aria-label={fill(t.schemeLabel, { buildings: formatBuildings(buildingsShown, lang), flows: layout.links.length })}
+          onClick={() => setSelected(null)}
+        >
+          <g class="scheme-links">
+            {drawLinks.map((l) => (
+              <SchemeLink key={l.index} c={c} l={l} flow={flowOf(l)} dim={hi !== null && !hi.links.has(l.index)} on={hi !== null && hi.links.has(l.index)} />
+            ))}
+          </g>
+          <g class="scheme-nodes">
+            {layout.nodes.map((n) => (
+              <SchemeNode
+                key={n.id}
+                c={c}
+                n={n}
+                lines={lines.get(n.id)!}
+                maxLabel={limits.get(n.id) ?? 0}
+                icon={layout.sizes.icon}
+                dim={hi !== null && !hi.nodes.has(n.id)}
+                selected={selected === n.id}
+                onSelect={select}
+              />
+            ))}
+          </g>
+        </svg>
+      </div>
+      <ul class="sr-only" aria-label={t.schemeFlowsTitle}>
+        {layout.links.map((l) => {
+          const from = nodeById.get(l.source);
+          const to = nodeById.get(l.target);
+          return (
+            <li key={l.index}>
+              {resourceName(data, l.resource, lang)}: {from ? nodeName(c, from) : l.source} → {to ? nodeName(c, to) : l.target}, {valueText(c, l.resource, l.perDay)}
+            </li>
+          );
+        })}
+      </ul>
+      {(model.waterScale < 1 || model.hiddenBuildings > 0) && (
+        <div class="scheme-notes">
+          {model.waterScale < 1 && <p class="table-legend">{fill(t.schemeWaterScale, { x: formatSignificant(1 / model.waterScale, 2, lang) })}</p>}
+          {model.hiddenBuildings > 0 && <p class="table-legend">{fill(t.schemeHiddenWater, { buildings: formatBuildings(model.hiddenBuildings, lang) })}</p>}
+        </div>
+      )}
+      <p class="table-legend">{t.schemeWidthNote}</p>
+      <p class="table-legend">{t.schemeHelp}</p>
+    </div>
+  );
+}

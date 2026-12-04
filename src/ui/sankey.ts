@@ -1,0 +1,381 @@
+// Модель вкладки «Схема» (Sankey): узлы и ленты из ChainResult. Чистая функция, без DOM.
+// SPEC, «Отображение» → «Вкладка «Схема»».
+import { DRINKING_WATER, type ChainResult, type GameData, type Resource } from "../core";
+
+export type SankeyNodeKind = "building" | "raw" | "import" | "target" | "surplus" | "workersWater";
+
+export interface SankeyNode {
+  /** "b:<id здания>", "raw:<ресурс>", "imp:<ресурс>", "cyc:<ресурс>", "tgt:<ресурс>", "sur:<ресурс>", "workers". */
+  id: string;
+  kind: SankeyNodeKind;
+  /** Ресурс узла (у всех, кроме building и workersWater). */
+  resource?: string;
+  /** building: id здания, ⌈n⌉ и средняя загрузка (buildings[id]). */
+  buildingId?: string;
+  built?: number;
+  load?: number;
+  /** import: источник замыкающей ленты цикла на уровне зданий («↺ из цепочки»), а не настоящий импорт. */
+  cycle?: boolean;
+  /** Стоки: порядок в правой колонке (цели — по result.targets, затем излишки, затем «Рабочим»). */
+  order?: number;
+}
+
+export interface SankeyLink {
+  source: string;
+  target: string;
+  resource: string;
+  /** Настоящий поток, т/день или м³/день. */
+  perDay: number;
+  unit: Resource["unit"];
+  /** Ширина для раскладки: perDay, у водяных лент — perDay × waterScale. */
+  layoutValue: number;
+  /** Замыкающая лента цикла на уровне зданий: источник перенаправлен в "cyc:<ресурс>". */
+  cycle?: boolean;
+  /** cycle: здание, от которого лента шла на самом деле (для баланса и подписи). */
+  origin?: string;
+}
+
+export interface SankeyModel {
+  nodes: SankeyNode[];
+  links: SankeyLink[];
+  /** Вода показана (переключатель или цель в м³). */
+  showWater: boolean;
+  /** Вода показана принудительно: среди целей есть ресурс в м³. */
+  waterForced: boolean;
+  /** Зданий (⌈n⌉, сумма), скрытых вместе с водой. */
+  hiddenBuildings: number;
+  /** k = min(1, самая широкая лента в тоннах / самая широкая водяная); 1 — масштаба нет. */
+  waterScale: number;
+}
+
+/** Порог «остатка» выпуска: меньше — погрешность float. */
+const EPS = 1e-9;
+
+const SINK_KINDS: ReadonlySet<SankeyNodeKind> = new Set(["target", "surplus", "workersWater"]);
+export const isSink = (n: Pick<SankeyNode, "kind">): boolean => SINK_KINDS.has(n.kind);
+
+export const isWaterResource = (data: GameData, resource: string): boolean => data.resources[resource]?.unit === "m3";
+
+export const buildingNodeId = (id: string) => `b:${id}`;
+
+export function sankeyModel(result: ChainResult, data: GameData, opts: { showWater: boolean }): SankeyModel {
+  const waterForced = result.targets.some((t) => isWaterResource(data, t.resource));
+  const showWater = opts.showWater || waterForced;
+  const unitOf = (r: string): Resource["unit"] => data.resources[r]?.unit ?? "t";
+
+  const nodes = new Map<string, SankeyNode>();
+  const node = (n: SankeyNode): string => {
+    if (!nodes.has(n.id)) nodes.set(n.id, n);
+    return n.id;
+  };
+  const building = (id: string) => {
+    const row = result.buildings[id];
+    return node({ id: buildingNodeId(id), kind: "building", buildingId: id, built: row?.count ?? 0, load: row?.load ?? 0 });
+  };
+  /** Ленты с одинаковой тройкой (источник, получатель, ресурс) суммируются. */
+  const links = new Map<string, SankeyLink>();
+  const link = (source: string, target: string, resource: string, perDay: number, extra: Pick<SankeyLink, "cycle" | "origin"> = {}) => {
+    if (!(perDay > EPS)) return;
+    const key = `${source}\0${target}\0${resource}`;
+    const l = links.get(key);
+    if (l) l.perDay += perDay;
+    else links.set(key, { source, target, resource, perDay, unit: unitOf(resource), layoutValue: perDay, ...extra });
+  };
+
+  /** Откуда берётся ресурс r: здание-производитель, сырьё или импорт. */
+  const supplierOf = (r: string, cycle: boolean): string => {
+    const n = result.nodes[r];
+    if (cycle || !n || n.isImport) return node({ id: `imp:${r}`, kind: "import", resource: r });
+    if (n.isRaw) return node({ id: `raw:${r}`, kind: "raw", resource: r });
+    if (n.producerId !== null && n.built > 0) return building(n.producerId);
+    return node({ id: `imp:${r}`, kind: "import", resource: r });
+  };
+
+  // 1. Входы построенных узлов: поставщик → производитель.
+  for (const n of Object.values(result.nodes)) {
+    if (n.producerId === null || n.built <= 0) continue;
+    const p = building(n.producerId);
+    for (const e of n.inputs) link(supplierOf(e.resource, e.cycle), p, e.resource, e.perDay);
+  }
+
+  // 2. Цели: производитель → цель.
+  result.targets.forEach((t, i) => {
+    const sink = node({ id: `tgt:${t.resource}`, kind: "target", resource: t.resource, order: i });
+    link(supplierOf(t.resource, false), sink, t.resource, t.perDay);
+  });
+
+  // 3. Излишки — по зданиям: произведено − ушло потребителям и в цели. drinking_water — «Рабочим».
+  const outflow = (source: string, resource: string) => {
+    let s = 0;
+    for (const l of links.values()) if (l.source === source && l.resource === resource) s += l.perDay;
+    return s;
+  };
+  let surplusOrder = result.targets.length;
+  const workersSink = () => node({ id: "workers", kind: "workersWater", order: Number.MAX_SAFE_INTEGER });
+  for (const [id, row] of Object.entries(result.buildings)) {
+    const b = buildingNodeId(id);
+    if (!nodes.has(b)) building(id);
+    for (const p of row.produced) {
+      const rest = p.perDay - outflow(b, p.resource);
+      if (!(rest > EPS)) continue;
+      const sink = p.resource === DRINKING_WATER
+        ? workersSink()
+        : node({ id: `sur:${p.resource}`, kind: "surplus", resource: p.resource, order: surplusOrder++ });
+      link(b, sink, p.resource, rest);
+    }
+  }
+  // Очищенная вода без станции (импорт): часть рабочим — тоже в «Рабочим».
+  const dw = result.nodes[DRINKING_WATER];
+  if (dw?.isImport && result.drinkingWater && result.drinkingWater.workersPerDay > EPS) {
+    link(supplierOf(DRINKING_WATER, false), workersSink(), DRINKING_WATER, result.drinkingWater.workersPerDay);
+  }
+
+  let nodeList = [...nodes.values()];
+  let linkList = breakBuildingCycles(nodeList, [...links.values()], (r) => node({ id: `cyc:${r}`, kind: "import", resource: r, cycle: true }));
+  nodeList = [...nodes.values()];
+
+  // 4. Вода скрыта: водяные ленты убираются, затем тупики — вместе со входящими лентами. Тупик — не сток, у которого
+  // не осталось исходящих лент, кроме лент в излишки: здание строилось ради потребителя, а он скрыт (химзавод,
+  // работавший только на водоочистную, иначе остался бы ради излишка от округления). Перенаправленная лента цикла
+  // считается исходящей у своего настоящего источника (origin).
+  let hiddenBuildings = 0;
+  if (!showWater) {
+    linkList = linkList.filter((l) => l.unit !== "m3");
+    const kindOf = new Map(nodeList.map((n) => [n.id, n.kind]));
+    const removed = new Set<string>();
+    for (;;) {
+      const hasOut = new Set(linkList.filter((l) => kindOf.get(l.target) !== "surplus").flatMap((l) => (l.origin ? [l.source, l.origin] : [l.source])));
+      const dead = nodeList.filter((n) => !removed.has(n.id) && !isSink(n) && !hasOut.has(n.id));
+      if (dead.length === 0) break;
+      for (const n of dead) {
+        removed.add(n.id);
+        // Здание, у которого были ленты (а не пустое), скрыто вместе с водой.
+        if (n.kind === "building") hiddenBuildings += n.built ?? 0;
+      }
+      linkList = linkList.filter((l) => !removed.has(l.target) && !removed.has(l.source) && !(l.origin !== undefined && removed.has(l.origin)));
+    }
+  }
+  // Узлы без лент (стоки воды, источники воды, пустые) не показываются.
+  const used = new Set(linkList.flatMap((l) => [l.source, l.target]));
+  nodeList = nodeList.filter((n) => used.has(n.id));
+
+  // 5. Вода показана: водяные ленты не шире самой широкой ленты в тоннах.
+  let waterScale = 1;
+  if (showWater) {
+    const maxOf = (water: boolean) => Math.max(0, ...linkList.filter((l) => (l.unit === "m3") === water).map((l) => l.perDay));
+    const maxTon = maxOf(false);
+    const maxWater = maxOf(true);
+    if (maxTon > 0 && maxWater > 0) waterScale = Math.min(1, maxTon / maxWater);
+    for (const l of linkList) l.layoutValue = l.unit === "m3" ? l.perDay * waterScale : l.perDay;
+  }
+
+  return { nodes: nodeList, links: linkList, showWater, waterForced, hiddenBuildings, waterScale };
+}
+
+/**
+ * Граф ресурсов ацикличен, но граф зданий может замкнуться (здание выпускает два ресурса, один из которых
+ * через другое здание возвращается к нему же; или здание ест свой же побочный выход). d3-sankey на циклах падает,
+ * поэтому обратные ленты DFS перенаправляются от источника "cyc:<ресурс>" (cycle: true, origin — настоящий источник).
+ * Обход — от источников (узлов без входящих лент), затем от остальных, в порядке узлов: результат детерминирован.
+ */
+function breakBuildingCycles(nodes: SankeyNode[], links: SankeyLink[], cycleSource: (resource: string) => string): SankeyLink[] {
+  const out = new Map<string, SankeyLink[]>();
+  for (const l of links) out.set(l.source, [...(out.get(l.source) ?? []), l]);
+  const hasIn = new Set(links.map((l) => l.target));
+  const state = new Map<string, 1 | 2>(); // 1 — на пути, 2 — пройден
+  const back = new Set<SankeyLink>();
+  const visit = (id: string) => {
+    state.set(id, 1);
+    for (const l of out.get(id) ?? []) {
+      const s = state.get(l.target);
+      if (s === 1) back.add(l);
+      else if (s === undefined) visit(l.target);
+    }
+    state.set(id, 2);
+  };
+  for (const n of [...nodes.filter((n) => !hasIn.has(n.id)), ...nodes]) if (!state.has(n.id)) visit(n.id);
+  if (back.size === 0) return links;
+
+  const merged = new Map<string, SankeyLink>();
+  for (const l of links) {
+    const moved = back.has(l) ? { ...l, source: cycleSource(l.resource), cycle: true, origin: l.source } : l;
+    const key = `${moved.source}\0${moved.target}\0${moved.resource}\0${moved.origin ?? ""}`;
+    const m = merged.get(key);
+    if (m) m.perDay += moved.perDay;
+    else merged.set(key, { ...moved });
+  }
+  return [...merged.values()].map((l) => ({ ...l, layoutValue: l.perDay }));
+}
+
+/** Узлы, связанные с id лентами вверх (поставщики) и вниз (потребители), и эти ленты — для выделения. */
+export function connected(model: Pick<SankeyModel, "links">, id: string): { nodes: Set<string>; links: Set<number> } {
+  const nodes = new Set([id]);
+  const linkIdx = new Set<number>();
+  const walk = (start: string, down: boolean) => {
+    const stack = [start];
+    const seen = new Set([start]);
+    while (stack.length) {
+      const cur = stack.pop()!;
+      model.links.forEach((l, i) => {
+        const [from, to] = down ? [l.source, l.target] : [l.target, l.source];
+        if (from !== cur) return;
+        linkIdx.add(i);
+        nodes.add(to);
+        if (!seen.has(to)) {
+          seen.add(to);
+          stack.push(to);
+        }
+      });
+    }
+  };
+  walk(id, true);
+  walk(id, false);
+  return { nodes, links: linkIdx };
+}
+
+// --- Колонки и порядок узлов (раскладка; SPEC, «Вкладка «Схема»» → «Раскладка») ---------------------------------
+
+/**
+ * Колонки схемы: здания — по глубине (длиннейший путь от узлов без входящих лент); источники (raw, import) — на
+ * колонку левее самого левого потребителя-здания или цели; цели — в последней колонке (глубина самого глубокого
+ * здания + 1); излишки и «Рабочим» — на колонку правее самого правого своего производителя, но не правее последней.
+ */
+export function schemeColumns(model: Pick<SankeyModel, "nodes" | "links">): { layer: Map<string, number>; columns: number } {
+  const out = new Map<string, string[]>();
+  const into = new Map<string, string[]>();
+  const indeg = new Map<string, number>(model.nodes.map((n) => [n.id, 0]));
+  for (const l of model.links) {
+    out.set(l.source, [...(out.get(l.source) ?? []), l.target]);
+    into.set(l.target, [...(into.get(l.target) ?? []), l.source]);
+    indeg.set(l.target, (indeg.get(l.target) ?? 0) + 1);
+  }
+  const depth = new Map<string, number>();
+  const queue = model.nodes.filter((n) => indeg.get(n.id) === 0).map((n) => n.id);
+  for (const id of queue) depth.set(id, 0);
+  while (queue.length) {
+    const id = queue.shift()!;
+    for (const t of out.get(id) ?? []) {
+      depth.set(t, Math.max(depth.get(t) ?? 0, depth.get(id)! + 1));
+      const d = indeg.get(t)! - 1;
+      indeg.set(t, d);
+      if (d === 0) queue.push(t);
+    }
+  }
+  const buildings = model.nodes.filter((n) => n.kind === "building");
+  const last = Math.max(1, ...buildings.map((n) => (depth.get(n.id) ?? 0) + 1));
+  const layer = new Map<string, number>();
+  for (const n of buildings) layer.set(n.id, depth.get(n.id) ?? 0);
+  for (const n of model.nodes) if (n.kind === "target") layer.set(n.id, last);
+  for (const n of model.nodes) {
+    if (n.kind !== "raw" && n.kind !== "import") continue;
+    const cons = (out.get(n.id) ?? []).map((t) => layer.get(t)).filter((x): x is number => x !== undefined);
+    layer.set(n.id, cons.length ? Math.max(0, Math.min(...cons) - 1) : last - 1);
+  }
+  for (const n of model.nodes) {
+    if (n.kind !== "surplus" && n.kind !== "workersWater") continue;
+    const prod = (into.get(n.id) ?? []).map((s) => layer.get(s) ?? 0);
+    layer.set(n.id, Math.min(last, Math.max(0, ...prod) + 1));
+  }
+  return { layer, columns: last + 1 };
+}
+
+/** Лента для подсчёта пересечений и упорядочивания: концы и вес. */
+export interface OrderLink {
+  source: string;
+  target: string;
+  weight?: number;
+}
+
+/**
+ * Число пересечений лент между соседними колонками. Лента идёт от (колонка источника, pos источника) к (колонка
+ * получателя, pos получателя); через промежуточные колонки — по линейной интерполяции. Две ленты, проходящие через
+ * промежуток между колонками c и c + 1, пересекаются, если их порядок на c и на c + 1 строго противоположный
+ * (ленты из одного узла или в один узел на его колонке не пересекаются — их порядок у узла задаёт раскладка).
+ */
+export function countCrossings(links: readonly OrderLink[], layer: ReadonlyMap<string, number>, pos: ReadonlyMap<string, number>): number {
+  const segs = links
+    .map((l) => ({ l0: layer.get(l.source) ?? 0, l1: layer.get(l.target) ?? 0, p0: pos.get(l.source) ?? 0, p1: pos.get(l.target) ?? 0 }))
+    .filter((s) => s.l1 > s.l0);
+  if (segs.length < 2) return 0;
+  const at = (s: (typeof segs)[number], c: number) => (c <= s.l0 ? s.p0 : c >= s.l1 ? s.p1 : s.p0 + ((s.p1 - s.p0) * (c - s.l0)) / (s.l1 - s.l0));
+  const maxLayer = Math.max(...segs.map((s) => s.l1));
+  let crossings = 0;
+  for (let c = 0; c < maxLayer; c++) {
+    const span = segs.filter((s) => s.l0 <= c && s.l1 >= c + 1);
+    for (let i = 0; i < span.length; i++) {
+      for (let j = i + 1; j < span.length; j++) {
+        const a = at(span[i]!, c) - at(span[j]!, c);
+        const b = at(span[i]!, c + 1) - at(span[j]!, c + 1);
+        if (a * b < 0) crossings++;
+      }
+    }
+  }
+  return crossings;
+}
+
+/** Положение узлов колонок для подсчёта: (номер в колонке + 0,5) / узлов в колонке. */
+export function rankPositions(columns: readonly (readonly string[])[]): Map<string, number> {
+  const pos = new Map<string, number>();
+  for (const col of columns) col.forEach((id, i) => pos.set(id, (i + 0.5) / col.length));
+  return pos;
+}
+
+/**
+ * Порядок узлов в колонках барицентрическими проходами: попеременно слева направо (по входящим лентам) и справа
+ * налево (по исходящим) узел ставится по взвешенному потоком среднему положению соседей; узел без соседей с этой
+ * стороны остаётся на своём месте. После каждого прохода считается число пересечений; возвращается лучший порядок
+ * (при равенстве — более ранний). pinned: узлы с фиксированным взаимным порядком (цели по result.targets) — после
+ * сортировки колонки они занимают те же места, что заняли, но в порядке pinned.
+ */
+export function orderColumns(
+  columns: readonly (readonly string[])[],
+  links: readonly OrderLink[],
+  opts: { passes?: number; pinned?: (id: string) => number | undefined } = {},
+): { columns: string[][]; before: number; after: number } {
+  const passes = opts.passes ?? 10;
+  const layer = new Map<string, number>();
+  columns.forEach((col, c) => col.forEach((id) => layer.set(id, c)));
+  const cur = columns.map((col) => [...col]);
+  const crossings = () => countCrossings(links, layer, rankPositions(cur));
+  const before = crossings();
+  let best = { cols: cur.map((c) => [...c]), n: before };
+
+  const incoming = new Map<string, OrderLink[]>();
+  const outgoing = new Map<string, OrderLink[]>();
+  for (const l of links) {
+    incoming.set(l.target, [...(incoming.get(l.target) ?? []), l]);
+    outgoing.set(l.source, [...(outgoing.get(l.source) ?? []), l]);
+  }
+  const sortColumn = (c: number, down: boolean) => {
+    const pos = rankPositions(cur);
+    const col = cur[c]!;
+    const bary = new Map<string, number>();
+    for (const id of col) {
+      let s = 0;
+      let w = 0;
+      for (const l of (down ? incoming.get(id) : outgoing.get(id)) ?? []) {
+        const other = down ? l.source : l.target;
+        const lw = l.weight ?? 1;
+        s += (pos.get(other) ?? 0) * lw;
+        w += lw;
+      }
+      bary.set(id, w > 0 ? s / w : pos.get(id)!);
+    }
+    const sorted = [...col].sort((a, b) => bary.get(a)! - bary.get(b)! || pos.get(a)! - pos.get(b)!);
+    if (opts.pinned) {
+      const pin = opts.pinned;
+      const pinnedIds = sorted.filter((id) => pin(id) !== undefined).sort((a, b) => pin(a)! - pin(b)!);
+      let k = 0;
+      for (let i = 0; i < sorted.length; i++) if (pin(sorted[i]!) !== undefined) sorted[i] = pinnedIds[k++]!;
+    }
+    cur[c] = sorted;
+  };
+  for (let p = 0; p < passes; p++) {
+    const down = p % 2 === 0;
+    if (down) for (let c = 1; c < cur.length; c++) sortColumn(c, true);
+    else for (let c = cur.length - 2; c >= 0; c--) sortColumn(c, false);
+    const n = crossings();
+    if (n < best.n) best = { cols: cur.map((col) => [...col]), n };
+  }
+  return { columns: best.cols, before, after: best.n };
+}

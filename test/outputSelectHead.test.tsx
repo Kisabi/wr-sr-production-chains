@@ -1,0 +1,107 @@
+// M6.3-UI-2: значение «Выпуска» не обрезается, карточка списка — независимый слой, нет ссылки «изменить», иконки электричества.
+import { readFileSync } from "node:fs";
+import { render } from "preact-render-to-string";
+import { describe, expect, it } from "vitest";
+import { calculateChain, type ChainInput, type GameData } from "../src/core";
+import { dicts } from "../src/i18n";
+import { BuildingsTable } from "../src/ui/components/Results";
+import { placeDetail } from "../src/ui/components/Select";
+import { formatTonsCompact } from "../src/ui/format";
+import { OUTPUT_FULL_CHARS, toViewModel } from "../src/ui/viewModel";
+
+const real = JSON.parse(readFileSync("public/data/data.json", "utf8")) as GameData;
+const css = readFileSync("src/styles/app.css", "utf8");
+const app = readFileSync("src/ui/components/App.tsx", "utf8");
+const ru = dicts.ru;
+const noop = () => {};
+
+const vmOf = (p: Partial<ChainInput>) =>
+  toViewModel(
+    calculateChain(real, { targets: [{ resource: "steel", perDay: 10 }], year: 1960, quality: 0.6, recipe: {}, imports: [], water: { treat: true, quality: 0.7 }, excludeRaw: true, exactLoad: true, producerMode: "minWorkers", ...p }),
+    real, "ru", { overrides: {}, flow: { year: 1960, quality: 0.6, wellQuality: 0.7 } },
+  );
+
+describe("«Выпуск»: значение не обрезается", () => {
+  it("в CSS у значения нет многоточия, колонка закреплена", () => {
+    expect(css).toMatch(/\.out-text \{[^}]*white-space: nowrap/);
+    expect(css).not.toMatch(/\.out-text \{[^}]*text-overflow/);
+    expect(css).toMatch(/--w-output: 2\d\dpx/);
+  });
+  it("полная запись «N из M т» — пока обе части укладываются в «9 999,99»", () => {
+    const vm = vmOf({ targets: [{ resource: "steel", perDay: 10 }] });
+    const texts = vm.buildings.flatMap((b) => b.output?.main.map((m) => m.text) ?? []);
+    expect(texts.length).toBeGreaterThan(0);
+    for (const x of texts) expect(x).toMatch(/ из | т$/);
+  });
+  it("очень большие значения — компактная запись «N / M т» без хвостовых нулей", () => {
+    const vm = vmOf({ targets: [{ resource: "steel", perDay: 90000 }] });
+    const main = vm.buildings.flatMap((b) => b.output?.main ?? []);
+    const compact = main.filter((m) => m.text.includes(" / "));
+    expect(compact.length).toBeGreaterThan(0);
+    for (const m of compact) expect(m.text).not.toMatch(/,00/);
+    expect(OUTPUT_FULL_CHARS).toBe(16);
+  });
+  it("formatTonsCompact: без хвостовых нулей", () => {
+    expect(formatTonsCompact(375, "ru")).toBe("375");
+    expect(formatTonsCompact(12.5, "en")).toBe("12.5");
+  });
+});
+
+describe("карточка списка — независимый слой", () => {
+  const view = { width: 1280, height: 800 };
+  const list = { left: 345, top: 400, right: 665, bottom: 520 };
+  const card = { width: 260, height: 200 };
+  it("справа от списка, по высоте — верхний край списка (не пункт: при смене пункта не прыгает)", () => {
+    const at = placeDetail(list, card, view);
+    expect(at.left).toBe(list.right + 4);
+    expect(at.top).toBe(list.top);
+  });
+  it("прижимается внутрь окна по вертикали", () => {
+    const low = { left: 345, top: 700, right: 665, bottom: 790 };
+    expect(placeDetail(low, card, view).top + card.height).toBeLessThanOrEqual(view.height - 8);
+    expect(placeDetail({ ...list, top: -20 }, card, view).top).toBe(8);
+  });
+  it("справа нет места — слева от списка, не перекрывая его", () => {
+    const l = { left: 900, top: 400, right: 1230, bottom: 520 };
+    const at = placeDetail(l, card, view);
+    expect(at.left + card.width).toBeLessThanOrEqual(l.left);
+  });
+  it("узкое окно — под списком или над ним", () => {
+    const narrow = { width: 375, height: 700 };
+    const l = { left: 8, top: 100, right: 367, bottom: 300 };
+    expect(placeDetail(l, card, narrow).top).toBeGreaterThanOrEqual(l.bottom);
+    const lowList = { left: 8, top: 400, right: 367, bottom: 640 };
+    const above = placeDetail(lowList, card, narrow);
+    expect(above.top + card.height).toBeLessThanOrEqual(lowList.top);
+  });
+  it("список не содержит карточку: в CSS она свой fixed-слой, у списка нет has-detail", () => {
+    expect(css).toMatch(/\.sel-detail \{[^}]*position: fixed/);
+    expect(css).not.toContain("has-detail");
+  });
+});
+
+describe("строка техники под сводкой", () => {
+  it("ссылки «изменить» нет: ни в словарях, ни в разметке", () => {
+    expect("machinesChange" in ru).toBe(false);
+    expect("machinesChange" in dicts.en).toBe(false);
+    expect(app).not.toContain("machinesChange");
+    expect(app).not.toMatch(/<a href=\{`#\$\{MACHINES_ANCHOR\}`\}/);
+  });
+});
+
+describe("заголовки электричества", () => {
+  const html = render(<BuildingsTable t={ru} vm={vmOf({})} nameMode="iconName" onProducer={noop} onResetProducer={noop} onExactRow={noop} />);
+  it("иконка игры над подписью единицы в «Проц.», «МВт», «МВт·ч»; подпись и title остаются", () => {
+    const heads = html.match(/<th scope="col" title="[^"]*[Ээ]лектричество[^"]*"[^>]*>.*?<\/th>/g)!;
+    expect(heads.length).toBe(3);
+    for (const h of heads) {
+      expect(h).toContain("th-stack");
+      expect(h).toContain("eletric");
+    }
+    expect(heads[1]).toContain("МВт");
+    expect(heads[2]).toContain("МВт·ч");
+  });
+  it("иконка не меняет ширину колонок: colgroup прежний", () => {
+    expect(html.match(/<col /g)!.length).toBe(10);
+  });
+});

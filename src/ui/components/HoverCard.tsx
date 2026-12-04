@@ -1,0 +1,163 @@
+// Карточка при наведении мышью, фокусе с клавиатуры или нажатии на сенсорном экране.
+// Рендерится в body (portal), position: fixed рядом с элементом, но не поверх него — курсор не перекрывается.
+import type { ComponentChildren, RefObject } from "preact";
+import { createPortal } from "preact/compat";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
+
+const GAP = 8;
+const EDGE = 8;
+/** Задержка показа при наведении мышью, мс: карточки не мелькают, когда мышь проходит по таблице. */
+const HOVER_DELAY = 150;
+/** Нажатие сразу после фокуса не закрывает карточку (касание = фокус + click). */
+const TAP_AFTER_FOCUS = 400;
+
+type Pos = { left: number; top: number };
+
+/**
+ * Позиция карточки: справа от элемента, иначе снизу, иначе сверху; не заходит на элемент и за края окна.
+ * Чистая функция — проверяется тестом.
+ */
+export function placeCard(trigger: { left: number; top: number; right: number; bottom: number }, card: { width: number; height: number }, view: { width: number; height: number }): Pos {
+  const clampX = (x: number) => Math.max(EDGE, Math.min(x, view.width - card.width - EDGE));
+  const clampY = (y: number) => Math.max(EDGE, Math.min(y, view.height - card.height - EDGE));
+  if (trigger.right + GAP + card.width + EDGE <= view.width) return { left: trigger.right + GAP, top: clampY(trigger.top) };
+  if (trigger.bottom + GAP + card.height + EDGE <= view.height) return { left: clampX(trigger.left), top: trigger.bottom + GAP };
+  if (trigger.top - GAP - card.height >= EDGE) return { left: clampX(trigger.left), top: trigger.top - GAP - card.height };
+  // Нигде целиком не помещается — там, где места больше; может перекрыть край окна, но не элемент.
+  const below = view.height - trigger.bottom;
+  return below >= trigger.top ? { left: clampX(trigger.left), top: trigger.bottom + GAP } : { left: clampX(trigger.left), top: Math.max(EDGE, trigger.top - GAP - card.height) };
+}
+
+interface Props {
+  /** Содержимое карточки; вызывается только при показе. */
+  content: () => ComponentChildren;
+  children: ComponentChildren;
+  /** Подпись элемента для скринридера (если в нём только иконка). */
+  label?: string;
+  /** В порядке Tab (по умолчанию да); false — только наведение и нажатие. */
+  focusable?: boolean;
+  class?: string;
+  /** Полный текст при обрезке многоточием. */
+  title?: string;
+}
+
+/** Обработчики элемента-триггера: span в HTML или g в SVG (схема). */
+export interface HoverTriggerProps {
+  ref: RefObject<Element | null>;
+  tabIndex?: number;
+  "aria-describedby"?: string;
+  onPointerEnter: (e: PointerEvent) => void;
+  onPointerLeave: (e: PointerEvent) => void;
+  onFocus: () => void;
+  onBlur: () => void;
+  onClick: () => void;
+}
+
+/**
+ * Логика карточки без разметки триггера: показ по наведению мышью (150 мс), фокусу и нажатию,
+ * закрытие — уход мыши, потеря фокуса, Esc, нажатие мимо, прокрутка. card — portal в body (или null).
+ */
+export function useHoverCard(content: () => ComponentChildren, focusable = true): { trigger: HoverTriggerProps; card: ComponentChildren; open: boolean; hide: () => void } {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<Pos | null>(null);
+  const trigger = useRef<Element>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const focusedAt = useRef(0);
+
+  const show = () => {
+    window.clearTimeout(timer.current);
+    setOpen(true);
+  };
+  const hide = () => {
+    window.clearTimeout(timer.current);
+    setOpen(false);
+    setPos(null);
+  };
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const t = trigger.current?.getBoundingClientRect();
+    const c = card.current;
+    if (!t || !c) return;
+    setPos(placeCard(t, { width: c.offsetWidth, height: c.offsetHeight }, { width: window.innerWidth, height: window.innerHeight }));
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") hide();
+    };
+    const onDown = (e: PointerEvent) => {
+      if (!trigger.current?.contains(e.target as Node)) hide();
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    window.addEventListener("scroll", hide, true);
+    window.addEventListener("resize", hide);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("scroll", hide, true);
+      window.removeEventListener("resize", hide);
+    };
+  }, [open]);
+
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  return {
+    open,
+    hide,
+    trigger: {
+      ref: trigger,
+      tabIndex: focusable ? 0 : undefined,
+      "aria-describedby": open ? id : undefined,
+      onPointerEnter: (e) => {
+        if (e.pointerType !== "mouse") return;
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(show, HOVER_DELAY);
+      },
+      onPointerLeave: (e) => {
+        if (e.pointerType === "mouse") hide();
+      },
+      onFocus: () => {
+        focusedAt.current = Date.now();
+        show();
+      },
+      onBlur: hide,
+      onClick: () => {
+        // Нажатие на сенсорном экране: показать / скрыть. Мышь показывает карточку наведением.
+        if (Date.now() - focusedAt.current < TAP_AFTER_FOCUS) return;
+        if (open) hide();
+        else show();
+      },
+    },
+    card: open
+      ? createPortal(
+          <div
+            ref={card}
+            id={id}
+            role="tooltip"
+            class="hcard"
+            style={pos ? { left: `${pos.left}px`, top: `${pos.top}px` } : { left: "0px", top: "0px", visibility: "hidden" }}
+          >
+            {content()}
+          </div>,
+          document.body,
+        )
+      : null,
+  };
+}
+
+export function HoverCard({ content, children, label, focusable = true, class: cls, title }: Props) {
+  const { trigger, card } = useHoverCard(content, focusable);
+  return (
+    <>
+      <span {...(trigger as unknown as Record<string, unknown>)} class={cls ? `hc-trigger ${cls}` : "hc-trigger"} aria-label={label} title={title}>
+        {children}
+      </span>
+      {card}
+    </>
+  );
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DASH, formatInt, formatMW, formatMWh, formatNumber, formatTons, formatWater } from "../src/ui/format";
+import { DASH, formatBuildings, formatInt, formatMW, formatMWh, formatNumber, formatTons, formatWater } from "../src/ui/format";
 
 // Intl в ru ставит неразрывные пробелы (U+00A0 или U+202F) — сравниваем после замены на обычный.
 const plain = (s: string) => s.replace(/[  ]/g, " ");
@@ -33,5 +33,23 @@ describe("format", () => {
     expect(formatTons(0, "en")).toBe("0.00");
     expect(formatNumber(-0.001, 2, "en")).toBe("0.00");
     expect(formatInt(0, "ru")).toBe("0");
+  });
+});
+
+describe("formatBuildings", () => {
+  it("русские формы для целых", () => {
+    const ru = (n: number) => formatBuildings(n, "ru");
+    expect([1, 2, 4, 5, 11, 12, 21, 22, 25, 101, 111].map(ru)).toEqual([
+      "1 здание", "2 здания", "4 здания", "5 зданий", "11 зданий", "12 зданий", "21 здание", "22 здания", "25 зданий", "101 здание", "111 зданий",
+    ]);
+  });
+  it("дробные — «здания», в английском — buildings", () => {
+    expect(formatBuildings(2.3, "ru", 2)).toBe("2,30 здания");
+    expect(formatBuildings(1, "ru", 2)).toBe("1,00 здания");
+    expect(formatBuildings(5, "ru", 2)).toBe("5,00 здания");
+    expect(formatBuildings(1, "en")).toBe("1 building");
+    expect(formatBuildings(3, "en")).toBe("3 buildings");
+    expect(formatBuildings(1, "en", 2)).toBe("1.00 buildings");
+    expect(formatBuildings(1000, "ru")).toBe("1 000 зданий");
   });
 });
