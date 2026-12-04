@@ -1,0 +1,4 @@
+{
+ "drinking_water": { "names": { "en": "Treated water", "ru": "Очищенная вода" }, "unit": "m3", "icon": "water" },
+ "sewage": { "names": { "en": "Sewage", "ru": "Стоки" }, "unit": "m3", "icon": "usagewater" }
+}

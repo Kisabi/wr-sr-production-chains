@@ -6,6 +6,29 @@ export interface GameData {
   gameBuild?: string;           // если удастся вытащить версию
   resources: Record<string, Resource>;   // ключ = игровой id: "plastics", "eletric"
   buildings: Record<string, Building>;   // ключ = "vanilla:...", "dlc3:...", "workshop:..."
+  /** Техника с навыком добычи; ключ = "vanilla:<папка>", "dlc3:<папка>". Нет в старых data.json. */
+  vehicles?: Record<string, Vehicle>;
+  /** Машина по умолчанию для зданий с vehicles.miningSkill (scripts/config/vehicle-mining.json). */
+  defaultVehicle?: string;
+  /** Иконки интерфейса из папки игры (не ресурсы): workers — заголовок колонки «Рабочие». Нет — пиктограмма SVG. */
+  uiIcons?: { workers?: string };
+}
+
+/** Навыки машин, которые участвуют в расчёте. */
+export type VehicleSkill = "gravelMining";
+
+export interface Vehicle {
+  id: string;
+  source: { kind: "vanilla" | "dlc"; path: string; dlc?: "dlc3" | "cwc" };
+  nameRaw?: string;             // $NAME_STR
+  names: { en?: string; ru?: string };   // по $NAME через .btf
+  skills: Record<VehicleSkill, number>;  // $SKILL_GRAVELMINING
+  /** $AVAILABLE; to ≥ 3000 → без to. Только для показа. */
+  available?: { from: number; to?: number };
+  /** Путь относительно public ("icons/vehicles/vanilla-<папка>.webp"): png из папки машины, иначе preview.dds; нет → нет поля. */
+  icon?: string;
+  /** Страна: $COUNTRY — номер строки .btf (как localize_country в wr-sr-wagons); нет токена → нет поля. Только для показа. */
+  country?: { en?: string; ru?: string };
 }
 
 export interface Resource {
@@ -17,8 +40,9 @@ export interface Resource {
 
 export interface Building {
   id: string;
-  source: { kind: "vanilla" | "dlc" | "workshop"; path: string; dlc?: "dlc3"; workshopId?: string };
-  kind: "factory" | "mine" | "storage" | "station" | "other";
+  source: { kind: "vanilla" | "dlc" | "workshop"; path: string; dlc?: "dlc3" | "cwc"; workshopId?: string };
+  /** waterTreatment — водоочистная ($TYPE_WATER_TREATMENT): в цепочке производит drinking_water (core/water.ts). */
+  kind: "factory" | "mine" | "waterTreatment" | "storage" | "station" | "other";
   typeToken: string;            // "TYPE_FACTORY", "TYPE_MINE_COAL", ...
   obsolete: boolean;
   nameId?: number;              // $NAME, только vanilla/DLC
@@ -38,9 +62,29 @@ export interface Building {
     loading?: { loadingFixedMW?: number; unloadingFixedMW?: number; loadingFactor?: number; unloadingFactor?: number; maxWagons?: number };
     totalAccuracy: "exact" | "estimate";   // estimate, если есть loading
   };
-  vehicles?: { workingNeeded?: number };
+  /** Скрыто как дубль (scripts/config/hidden-buildings.json): в выборе ведёт себя как obsolete. */
+  hidden?: boolean;
+  /** Переработка отходов: хоть один вход из scripts/config/waste-resources.json. В выборе по умолчанию — последним. */
+  recycling?: true;
+  /** workingNeeded — $WORKING_VEHICLES_NEEDED; miningSkill — навык машин, который добавляется к выпуску. */
+  vehicles?: { workingNeeded?: number; miningSkill?: VehicleSkill };
   storage?: { kind: string; capacity: number; resource?: string }[];
+  /** Водные токены; нет ни одного → нет поля. */
+  water?: BuildingWater;
   raw?: Record<string, (string | number)[][]>;   // неизвестные токены, для отладки
+}
+
+export interface BuildingWater {
+  /** $CONSUMPTION_WATER_REQUIRED_QUALITY: требуемое качество технической воды, 0–1. */
+  requiredQuality?: number;
+  /** $OUTWATER_MAX_QUALITY: качество воды на выходе очистной, 0–1. */
+  outMaxQuality?: number;
+  /** $PRODUCTION_SEWAGE_POLLUTION: загрязнённость стоков от технической воды, 0–1 (по гайду). */
+  sewagePollution?: number;
+  /** $WATER_NOT_PRODUCE_SEWAGE_FROM_PRODUCTION: техническая вода не уходит в стоки (бетонные заводы). */
+  noSewageFromProduction?: true;
+  /** $WATERSEWAGE_DISABLE: здание без воды и канализации (рабочим вода не нужна). */
+  disabled?: true;
 }
 
 export interface Flow { resource: string; perWorkerDay: number }

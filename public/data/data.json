@@ -1,6 +1,6 @@
 {
  "schemaVersion": 1,
- "generatedAt": "2026-11-30",
+ "generatedAt": "2026-12-03",
  "gameBuild": "27009475",
  "resources": {
   "alcohol": {
@@ -9,7 +9,8 @@
     "en": "Alcohol",
     "ru": "Алкоголь"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/alcohol.webp"
   },
   "alumina": {
    "id": "alumina",
@@ -17,7 +18,8 @@
     "en": "Aluminum oxide",
     "ru": "Глинозем"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/alumina.webp"
   },
   "aluminium": {
    "id": "aluminium",
@@ -25,7 +27,8 @@
     "en": "Aluminum",
     "ru": "Алюминий"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/aluminium.webp"
   },
   "asphalt": {
    "id": "asphalt",
@@ -33,7 +36,8 @@
     "en": "Asphalt",
     "ru": "Асфальт"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/asphalt.webp"
   },
   "bauxite": {
    "id": "bauxite",
@@ -41,7 +45,8 @@
     "en": "Bauxite",
     "ru": "Бокситы"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/bauxite.webp"
   },
   "bitumen": {
    "id": "bitumen",
@@ -49,7 +54,8 @@
     "en": "Bitumen",
     "ru": "Битум"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/bitumen.webp"
   },
   "boards": {
    "id": "boards",
@@ -57,7 +63,8 @@
     "en": "Boards",
     "ru": "Доски"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/boards.webp"
   },
   "bricks": {
    "id": "bricks",
@@ -65,7 +72,8 @@
     "en": "Bricks",
     "ru": "Кирпичи"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/bricks.webp"
   },
   "cement": {
    "id": "cement",
@@ -73,7 +81,8 @@
     "en": "Cement",
     "ru": "Цемент"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/cement.webp"
   },
   "chemicals": {
    "id": "chemicals",
@@ -81,7 +90,8 @@
     "en": "Chemicals",
     "ru": "Химикаты"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/chemicals.webp"
   },
   "clothes": {
    "id": "clothes",
@@ -89,7 +99,8 @@
     "en": "Clothes",
     "ru": "Одежда"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/clothes.webp"
   },
   "coal": {
    "id": "coal",
@@ -97,7 +108,8 @@
     "en": "Coal",
     "ru": "Уголь"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/coal.webp"
   },
   "concrete": {
    "id": "concrete",
@@ -105,7 +117,17 @@
     "en": "Concrete",
     "ru": "Бетон"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/concrete.webp"
+  },
+  "drinking_water": {
+   "id": "drinking_water",
+   "names": {
+    "en": "Treated water",
+    "ru": "Очищенная вода"
+   },
+   "unit": "m3",
+   "icon": "icons/resources/drinking_water.webp"
   },
   "ecomponents": {
    "id": "ecomponents",
@@ -113,7 +135,8 @@
     "en": "Electro comp.",
     "ru": "Электродетали"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/ecomponents.webp"
   },
   "eletric": {
    "id": "eletric",
@@ -121,7 +144,8 @@
     "en": "Power",
     "ru": "Электричество"
    },
-   "unit": "MWh"
+   "unit": "MWh",
+   "icon": "icons/resources/eletric.webp"
   },
   "eletronics": {
    "id": "eletronics",
@@ -129,7 +153,8 @@
     "en": "Electronics",
     "ru": "Электроника"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/eletronics.webp"
   },
   "explosives": {
    "id": "explosives",
@@ -137,7 +162,8 @@
     "en": "Explosives",
     "ru": "Взрывчатка"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/explosives.webp"
   },
   "fabric": {
    "id": "fabric",
@@ -145,7 +171,8 @@
     "en": "Fabric",
     "ru": "Ткань"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/fabric.webp"
   },
   "fertiliser": {
    "id": "fertiliser",
@@ -153,7 +180,8 @@
     "en": "Fertilizer",
     "ru": "Органические удобрения"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/fertiliser.webp"
   },
   "fertiliser_liquid": {
    "id": "fertiliser_liquid",
@@ -161,7 +189,8 @@
     "en": "Liquid fertilizer",
     "ru": "Синтетические удобрения"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/fertiliser_liquid.webp"
   },
   "food": {
    "id": "food",
@@ -169,7 +198,8 @@
     "en": "Food",
     "ru": "Пища"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/food.webp"
   },
   "fuel": {
    "id": "fuel",
@@ -177,7 +207,8 @@
     "en": "Fuel",
     "ru": "Топливо"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/fuel.webp"
   },
   "gravel": {
    "id": "gravel",
@@ -185,7 +216,8 @@
     "en": "Gravel",
     "ru": "Гравий"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/gravel.webp"
   },
   "heat": {
    "id": "heat",
@@ -193,7 +225,8 @@
     "en": "Heat",
     "ru": "Тепло"
    },
-   "unit": "m3"
+   "unit": "m3",
+   "icon": "icons/resources/heat.webp"
   },
   "iron": {
    "id": "iron",
@@ -201,12 +234,17 @@
     "en": "Iron",
     "ru": "Железо"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/iron.webp"
   },
   "kerosene": {
    "id": "kerosene",
-   "names": {},
-   "unit": "t"
+   "names": {
+    "en": "Kerosene",
+    "ru": "Керосин"
+   },
+   "unit": "t",
+   "icon": "icons/resources/kerosene.webp"
   },
   "livestock": {
    "id": "livestock",
@@ -214,7 +252,8 @@
     "en": "Livestock",
     "ru": "Скот"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/livestock.webp"
   },
   "lox": {
    "id": "lox",
@@ -222,7 +261,8 @@
     "en": "Liquid Oxygen",
     "ru": "Жидкий кислород"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/lox.webp"
   },
   "mcomponents": {
    "id": "mcomponents",
@@ -230,7 +270,8 @@
     "en": "Mechanic comp.",
     "ru": "Механ. детали"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/mcomponents.webp"
   },
   "meat": {
    "id": "meat",
@@ -238,7 +279,8 @@
     "en": "Meat",
     "ru": "Мясо"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/meat.webp"
   },
   "nuclearfuel": {
    "id": "nuclearfuel",
@@ -246,7 +288,8 @@
     "en": "Nuclear fuel",
     "ru": "Ядерное топливо"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/nuclearfuel.webp"
   },
   "nuclearfuelburned": {
    "id": "nuclearfuelburned",
@@ -254,7 +297,8 @@
     "en": "Nuclear waste",
     "ru": "Ядерные отходы"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/nuclearfuelburned.webp"
   },
   "oil": {
    "id": "oil",
@@ -262,7 +306,8 @@
     "en": "Oil",
     "ru": "Нефть"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/oil.webp"
   },
   "plants": {
    "id": "plants",
@@ -270,7 +315,8 @@
     "en": "Crops",
     "ru": "Зерно"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/plants.webp"
   },
   "plastics": {
    "id": "plastics",
@@ -278,7 +324,8 @@
     "en": "Plastics",
     "ru": "Пластик"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/plastics.webp"
   },
   "prefabpanels": {
    "id": "prefabpanels",
@@ -286,7 +333,8 @@
     "en": "Prefab panels",
     "ru": "Панели"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/prefabpanels.webp"
   },
   "rawbauxite": {
    "id": "rawbauxite",
@@ -294,7 +342,8 @@
     "en": "Raw bauxite",
     "ru": "Бокситы-сырцы"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/rawbauxite.webp"
   },
   "rawcoal": {
    "id": "rawcoal",
@@ -302,7 +351,8 @@
     "en": "Coal ore",
     "ru": "Уголь-сырец"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/rawcoal.webp"
   },
   "rawgravel": {
    "id": "rawgravel",
@@ -310,7 +360,8 @@
     "en": "Quarried stone",
     "ru": "Камень"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/rawgravel.webp"
   },
   "rawiron": {
    "id": "rawiron",
@@ -318,7 +369,8 @@
     "en": "Iron ore",
     "ru": "Железная руда"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/rawiron.webp"
   },
   "service_material": {
    "id": "service_material",
@@ -326,7 +378,17 @@
     "en": "Service material",
     "ru": "Ремкомплекты"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/service_material.webp"
+  },
+  "sewage": {
+   "id": "sewage",
+   "names": {
+    "en": "Sewage",
+    "ru": "Стоки"
+   },
+   "unit": "m3",
+   "icon": "icons/resources/sewage.webp"
   },
   "steel": {
    "id": "steel",
@@ -334,7 +396,8 @@
     "en": "Steel",
     "ru": "Сталь"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/steel.webp"
   },
   "trains": {
    "id": "trains",
@@ -342,7 +405,8 @@
     "en": "Trains",
     "ru": "Поезда"
    },
-   "unit": "other"
+   "unit": "other",
+   "icon": "icons/resources/trains.webp"
   },
   "uf6": {
    "id": "uf6",
@@ -350,7 +414,8 @@
     "en": "UF6",
     "ru": "Фторид урана"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/uf6.webp"
   },
   "uranium": {
    "id": "uranium",
@@ -358,7 +423,8 @@
     "en": "Uranium ore",
     "ru": "Урановая руда"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/uranium.webp"
   },
   "usagewater": {
    "id": "usagewater",
@@ -366,7 +432,8 @@
     "en": "Waste water",
     "ru": "Сточные воды"
    },
-   "unit": "m3"
+   "unit": "m3",
+   "icon": "icons/resources/usagewater.webp"
   },
   "vehicles": {
    "id": "vehicles",
@@ -374,7 +441,8 @@
     "en": "Vehicles/containers",
     "ru": "Техника/контейнеры"
    },
-   "unit": "other"
+   "unit": "other",
+   "icon": "icons/resources/vehicles.webp"
   },
   "waste": {
    "id": "waste",
@@ -382,7 +450,8 @@
     "en": "Waste",
     "ru": "Отходы"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/waste.webp"
   },
   "waste_aluminium": {
    "id": "waste_aluminium",
@@ -390,7 +459,8 @@
     "en": "Aluminum scrap",
     "ru": "Алюминиевый лом"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/waste_aluminium.webp"
   },
   "waste_ash": {
    "id": "waste_ash",
@@ -398,7 +468,8 @@
     "en": "Ash",
     "ru": "Зола"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/waste_ash.webp"
   },
   "waste_bio": {
    "id": "waste_bio",
@@ -406,7 +477,8 @@
     "en": "Biological waste",
     "ru": "Биологические отходы"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/waste_bio.webp"
   },
   "waste_burnable": {
    "id": "waste_burnable",
@@ -414,7 +486,8 @@
     "en": "Burnable waste",
     "ru": "Горючие отходы"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/waste_burnable.webp"
   },
   "waste_gravel": {
    "id": "waste_gravel",
@@ -422,7 +495,8 @@
     "en": "Construction waste",
     "ru": "Строительный мусор"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/waste_gravel.webp"
   },
   "waste_mixed": {
    "id": "waste_mixed",
@@ -430,7 +504,8 @@
     "en": "Mixed waste",
     "ru": "Смешанные отходы"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/waste_mixed.webp"
   },
   "waste_other": {
    "id": "waste_other",
@@ -438,7 +513,8 @@
     "en": "Other waste",
     "ru": "Прочие отходы"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/waste_other.webp"
   },
   "waste_plastic": {
    "id": "waste_plastic",
@@ -446,7 +522,8 @@
     "en": "Plastic waste",
     "ru": "Пластиковые отходы"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/waste_plastic.webp"
   },
   "waste_steel": {
    "id": "waste_steel",
@@ -454,7 +531,8 @@
     "en": "Metal scrap",
     "ru": "Железный лом"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/waste_steel.webp"
   },
   "waste_toxic": {
    "id": "waste_toxic",
@@ -462,7 +540,8 @@
     "en": "Hazardous waste",
     "ru": "Опасные отходы"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/waste_toxic.webp"
   },
   "water": {
    "id": "water",
@@ -470,7 +549,8 @@
     "en": "Water",
     "ru": "Вода"
    },
-   "unit": "m3"
+   "unit": "m3",
+   "icon": "icons/resources/water.webp"
   },
   "wood": {
    "id": "wood",
@@ -478,7 +558,8 @@
     "en": "Wood",
     "ru": "Древесина"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/wood.webp"
   },
   "yellowcake": {
    "id": "yellowcake",
@@ -486,44 +567,193 @@
     "en": "Uranium oxide",
     "ru": "Оксид урана"
    },
-   "unit": "t"
+   "unit": "t",
+   "icon": "icons/resources/yellowcake.webp"
   }
  },
  "buildings": {
-  "dlc3:asphalt_plant": {
-   "id": "dlc3:asphalt_plant",
+  "cwc:CementPlant": {
+   "id": "cwc:CementPlant",
    "source": {
     "kind": "dlc",
-    "dlc": "dlc3",
-    "path": "media_soviet/dlc3/buildings/asphalt_plant/building.ini"
+    "dlc": "cwc",
+    "path": "media_soviet/cwc/buildings/CementPlant/building.ini"
    },
    "kind": "factory",
    "typeToken": "TYPE_FACTORY",
    "obsolete": false,
-   "nameId": 6169,
+   "nameId": 6170,
    "names": {
-    "en": "Asphalt plant",
-    "ru": "Асфальтовый завод"
+    "en": "Cement plant",
+    "ru": "Цементный завод"
    },
-   "workers": 5,
+   "workers": 40,
    "production": [
     {
-     "resource": "asphalt",
-     "perWorkerDay": 14
+     "resource": "cement",
+     "perWorkerDay": 2.7
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "coal",
+     "perWorkerDay": 0.7
+    },
+    {
+     "resource": "gravel",
+     "perWorkerDay": 6
+    }
+   ],
+   "electricity": {
+    "processMW": 0.085,
+    "workerFactors": {
+     "living": 1
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 200,
+     "resource": "gravel"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 200,
+     "resource": "coal"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_CEMENT",
+     "capacity": 200
+    }
+   ],
+   "icon": "icons/buildings/cwc-CementPlant.webp"
+  },
+  "cwc:chemical_plant_big": {
+   "id": "cwc:chemical_plant_big",
+   "source": {
+    "kind": "dlc",
+    "dlc": "cwc",
+    "path": "media_soviet/cwc/buildings/chemical_plant_big/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6054,
+   "names": {
+    "en": "Chemical plant",
+    "ru": "Химический завод"
+   },
+   "workers": 700,
+   "production": [
+    {
+     "resource": "chemicals",
+     "perWorkerDay": 0.0135
     }
    ],
    "consumption": [
     {
      "resource": "gravel",
-     "perWorkerDay": 12
+     "perWorkerDay": 0.012
     },
     {
-     "resource": "bitumen",
-     "perWorkerDay": 2
+     "resource": "wood",
+     "perWorkerDay": 0.014
+    },
+    {
+     "resource": "plants",
+     "perWorkerDay": 0.013
+    },
+    {
+     "resource": "oil",
+     "perWorkerDay": 0.02
+    },
+    {
+     "resource": "water",
+     "perWorkerDay": 0.17
     }
    ],
    "electricity": {
-    "processMW": 0,
+    "processMW": 2.8,
+    "workerFactors": {
+     "living": 1
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 150
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OIL",
+     "capacity": 300
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 150
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 150
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_WATER",
+     "capacity": 250
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 150
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_SEWAGE",
+     "capacity": 250
+    }
+   ],
+   "water": {
+    "requiredQuality": 0.67,
+    "sewagePollution": 0.78
+   },
+   "icon": "icons/buildings/cwc-chemical_plant_big.webp"
+  },
+  "cwc:fabric_factory": {
+   "id": "cwc:fabric_factory",
+   "source": {
+    "kind": "dlc",
+    "dlc": "cwc",
+    "path": "media_soviet/cwc/buildings/fabric_factory/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6351,
+   "names": {
+    "en": "Fabric factory",
+    "ru": "Ткацкая фабрика"
+   },
+   "workers": 100,
+   "production": [
+    {
+     "resource": "fabric",
+     "perWorkerDay": 0.05
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "plants",
+     "perWorkerDay": 0.2
+    },
+    {
+     "resource": "chemicals",
+     "perWorkerDay": 0.005
+    },
+    {
+     "resource": "water",
+     "perWorkerDay": 0.11
+    }
+   ],
+   "electricity": {
+    "processMW": 0.18,
     "workerFactors": {
      "living": 1,
      "withoutWorking": 0.4,
@@ -533,18 +763,78 @@
    },
    "storage": [
     {
-     "kind": "RESOURCE_TRANSPORT_GRAVEL",
-     "capacity": 100
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 40
     },
     {
-     "kind": "RESOURCE_TRANSPORT_OIL",
+     "kind": "RESOURCE_TRANSPORT_WATER",
+     "capacity": 20
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
      "capacity": 15
     },
     {
-     "kind": "RESOURCE_TRANSPORT_GRAVEL",
-     "capacity": 0.5
+     "kind": "RESOURCE_TRANSPORT_SEWAGE",
+     "capacity": 20
     }
-   ]
+   ],
+   "water": {
+    "requiredQuality": 0.85,
+    "sewagePollution": 0.65
+   },
+   "icon": "icons/buildings/cwc-fabric_factory.webp"
+  },
+  "cwc:woodcutting_post_big": {
+   "id": "cwc:woodcutting_post_big",
+   "source": {
+    "kind": "dlc",
+    "dlc": "cwc",
+    "path": "media_soviet/cwc/buildings/woodcutting_post_big/building.ini"
+   },
+   "kind": "mine",
+   "typeToken": "TYPE_MINE_WOOD",
+   "obsolete": false,
+   "nameId": 7001,
+   "names": {
+    "en": "Woodcutting post",
+    "ru": "Лесозаготовительная база"
+   },
+   "workers": 15,
+   "production": [
+    {
+     "resource": "wood",
+     "perWorkerDay": 6.25
+    }
+   ],
+   "consumption": [],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 0.2,
+     "lighting": 0.6,
+     "heating": 0.2
+    },
+    "loading": {
+     "loadingFactor": 2,
+     "unloadingFactor": 2
+    },
+    "totalAccuracy": "estimate"
+   },
+   "vehicles": {
+    "workingNeeded": 8
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 50
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OIL",
+     "capacity": 20
+    }
+   ],
+   "icon": "icons/buildings/cwc-woodcutting_post_big.webp"
   },
   "dlc3:brick_factory_small": {
    "id": "dlc3:brick_factory_small",
@@ -593,7 +883,8 @@
      "kind": "RESOURCE_TRANSPORT_OPEN",
      "capacity": 70
     }
-   ]
+   ],
+   "icon": "icons/buildings/dlc3-brick_factory_small.webp"
   },
   "dlc3:cement_plant": {
    "id": "dlc3:cement_plant",
@@ -651,7 +942,8 @@
      "kind": "RESOURCE_TRANSPORT_CEMENT",
      "capacity": 70
     }
-   ]
+   ],
+   "icon": "icons/buildings/dlc3-cement_plant.webp"
   },
   "dlc3:chemical_plant": {
    "id": "dlc3:chemical_plant",
@@ -735,7 +1027,12 @@
      "kind": "RESOURCE_TRANSPORT_SEWAGE",
      "capacity": 50
     }
-   ]
+   ],
+   "water": {
+    "requiredQuality": 0.67,
+    "sewagePollution": 0.78
+   },
+   "icon": "icons/buildings/dlc3-chemical_plant.webp"
   },
   "dlc3:clothing_factory": {
    "id": "dlc3:clothing_factory",
@@ -784,7 +1081,8 @@
      "kind": "RESOURCE_TRANSPORT_COVERED",
      "capacity": 15
     }
-   ]
+   ],
+   "icon": "icons/buildings/dlc3-clothing_factory.webp"
   },
   "dlc3:coal_processing": {
    "id": "dlc3:coal_processing",
@@ -832,71 +1130,8 @@
      "kind": "RESOURCE_TRANSPORT_GRAVEL",
      "capacity": 50
     }
-   ]
-  },
-  "dlc3:concrete_plant": {
-   "id": "dlc3:concrete_plant",
-   "source": {
-    "kind": "dlc",
-    "dlc": "dlc3",
-    "path": "media_soviet/dlc3/buildings/concrete_plant/building.ini"
-   },
-   "kind": "factory",
-   "typeToken": "TYPE_FACTORY",
-   "obsolete": false,
-   "nameId": 6168,
-   "names": {
-    "en": "Concrete plant",
-    "ru": "Бетонный завод"
-   },
-   "workers": 5,
-   "production": [
-    {
-     "resource": "concrete",
-     "perWorkerDay": 12
-    }
    ],
-   "consumption": [
-    {
-     "resource": "gravel",
-     "perWorkerDay": 9
-    },
-    {
-     "resource": "cement",
-     "perWorkerDay": 2
-    },
-    {
-     "resource": "water",
-     "perWorkerDay": 6
-    }
-   ],
-   "electricity": {
-    "processMW": 0.07,
-    "workerFactors": {
-     "living": 1,
-     "withoutWorking": 0.4,
-     "withoutLighting": 0.3
-    },
-    "totalAccuracy": "exact"
-   },
-   "storage": [
-    {
-     "kind": "RESOURCE_TRANSPORT_GRAVEL",
-     "capacity": 100
-    },
-    {
-     "kind": "RESOURCE_TRANSPORT_CEMENT",
-     "capacity": 20
-    },
-    {
-     "kind": "RESOURCE_TRANSPORT_WATER",
-     "capacity": 60
-    },
-    {
-     "kind": "RESOURCE_TRANSPORT_CONCRETE",
-     "capacity": 0.5
-    }
-   ]
+   "icon": "icons/buildings/dlc3-coal_processing.webp"
   },
   "dlc3:distillery_old": {
    "id": "dlc3:distillery_old",
@@ -948,7 +1183,12 @@
      "kind": "RESOURCE_TRANSPORT_COVERED",
      "capacity": 30
     }
-   ]
+   ],
+   "water": {
+    "requiredQuality": 0.95,
+    "sewagePollution": 0.28
+   },
+   "icon": "icons/buildings/dlc3-distillery_old.webp"
   },
   "dlc3:distillery_small": {
    "id": "dlc3:distillery_small",
@@ -1000,7 +1240,12 @@
      "kind": "RESOURCE_TRANSPORT_COVERED",
      "capacity": 20
     }
-   ]
+   ],
+   "water": {
+    "requiredQuality": 0.95,
+    "sewagePollution": 0.28
+   },
+   "icon": "icons/buildings/dlc3-distillery_small.webp"
   },
   "dlc3:electronic_components_factory": {
    "id": "dlc3:electronic_components_factory",
@@ -1079,7 +1324,8 @@
      "kind": "RESOURCE_TRANSPORT_COVERED",
      "capacity": 20
     }
-   ]
+   ],
+   "icon": "icons/buildings/dlc3-electronic_components_factory.webp"
   },
   "dlc3:electronics_factory": {
    "id": "dlc3:electronics_factory",
@@ -1158,7 +1404,8 @@
      "kind": "RESOURCE_TRANSPORT_COVERED",
      "capacity": 70
     }
-   ]
+   ],
+   "icon": "icons/buildings/dlc3-electronics_factory.webp"
   },
   "dlc3:explosives_factory": {
    "id": "dlc3:explosives_factory",
@@ -1222,7 +1469,8 @@
      "kind": "RESOURCE_TRANSPORT_COVERED",
      "capacity": 20
     }
-   ]
+   ],
+   "icon": "icons/buildings/dlc3-explosives_factory.webp"
   },
   "dlc3:fabric_factory": {
    "id": "dlc3:fabric_factory",
@@ -1286,7 +1534,12 @@
      "kind": "RESOURCE_TRANSPORT_SEWAGE",
      "capacity": 20
     }
-   ]
+   ],
+   "water": {
+    "requiredQuality": 0.85,
+    "sewagePollution": 0.65
+   },
+   "icon": "icons/buildings/dlc3-fabric_factory.webp"
   },
   "dlc3:food_factory_old": {
    "id": "dlc3:food_factory_old",
@@ -1338,7 +1591,12 @@
      "kind": "RESOURCE_TRANSPORT_COVERED",
      "capacity": 50
     }
-   ]
+   ],
+   "water": {
+    "requiredQuality": 0.97,
+    "sewagePollution": 0.24
+   },
+   "icon": "icons/buildings/dlc3-food_factory_old.webp"
   },
   "dlc3:food_factory_small": {
    "id": "dlc3:food_factory_small",
@@ -1390,7 +1648,12 @@
      "kind": "RESOURCE_TRANSPORT_COVERED",
      "capacity": 25
     }
-   ]
+   ],
+   "water": {
+    "requiredQuality": 0.97,
+    "sewagePollution": 0.24
+   },
+   "icon": "icons/buildings/dlc3-food_factory_small.webp"
   },
   "dlc3:h_woodcutting_post": {
    "id": "dlc3:h_woodcutting_post",
@@ -1434,7 +1697,8 @@
      "kind": "RESOURCE_TRANSPORT_COVERED",
      "capacity": 12
     }
-   ]
+   ],
+   "icon": "icons/buildings/dlc3-h_woodcutting_post.webp"
   },
   "dlc3:iron_processing": {
    "id": "dlc3:iron_processing",
@@ -1482,7 +1746,8 @@
      "kind": "RESOURCE_TRANSPORT_GRAVEL",
      "capacity": 25
     }
-   ]
+   ],
+   "icon": "icons/buildings/dlc3-iron_processing.webp"
   },
   "dlc3:livestock_farm": {
    "id": "dlc3:livestock_farm",
@@ -1535,7 +1800,12 @@
      "kind": "RESOURCE_TRANSPORT_LIVESTOCK",
      "capacity": 25
     }
-   ]
+   ],
+   "water": {
+    "requiredQuality": 0.93,
+    "sewagePollution": 0.47
+   },
+   "icon": "icons/buildings/dlc3-livestock_farm.webp"
   },
   "dlc3:mechanical_components_factory": {
    "id": "dlc3:mechanical_components_factory",
@@ -1584,7 +1854,8 @@
      "kind": "RESOURCE_TRANSPORT_COVERED",
      "capacity": 35
     }
-   ]
+   ],
+   "icon": "icons/buildings/dlc3-mechanical_components_factory.webp"
   },
   "dlc3:mine_coal": {
    "id": "dlc3:mine_coal",
@@ -1622,7 +1893,8 @@
      "kind": "RESOURCE_TRANSPORT_GRAVEL",
      "capacity": 20
     }
-   ]
+   ],
+   "icon": "icons/buildings/dlc3-mine_coal.webp"
   },
   "dlc3:mine_iron": {
    "id": "dlc3:mine_iron",
@@ -1660,7 +1932,8 @@
      "kind": "RESOURCE_TRANSPORT_GRAVEL",
      "capacity": 20
     }
-   ]
+   ],
+   "icon": "icons/buildings/dlc3-mine_iron.webp"
   },
   "dlc3:mine_uranium": {
    "id": "dlc3:mine_uranium",
@@ -1698,7 +1971,8 @@
      "kind": "RESOURCE_TRANSPORT_GRAVEL",
      "capacity": 20
     }
-   ]
+   ],
+   "icon": "icons/buildings/dlc3-mine_uranium.webp"
   },
   "dlc3:nuclear_fuel_plant": {
    "id": "dlc3:nuclear_fuel_plant",
@@ -1764,7 +2038,8 @@
      "kind": "RESOURCE_TRANSPORT_VEHICLES",
      "capacity": 15
     }
-   ]
+   ],
+   "icon": "icons/buildings/dlc3-nuclear_fuel_plant.webp"
   },
   "dlc3:prefab_factory": {
    "id": "dlc3:prefab_factory",
@@ -1820,7 +2095,8 @@
      "kind": "RESOURCE_TRANSPORT_OPEN",
      "capacity": 120
     }
-   ]
+   ],
+   "icon": "icons/buildings/dlc3-prefab_factory.webp"
   },
   "dlc3:slaughterhouse": {
    "id": "dlc3:slaughterhouse",
@@ -1866,7 +2142,8 @@
      "kind": "RESOURCE_TRANSPORT_COOLER",
      "capacity": 7.5
     }
-   ]
+   ],
+   "icon": "icons/buildings/dlc3-slaughterhouse.webp"
   },
   "dlc3:uranium_conversion": {
    "id": "dlc3:uranium_conversion",
@@ -1928,7 +2205,8 @@
      "kind": "RESOURCE_TRANSPORT_VEHICLES",
      "capacity": 15
     }
-   ]
+   ],
+   "icon": "icons/buildings/dlc3-uranium_conversion.webp"
   },
   "dlc3:uranium_processing": {
    "id": "dlc3:uranium_processing",
@@ -1976,7 +2254,8 @@
      "kind": "RESOURCE_TRANSPORT_OPEN",
      "capacity": 50
     }
-   ]
+   ],
+   "icon": "icons/buildings/dlc3-uranium_processing.webp"
   },
   "dlc3:waste_gravel": {
    "id": "dlc3:waste_gravel",
@@ -2028,7 +2307,127 @@
      "kind": "RESOURCE_TRANSPORT_GRAVEL",
      "capacity": 90
     }
-   ]
+   ],
+   "recycling": true,
+   "icon": "icons/buildings/dlc3-waste_gravel.webp"
+  },
+  "dlc3:water_treatment": {
+   "id": "dlc3:water_treatment",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/water_treatment/building.ini"
+   },
+   "kind": "waterTreatment",
+   "typeToken": "TYPE_WATER_TREATMENT",
+   "obsolete": false,
+   "nameId": 7514,
+   "names": {
+    "en": "Water treatment (small)",
+    "ru": "Малая станция водоподготовки"
+   },
+   "workers": 10,
+   "production": [
+    {
+     "resource": "water",
+     "perWorkerDay": 24
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "usagewater",
+     "perWorkerDay": 2.6
+    },
+    {
+     "resource": "chemicals",
+     "perWorkerDay": 0.05
+    }
+   ],
+   "electricity": {
+    "processMW": 0.135,
+    "workerFactors": {
+     "living": 1
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_WATER",
+     "capacity": 30
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 20,
+     "resource": "chemicals"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_WATER",
+     "capacity": 30
+    }
+   ],
+   "water": {
+    "outMaxQuality": 0.99
+   },
+   "icon": "icons/buildings/dlc3-water_treatment.webp"
+  },
+  "dlc3:water_treatment_small": {
+   "id": "dlc3:water_treatment_small",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/water_treatment_small/building.ini"
+   },
+   "kind": "waterTreatment",
+   "typeToken": "TYPE_WATER_TREATMENT",
+   "obsolete": false,
+   "nameId": 7514,
+   "names": {
+    "en": "Water treatment (small)",
+    "ru": "Малая станция водоподготовки"
+   },
+   "workers": 5,
+   "production": [
+    {
+     "resource": "water",
+     "perWorkerDay": 24
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "usagewater",
+     "perWorkerDay": 2.6
+    },
+    {
+     "resource": "chemicals",
+     "perWorkerDay": 0.05
+    }
+   ],
+   "electricity": {
+    "processMW": 0.07,
+    "workerFactors": {
+     "living": 1
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_WATER",
+     "capacity": 25
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 20,
+     "resource": "chemicals"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_WATER",
+     "capacity": 50
+    }
+   ],
+   "water": {
+    "outMaxQuality": 0.99
+   },
+   "icon": "icons/buildings/dlc3-water_treatment_small.webp"
   },
   "dlc3:water_well": {
    "id": "dlc3:water_well",
@@ -2065,7 +2464,8 @@
      "kind": "RESOURCE_TRANSPORT_WATER",
      "capacity": 600
     }
-   ]
+   ],
+   "icon": "icons/buildings/dlc3-water_well.webp"
   },
   "dlc3:water_well_small": {
    "id": "dlc3:water_well_small",
@@ -2102,7 +2502,8 @@
      "kind": "RESOURCE_TRANSPORT_WATER",
      "capacity": 200
     }
-   ]
+   ],
+   "icon": "icons/buildings/dlc3-water_well_small.webp"
   },
   "vanilla:alumina_plant": {
    "id": "vanilla:alumina_plant",
@@ -2177,7 +2578,12 @@
      "kind": "RESOURCE_TRANSPORT_SEWAGE",
      "capacity": 65
     }
-   ]
+   ],
+   "water": {
+    "requiredQuality": 0.75,
+    "sewagePollution": 0.71
+   },
+   "icon": "icons/buildings/vanilla-alumina_plant.webp"
   },
   "vanilla:aluminium_plant": {
    "id": "vanilla:aluminium_plant",
@@ -2230,7 +2636,8 @@
      "kind": "RESOURCE_TRANSPORT_OPEN",
      "capacity": 280
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-aluminium_plant.webp"
   },
   "vanilla:animal_farm": {
    "id": "vanilla:animal_farm",
@@ -2283,62 +2690,12 @@
      "kind": "RESOURCE_TRANSPORT_LIVESTOCK",
      "capacity": 35
     }
-   ]
-  },
-  "vanilla:asphalt_plant": {
-   "id": "vanilla:asphalt_plant",
-   "source": {
-    "kind": "vanilla",
-    "path": "media_soviet/buildings_types/asphalt_plant.ini"
-   },
-   "kind": "factory",
-   "typeToken": "TYPE_FACTORY",
-   "obsolete": false,
-   "nameId": 6169,
-   "names": {
-    "en": "Asphalt plant",
-    "ru": "Асфальтовый завод"
-   },
-   "workers": 5,
-   "production": [
-    {
-     "resource": "asphalt",
-     "perWorkerDay": 29
-    }
    ],
-   "consumption": [
-    {
-     "resource": "gravel",
-     "perWorkerDay": 25
-    },
-    {
-     "resource": "bitumen",
-     "perWorkerDay": 4
-    }
-   ],
-   "electricity": {
-    "processMW": 0,
-    "workerFactors": {
-     "living": 1,
-     "withoutWorking": 0.4,
-     "withoutLighting": 0.3
-    },
-    "totalAccuracy": "exact"
+   "water": {
+    "requiredQuality": 0.93,
+    "sewagePollution": 0.47
    },
-   "storage": [
-    {
-     "kind": "RESOURCE_TRANSPORT_OIL",
-     "capacity": 15
-    },
-    {
-     "kind": "RESOURCE_TRANSPORT_GRAVEL",
-     "capacity": 30
-    },
-    {
-     "kind": "RESOURCE_TRANSPORT_GRAVEL",
-     "capacity": 1
-    }
-   ]
+   "icon": "icons/buildings/vanilla-animal_farm.webp"
   },
   "vanilla:bauxite_mine": {
    "id": "vanilla:bauxite_mine",
@@ -2370,7 +2727,8 @@
     "totalAccuracy": "exact"
    },
    "vehicles": {
-    "workingNeeded": 3
+    "workingNeeded": 3,
+    "miningSkill": "gravelMining"
    },
    "storage": [
     {
@@ -2381,7 +2739,8 @@
      "kind": "RESOURCE_TRANSPORT_OIL",
      "capacity": 15
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-bauxite_mine.webp"
   },
   "vanilla:bauxite_processing": {
    "id": "vanilla:bauxite_processing",
@@ -2428,7 +2787,8 @@
      "kind": "RESOURCE_TRANSPORT_GRAVEL",
      "capacity": 50
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-bauxite_processing.webp"
   },
   "vanilla:brick_factory": {
    "id": "vanilla:brick_factory",
@@ -2474,7 +2834,8 @@
      "kind": "RESOURCE_TRANSPORT_OPEN",
      "capacity": 70
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-brick_factory.webp"
   },
   "vanilla:brick_factory_v2": {
    "id": "vanilla:brick_factory_v2",
@@ -2522,7 +2883,8 @@
      "kind": "RESOURCE_TRANSPORT_OPEN",
      "capacity": 70
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-brick_factory_v2.webp"
   },
   "vanilla:cement_plant": {
    "id": "vanilla:cement_plant",
@@ -2577,7 +2939,8 @@
      "kind": "RESOURCE_TRANSPORT_CEMENT",
      "capacity": 70
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-cement_plant.webp"
   },
   "vanilla:cement_plant_v2": {
    "id": "vanilla:cement_plant_v2",
@@ -2632,7 +2995,8 @@
      "kind": "RESOURCE_TRANSPORT_CEMENT",
      "capacity": 70
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-cement_plant_v2.webp"
   },
   "vanilla:cement_plant_v3": {
    "id": "vanilla:cement_plant_v3",
@@ -2689,7 +3053,8 @@
      "kind": "RESOURCE_TRANSPORT_CEMENT",
      "capacity": 70
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-cement_plant_v3.webp"
   },
   "vanilla:chemical_plant": {
    "id": "vanilla:chemical_plant",
@@ -2772,7 +3137,12 @@
      "kind": "RESOURCE_TRANSPORT_SEWAGE",
      "capacity": 20
     }
-   ]
+   ],
+   "water": {
+    "requiredQuality": 0.67,
+    "sewagePollution": 0.78
+   },
+   "icon": "icons/buildings/vanilla-chemical_plant.webp"
   },
   "vanilla:clothing_factory": {
    "id": "vanilla:clothing_factory",
@@ -2820,7 +3190,8 @@
      "kind": "RESOURCE_TRANSPORT_COVERED",
      "capacity": 15
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-clothing_factory.webp"
   },
   "vanilla:coal_mine": {
    "id": "vanilla:coal_mine",
@@ -2857,7 +3228,8 @@
      "kind": "RESOURCE_TRANSPORT_GRAVEL",
      "capacity": 20
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-coal_mine.webp"
   },
   "vanilla:coal_processing": {
    "id": "vanilla:coal_processing",
@@ -2904,131 +3276,8 @@
      "kind": "RESOURCE_TRANSPORT_GRAVEL",
      "capacity": 100
     }
-   ]
-  },
-  "vanilla:concrete_plant": {
-   "id": "vanilla:concrete_plant",
-   "source": {
-    "kind": "vanilla",
-    "path": "media_soviet/buildings_types/concrete_plant.ini"
-   },
-   "kind": "factory",
-   "typeToken": "TYPE_FACTORY",
-   "obsolete": true,
-   "nameId": 6168,
-   "names": {
-    "en": "Concrete plant",
-    "ru": "Бетонный завод"
-   },
-   "workers": 5,
-   "production": [
-    {
-     "resource": "concrete",
-     "perWorkerDay": 35
-    }
    ],
-   "consumption": [
-    {
-     "resource": "gravel",
-     "perWorkerDay": 27
-    },
-    {
-     "resource": "cement",
-     "perWorkerDay": 6
-    },
-    {
-     "resource": "water",
-     "perWorkerDay": 17
-    }
-   ],
-   "electricity": {
-    "processMW": 0.2,
-    "workerFactors": {
-     "living": 1
-    },
-    "totalAccuracy": "exact"
-   },
-   "storage": [
-    {
-     "kind": "RESOURCE_TRANSPORT_GRAVEL",
-     "capacity": 80
-    },
-    {
-     "kind": "RESOURCE_TRANSPORT_CEMENT",
-     "capacity": 40
-    },
-    {
-     "kind": "RESOURCE_TRANSPORT_WATER",
-     "capacity": 60
-    },
-    {
-     "kind": "RESOURCE_TRANSPORT_CONCRETE",
-     "capacity": 0.5
-    }
-   ]
-  },
-  "vanilla:concrete_plant_v2": {
-   "id": "vanilla:concrete_plant_v2",
-   "source": {
-    "kind": "vanilla",
-    "path": "media_soviet/buildings_types/concrete_plant_v2.ini"
-   },
-   "kind": "factory",
-   "typeToken": "TYPE_FACTORY",
-   "obsolete": false,
-   "nameId": 6168,
-   "names": {
-    "en": "Concrete plant",
-    "ru": "Бетонный завод"
-   },
-   "workers": 5,
-   "production": [
-    {
-     "resource": "concrete",
-     "perWorkerDay": 35
-    }
-   ],
-   "consumption": [
-    {
-     "resource": "gravel",
-     "perWorkerDay": 27
-    },
-    {
-     "resource": "cement",
-     "perWorkerDay": 6
-    },
-    {
-     "resource": "water",
-     "perWorkerDay": 17
-    }
-   ],
-   "electricity": {
-    "processMW": 0.2,
-    "workerFactors": {
-     "living": 1,
-     "withoutWorking": 0.4,
-     "withoutLighting": 0.3
-    },
-    "totalAccuracy": "exact"
-   },
-   "storage": [
-    {
-     "kind": "RESOURCE_TRANSPORT_GRAVEL",
-     "capacity": 80
-    },
-    {
-     "kind": "RESOURCE_TRANSPORT_CEMENT",
-     "capacity": 40
-    },
-    {
-     "kind": "RESOURCE_TRANSPORT_WATER",
-     "capacity": 60
-    },
-    {
-     "kind": "RESOURCE_TRANSPORT_CONCRETE",
-     "capacity": 1
-    }
-   ]
+   "icon": "icons/buildings/vanilla-coal_processing.webp"
   },
   "vanilla:distillery": {
    "id": "vanilla:distillery",
@@ -3079,7 +3328,12 @@
      "kind": "RESOURCE_TRANSPORT_COVERED",
      "capacity": 30
     }
-   ]
+   ],
+   "water": {
+    "requiredQuality": 0.95,
+    "sewagePollution": 0.28
+   },
+   "icon": "icons/buildings/vanilla-distillery.webp"
   },
   "vanilla:eletronic_components_factory": {
    "id": "vanilla:eletronic_components_factory",
@@ -3157,7 +3411,8 @@
      "kind": "RESOURCE_TRANSPORT_COVERED",
      "capacity": 20
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-eletronic_components_factory.webp"
   },
   "vanilla:eletronic_factory": {
    "id": "vanilla:eletronic_factory",
@@ -3235,7 +3490,8 @@
      "kind": "RESOURCE_TRANSPORT_COVERED",
      "capacity": 70
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-eletronic_factory.webp"
   },
   "vanilla:explosive_factory": {
    "id": "vanilla:explosive_factory",
@@ -3298,7 +3554,8 @@
      "kind": "RESOURCE_TRANSPORT_COVERED",
      "capacity": 20
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-explosive_factory.webp"
   },
   "vanilla:fabric_factory": {
    "id": "vanilla:fabric_factory",
@@ -3361,70 +3618,12 @@
      "kind": "RESOURCE_TRANSPORT_SEWAGE",
      "capacity": 20
     }
-   ]
-  },
-  "vanilla:fertilizer": {
-   "id": "vanilla:fertilizer",
-   "source": {
-    "kind": "vanilla",
-    "path": "media_soviet/buildings_types/fertilizer.ini"
-   },
-   "kind": "factory",
-   "typeToken": "TYPE_FACTORY",
-   "obsolete": false,
-   "nameId": 7572,
-   "names": {
-    "en": "Composting plant",
-    "ru": "Завод органических удобрений"
-   },
-   "workers": 25,
-   "production": [
-    {
-     "resource": "fertiliser",
-     "perWorkerDay": 1
-    }
    ],
-   "consumption": [
-    {
-     "resource": "waste_bio",
-     "perWorkerDay": 1.2
-    },
-    {
-     "resource": "chemicals",
-     "perWorkerDay": 0.003
-    }
-   ],
-   "electricity": {
-    "processMW": 0,
-    "workerFactors": {
-     "living": 1,
-     "withoutWorking": 0.4,
-     "withoutLighting": 0.3
-    },
-    "totalAccuracy": "exact"
+   "water": {
+    "requiredQuality": 0.85,
+    "sewagePollution": 0.65
    },
-   "storage": [
-    {
-     "kind": "RESOURCE_TRANSPORT_WASTE",
-     "capacity": 50,
-     "resource": "waste_bio"
-    },
-    {
-     "kind": "RESOURCE_TRANSPORT_COVERED",
-     "capacity": 7,
-     "resource": "chemicals"
-    },
-    {
-     "kind": "RESOURCE_TRANSPORT_WASTE",
-     "capacity": 32.5,
-     "resource": "waste_mixed"
-    },
-    {
-     "kind": "RESOURCE_TRANSPORT_WASTE",
-     "capacity": 39,
-     "resource": "fertiliser"
-    }
-   ]
+   "icon": "icons/buildings/vanilla-fabric_factory.webp"
   },
   "vanilla:fertilizer_liquid": {
    "id": "vanilla:fertilizer_liquid",
@@ -3473,7 +3672,12 @@
      "kind": "RESOURCE_TRANSPORT_COVERED",
      "capacity": 15
     }
-   ]
+   ],
+   "water": {
+    "requiredQuality": 0.85
+   },
+   "hidden": true,
+   "icon": "icons/buildings/vanilla-fertilizer_liquid.webp"
   },
   "vanilla:fertilizer_liquid_v2": {
    "id": "vanilla:fertilizer_liquid_v2",
@@ -3532,7 +3736,12 @@
      "kind": "RESOURCE_TRANSPORT_SEWAGE",
      "capacity": 15
     }
-   ]
+   ],
+   "water": {
+    "requiredQuality": 0.85,
+    "sewagePollution": 0.65
+   },
+   "icon": "icons/buildings/vanilla-fertilizer_liquid_v2.webp"
   },
   "vanilla:food_factory": {
    "id": "vanilla:food_factory",
@@ -3583,7 +3792,12 @@
      "kind": "RESOURCE_TRANSPORT_COVERED",
      "capacity": 50
     }
-   ]
+   ],
+   "water": {
+    "requiredQuality": 0.97,
+    "sewagePollution": 0.24
+   },
+   "icon": "icons/buildings/vanilla-food_factory.webp"
   },
   "vanilla:gravel_mine_big": {
    "id": "vanilla:gravel_mine_big",
@@ -3619,7 +3833,8 @@
     "totalAccuracy": "estimate"
    },
    "vehicles": {
-    "workingNeeded": 3
+    "workingNeeded": 3,
+    "miningSkill": "gravelMining"
    },
    "storage": [
     {
@@ -3630,7 +3845,11 @@
      "kind": "RESOURCE_TRANSPORT_OIL",
      "capacity": 30
     }
-   ]
+   ],
+   "water": {
+    "disabled": true
+   },
+   "icon": "icons/buildings/vanilla-gravel_mine_big.webp"
   },
   "vanilla:gravel_processing": {
    "id": "vanilla:gravel_processing",
@@ -3677,7 +3896,8 @@
      "kind": "RESOURCE_TRANSPORT_GRAVEL",
      "capacity": 380
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-gravel_processing.webp"
   },
   "vanilla:gravel_processing_small": {
    "id": "vanilla:gravel_processing_small",
@@ -3724,7 +3944,8 @@
      "kind": "RESOURCE_TRANSPORT_GRAVEL",
      "capacity": 145
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-gravel_processing_small.webp"
   },
   "vanilla:gravelmine": {
    "id": "vanilla:gravelmine",
@@ -3760,7 +3981,8 @@
     "totalAccuracy": "estimate"
    },
    "vehicles": {
-    "workingNeeded": 1
+    "workingNeeded": 1,
+    "miningSkill": "gravelMining"
    },
    "storage": [
     {
@@ -3771,7 +3993,11 @@
      "kind": "RESOURCE_TRANSPORT_OIL",
      "capacity": 10
     }
-   ]
+   ],
+   "water": {
+    "disabled": true
+   },
+   "icon": "icons/buildings/vanilla-gravelmine.webp"
   },
   "vanilla:iron_mine": {
    "id": "vanilla:iron_mine",
@@ -3808,7 +4034,8 @@
      "kind": "RESOURCE_TRANSPORT_GRAVEL",
      "capacity": 20
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-iron_mine.webp"
   },
   "vanilla:iron_processing": {
    "id": "vanilla:iron_processing",
@@ -3855,7 +4082,8 @@
      "kind": "RESOURCE_TRANSPORT_GRAVEL",
      "capacity": 100
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-iron_processing.webp"
   },
   "vanilla:mechanical_components_factory": {
    "id": "vanilla:mechanical_components_factory",
@@ -3903,7 +4131,8 @@
      "kind": "RESOURCE_TRANSPORT_COVERED",
      "capacity": 35
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-mechanical_components_factory.webp"
   },
   "vanilla:nuclear_fuel_plant": {
    "id": "vanilla:nuclear_fuel_plant",
@@ -3968,7 +4197,8 @@
      "kind": "RESOURCE_TRANSPORT_VEHICLES",
      "capacity": 15
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-nuclear_fuel_plant.webp"
   },
   "vanilla:oil_mine": {
    "id": "vanilla:oil_mine",
@@ -4004,7 +4234,8 @@
      "kind": "RESOURCE_TRANSPORT_OIL",
      "capacity": 15
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-oil_mine.webp"
   },
   "vanilla:oil_rafinery": {
    "id": "vanilla:oil_rafinery",
@@ -4059,7 +4290,8 @@
      "capacity": 250,
      "resource": "bitumen"
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-oil_rafinery.webp"
   },
   "vanilla:oil_rafinery_v2": {
    "id": "vanilla:oil_rafinery_v2",
@@ -4116,7 +4348,8 @@
      "capacity": 250,
      "resource": "bitumen"
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-oil_rafinery_v2.webp"
   },
   "vanilla:panels_factory": {
    "id": "vanilla:panels_factory",
@@ -4169,7 +4402,8 @@
      "kind": "RESOURCE_TRANSPORT_OPEN",
      "capacity": 120
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-panels_factory.webp"
   },
   "vanilla:panels_factory_v2": {
    "id": "vanilla:panels_factory_v2",
@@ -4222,7 +4456,8 @@
      "kind": "RESOURCE_TRANSPORT_OPEN",
      "capacity": 120
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-panels_factory_v2.webp"
   },
   "vanilla:panels_factory_v3": {
    "id": "vanilla:panels_factory_v3",
@@ -4277,7 +4512,8 @@
      "kind": "RESOURCE_TRANSPORT_OPEN",
      "capacity": 120
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-panels_factory_v3.webp"
   },
   "vanilla:plastics_factory": {
    "id": "vanilla:plastics_factory",
@@ -4332,7 +4568,8 @@
      "kind": "RESOURCE_TRANSPORT_COVERED",
      "capacity": 50
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-plastics_factory.webp"
   },
   "vanilla:sawmill": {
    "id": "vanilla:sawmill",
@@ -4383,7 +4620,8 @@
      "kind": "RESOURCE_TRANSPORT_OPEN",
      "capacity": 50
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-sawmill.webp"
   },
   "vanilla:slaughterhouse": {
    "id": "vanilla:slaughterhouse",
@@ -4430,7 +4668,8 @@
      "kind": "RESOURCE_TRANSPORT_COOLER",
      "capacity": 7.5
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-slaughterhouse.webp"
   },
   "vanilla:steel_mill": {
    "id": "vanilla:steel_mill",
@@ -4485,7 +4724,8 @@
      "kind": "RESOURCE_TRANSPORT_OPEN",
      "capacity": 150
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-steel_mill.webp"
   },
   "vanilla:steel_mill_v2": {
    "id": "vanilla:steel_mill_v2",
@@ -4542,7 +4782,8 @@
      "kind": "RESOURCE_TRANSPORT_OPEN",
      "capacity": 150
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-steel_mill_v2.webp"
   },
   "vanilla:uranium_conversion": {
    "id": "vanilla:uranium_conversion",
@@ -4603,7 +4844,8 @@
      "kind": "RESOURCE_TRANSPORT_VEHICLES",
      "capacity": 15
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-uranium_conversion.webp"
   },
   "vanilla:uranium_mine": {
    "id": "vanilla:uranium_mine",
@@ -4640,7 +4882,8 @@
      "kind": "RESOURCE_TRANSPORT_GRAVEL",
      "capacity": 20
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-uranium_mine.webp"
   },
   "vanilla:uranium_processing": {
    "id": "vanilla:uranium_processing",
@@ -4690,7 +4933,8 @@
      "kind": "RESOURCE_TRANSPORT_OPEN",
      "capacity": 50
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-uranium_processing.webp"
   },
   "vanilla:waste_aluminiumrecycling": {
    "id": "vanilla:waste_aluminiumrecycling",
@@ -4737,7 +4981,9 @@
      "kind": "RESOURCE_TRANSPORT_OPEN",
      "capacity": 40
     }
-   ]
+   ],
+   "recycling": true,
+   "icon": "icons/buildings/vanilla-waste_aluminiumrecycling.webp"
   },
   "vanilla:waste_gravelrecycling": {
    "id": "vanilla:waste_gravelrecycling",
@@ -4784,7 +5030,9 @@
      "kind": "RESOURCE_TRANSPORT_GRAVEL",
      "capacity": 270
     }
-   ]
+   ],
+   "recycling": true,
+   "icon": "icons/buildings/vanilla-waste_gravelrecycling.webp"
   },
   "vanilla:waste_plasticrecycling": {
    "id": "vanilla:waste_plasticrecycling",
@@ -4831,7 +5079,9 @@
      "kind": "RESOURCE_TRANSPORT_COVERED",
      "capacity": 30
     }
-   ]
+   ],
+   "recycling": true,
+   "icon": "icons/buildings/vanilla-waste_plasticrecycling.webp"
   },
   "vanilla:waste_steelrecycling": {
    "id": "vanilla:waste_steelrecycling",
@@ -4878,7 +5128,9 @@
      "kind": "RESOURCE_TRANSPORT_OPEN",
      "capacity": 50
     }
-   ]
+   ],
+   "recycling": true,
+   "icon": "icons/buildings/vanilla-waste_steelrecycling.webp"
   },
   "vanilla:water_to_water": {
    "id": "vanilla:water_to_water",
@@ -4914,7 +5166,124 @@
      "kind": "RESOURCE_TRANSPORT_WATER",
      "capacity": 3
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-water_to_water.webp"
+  },
+  "vanilla:water_treatment_big": {
+   "id": "vanilla:water_treatment_big",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/water_treatment_big.ini"
+   },
+   "kind": "waterTreatment",
+   "typeToken": "TYPE_WATER_TREATMENT",
+   "obsolete": false,
+   "nameId": 7515,
+   "names": {
+    "en": "Water treatment (big)",
+    "ru": "Большая станция водоподготовки"
+   },
+   "workers": 10,
+   "production": [
+    {
+     "resource": "water",
+     "perWorkerDay": 30
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "usagewater",
+     "perWorkerDay": 3
+    },
+    {
+     "resource": "chemicals",
+     "perWorkerDay": 0.047
+    }
+   ],
+   "electricity": {
+    "processMW": 0.127,
+    "workerFactors": {
+     "living": 1
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_WATER",
+     "capacity": 30
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 20,
+     "resource": "chemicals"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_WATER",
+     "capacity": 90
+    }
+   ],
+   "water": {
+    "outMaxQuality": 0.99
+   },
+   "icon": "icons/buildings/vanilla-water_treatment_big.webp"
+  },
+  "vanilla:water_treatment_small": {
+   "id": "vanilla:water_treatment_small",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/water_treatment_small.ini"
+   },
+   "kind": "waterTreatment",
+   "typeToken": "TYPE_WATER_TREATMENT",
+   "obsolete": false,
+   "nameId": 7514,
+   "names": {
+    "en": "Water treatment (small)",
+    "ru": "Малая станция водоподготовки"
+   },
+   "workers": 5,
+   "production": [
+    {
+     "resource": "water",
+     "perWorkerDay": 24
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "usagewater",
+     "perWorkerDay": 2.6
+    },
+    {
+     "resource": "chemicals",
+     "perWorkerDay": 0.05
+    }
+   ],
+   "electricity": {
+    "processMW": 0.065,
+    "workerFactors": {
+     "living": 1
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_WATER",
+     "capacity": 25
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 10,
+     "resource": "chemicals"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_WATER",
+     "capacity": 75
+    }
+   ],
+   "water": {
+    "outMaxQuality": 0.99
+   },
+   "icon": "icons/buildings/vanilla-water_treatment_small.webp"
   },
   "vanilla:water_well_big": {
    "id": "vanilla:water_well_big",
@@ -4950,7 +5319,8 @@
      "kind": "RESOURCE_TRANSPORT_WATER",
      "capacity": 500
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-water_well_big.webp"
   },
   "vanilla:water_well_small": {
    "id": "vanilla:water_well_small",
@@ -4986,7 +5356,8 @@
      "kind": "RESOURCE_TRANSPORT_WATER",
      "capacity": 280
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-water_well_small.webp"
   },
   "vanilla:woodcutting_post": {
    "id": "vanilla:woodcutting_post",
@@ -5035,7 +5406,289 @@
      "kind": "RESOURCE_TRANSPORT_OIL",
      "capacity": 20
     }
-   ]
+   ],
+   "icon": "icons/buildings/vanilla-woodcutting_post.webp"
   }
+ },
+ "vehicles": {
+  "dlc3:service_exvacator_MIIIP": {
+   "id": "dlc3:service_exvacator_MIIIP",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/vehicles/service_exvacator_MIIIP/script.ini"
+   },
+   "nameRaw": "MIIIП-1,5",
+   "names": {},
+   "skills": {
+    "gravelMining": 21
+   },
+   "available": {
+    "from": 1929,
+    "to": 1960
+   },
+   "country": {
+    "en": "Soviet Union",
+    "ru": "СССР"
+   },
+   "icon": "icons/vehicles/dlc3-service_exvacator_MIIIP.webp"
+  },
+  "dlc3:service_exvacator_RB10": {
+   "id": "dlc3:service_exvacator_RB10",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/vehicles/service_exvacator_RB10/script.ini"
+   },
+   "nameRaw": "Ruston-Bucyrus 10-RB",
+   "names": {},
+   "skills": {
+    "gravelMining": 21
+   },
+   "available": {
+    "from": 1934,
+    "to": 1969
+   },
+   "country": {
+    "en": "United Kingdom",
+    "ru": "Великобритания"
+   },
+   "icon": "icons/vehicles/dlc3-service_exvacator_RB10.webp"
+  },
+  "dlc3:service_exvacator_erie": {
+   "id": "dlc3:service_exvacator_erie",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/vehicles/service_exvacator_erie/script.ini"
+   },
+   "nameRaw": "Erie",
+   "names": {},
+   "skills": {
+    "gravelMining": 15
+   },
+   "available": {
+    "from": 1919,
+    "to": 1935
+   },
+   "country": {
+    "en": "USA",
+    "ru": "США"
+   },
+   "icon": "icons/vehicles/dlc3-service_exvacator_erie.webp"
+  },
+  "dlc3:service_exvacator_t111": {
+   "id": "dlc3:service_exvacator_t111",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/vehicles/service_exvacator_t111/script.ini"
+   },
+   "nameRaw": "Tatra 111 экскаватор",
+   "names": {},
+   "skills": {
+    "gravelMining": 25
+   },
+   "available": {
+    "from": 1947,
+    "to": 1962
+   },
+   "country": {
+    "en": "Czechoslovakia",
+    "ru": "Чехословакия"
+   },
+   "icon": "icons/vehicles/dlc3-service_exvacator_t111.webp"
+  },
+  "dlc3:yag_excavator": {
+   "id": "dlc3:yag_excavator",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/vehicles/yag_excavator/script.ini"
+   },
+   "nameRaw": "ЯГ-6 экскаватор",
+   "names": {},
+   "skills": {
+    "gravelMining": 15
+   },
+   "available": {
+    "from": 1932,
+    "to": 1948
+   },
+   "country": {
+    "en": "Soviet Union",
+    "ru": "СССР"
+   },
+   "icon": "icons/vehicles/dlc3-yag_excavator.webp"
+  },
+  "vanilla:service_buldozer_small": {
+   "id": "vanilla:service_buldozer_small",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/vehicles/service_buldozer_small/script.ini"
+   },
+   "nameRaw": "Caterpillar 257B",
+   "names": {},
+   "skills": {
+    "gravelMining": 25
+   },
+   "available": {
+    "from": 1987
+   },
+   "country": {
+    "en": "USA",
+    "ru": "США"
+   },
+   "icon": "icons/vehicles/vanilla-service_buldozer_small.webp"
+  },
+  "vanilla:service_caterpilar_big": {
+   "id": "vanilla:service_caterpilar_big",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/vehicles/service_caterpilar_big/script.ini"
+   },
+   "nameRaw": "Caterpillar 330B",
+   "names": {},
+   "skills": {
+    "gravelMining": 37
+   },
+   "available": {
+    "from": 1992
+   },
+   "country": {
+    "en": "USA",
+    "ru": "США"
+   },
+   "icon": "icons/vehicles/vanilla-service_caterpilar_big.webp"
+  },
+  "vanilla:service_exvacator_e10011": {
+   "id": "vanilla:service_exvacator_e10011",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/vehicles/service_exvacator_e10011/script.ini"
+   },
+   "nameRaw": "Э-10011Д",
+   "names": {},
+   "skills": {
+    "gravelMining": 33
+   },
+   "available": {
+    "from": 1959,
+    "to": 1982
+   },
+   "country": {
+    "en": "Soviet Union",
+    "ru": "СССР"
+   },
+   "icon": "icons/vehicles/vanilla-service_exvacator_e10011.webp"
+  },
+  "vanilla:service_exvacator_eo302b": {
+   "id": "vanilla:service_exvacator_eo302b",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/vehicles/service_exvacator_eo302b/script.ini"
+   },
+   "nameRaw": "ЭО-302Б",
+   "names": {},
+   "skills": {
+    "gravelMining": 22
+   },
+   "available": {
+    "from": 1957,
+    "to": 1973
+   },
+   "country": {
+    "en": "Soviet Union",
+    "ru": "СССР"
+   },
+   "icon": "icons/vehicles/vanilla-service_exvacator_eo302b.webp"
+  },
+  "vanilla:service_exvacator_lh360": {
+   "id": "vanilla:service_exvacator_lh360",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/vehicles/service_exvacator_lh360/script.ini"
+   },
+   "nameRaw": "Liebherr A 360",
+   "names": {},
+   "skills": {
+    "gravelMining": 28
+   },
+   "available": {
+    "from": 1960,
+    "to": 1972
+   },
+   "country": {
+    "en": "West Germany",
+    "ru": "ФРГ"
+   },
+   "icon": "icons/vehicles/vanilla-service_exvacator_lh360.webp"
+  },
+  "vanilla:service_exvacator_rmn12215": {
+   "id": "vanilla:service_exvacator_rmn12215",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/vehicles/service_exvacator_rmn12215/script.ini"
+   },
+   "nameRaw": "Roman 8.135F экскаватор",
+   "names": {},
+   "skills": {
+    "gravelMining": 17
+   },
+   "available": {
+    "from": 1976,
+    "to": 1985
+   },
+   "country": {
+    "en": "Romania",
+    "ru": "Румыния"
+   },
+   "icon": "icons/vehicles/vanilla-service_exvacator_rmn12215.webp"
+  },
+  "vanilla:service_exvacator_t815": {
+   "id": "vanilla:service_exvacator_t815",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/vehicles/service_exvacator_t815/script.ini"
+   },
+   "nameRaw": "Tatra 815 экскаватор",
+   "names": {},
+   "skills": {
+    "gravelMining": 27
+   },
+   "available": {
+    "from": 1984
+   },
+   "country": {
+    "en": "Czechoslovakia",
+    "ru": "Чехословакия"
+   },
+   "icon": "icons/vehicles/vanilla-service_exvacator_t815.webp"
+  },
+  "vanilla:service_exvacator_wt174": {
+   "id": "vanilla:service_exvacator_wt174",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/vehicles/service_exvacator_wt174/script.ini"
+   },
+   "nameRaw": "Weimar T 174",
+   "names": {},
+   "skills": {
+    "gravelMining": 26
+   },
+   "available": {
+    "from": 1965,
+    "to": 1992
+   },
+   "country": {
+    "en": "East Germany",
+    "ru": "ГДР"
+   },
+   "icon": "icons/vehicles/vanilla-service_exvacator_wt174.webp"
+  }
+ },
+ "defaultVehicle": "vanilla:service_exvacator_e10011",
+ "uiIcons": {
+  "workers": "icons/resources/workers.webp"
  }
 }

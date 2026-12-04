@@ -1,0 +1,8 @@
+{
+ "default": "vanilla:service_exvacator_e10011",
+ "buildings": {
+  "vanilla:gravelmine": "gravelMining",
+  "vanilla:gravel_mine_big": "gravelMining",
+  "vanilla:bauxite_mine": "gravelMining"
+ }
+}

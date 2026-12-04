@@ -39,7 +39,7 @@ function game(specs: Record<string, Spec>): GameData {
 }
 
 function run(data: GameData, resource: string, perDay: number, extra: Partial<ChainInput> = {}) {
-  return calculateChain(data, { resource, perDay, year: 2053, quality: 1, recipe: {}, imports: [], ...extra });
+  return calculateChain(data, { targets: [{ resource, perDay }], year: 2053, quality: 1, recipe: {}, imports: [], ...extra });
 }
 
 const surplusOf = (r: ReturnType<typeof run>, res: string) => r.surplus.find((s) => s.resource === res)?.perDay;
@@ -85,12 +85,12 @@ describe("линейная цепочка A ← B ← C", () => {
   });
 
   it("дерево ссылается на узлы", () => {
-    expect(r.tree!.resource).toBe("A");
-    expect(r.tree!.perDay).toBe(2.5);
-    expect(r.tree!.inputs[0]!.resource).toBe("B");
-    expect(r.tree!.inputs[0]!.perDay).toBeCloseTo(4.5, 10);
-    expect(r.tree!.inputs[0]!.inputs[0]!.resource).toBe("C");
-    expect(r.tree!.inputs[0]!.inputs[0]!.inputs).toEqual([]);
+    expect(r.trees[0]!.resource).toBe("A");
+    expect(r.trees[0]!.perDay).toBe(2.5);
+    expect(r.trees[0]!.inputs[0]!.resource).toBe("B");
+    expect(r.trees[0]!.inputs[0]!.perDay).toBeCloseTo(4.5, 10);
+    expect(r.trees[0]!.inputs[0]!.inputs[0]!.resource).toBe("C");
+    expect(r.trees[0]!.inputs[0]!.inputs[0]!.inputs).toEqual([]);
   });
 
   it("результат сериализуется в JSON без потерь", () => {
@@ -124,7 +124,7 @@ describe("агрегация спроса", () => {
   });
 
   it("в дереве S встречается в двух ветках со своими долями", () => {
-    const [x, y] = r.tree!.inputs;
+    const [x, y] = r.trees[0]!.inputs;
     expect(x!.inputs[0]).toMatchObject({ resource: "S" });
     expect(x!.inputs[0]!.perDay).toBeCloseTo(0.3, 10);
     expect(y!.inputs[0]!.perDay).toBeCloseTo(0.4, 10);
@@ -178,7 +178,7 @@ describe("цикл", () => {
     expect(r.nodes.A!.importPerDay).toBeCloseTo(0.5, 10);
     expect(r.nodes.A!.demand).toBe(1); // цикловая часть в спрос не входит
     expect(r.warnings).toEqual([expect.objectContaining({ code: "cycle", resource: "A" })]);
-    const back = r.tree!.inputs[0]!.inputs[0]!;
+    const back = r.trees[0]!.inputs[0]!.inputs[0]!;
     expect(back).toMatchObject({ resource: "A", cycle: true, isImport: true, inputs: [] });
   });
 
@@ -198,7 +198,7 @@ describe("импорт", () => {
     expect(r.nodes.C).toBeUndefined();
     expect(r.imports).toEqual([{ resource: "B", perDay: 4.5 }]);
     expect(r.buildings["vanilla:b"]).toBeUndefined();
-    expect(r.tree!.inputs[0]).toMatchObject({ resource: "B", isImport: true, inputs: [] });
+    expect(r.trees[0]!.inputs[0]).toMatchObject({ resource: "B", isImport: true, inputs: [] });
   });
 
   it("ресурс без производителя — лист-импорт без предупреждения", () => {
@@ -312,4 +312,90 @@ describe("цены", () => {
 describe("пустой результат", () => {
   it("perDay = 0", () => expect(run(LINEAR, "A", 0)).toEqual(emptyChainResult()));
   it("perDay < 0", () => expect(run(LINEAR, "A", -1)).toEqual(emptyChainResult()));
+});
+
+describe("несколько целей", () => {
+  const multi = (data: GameData, targets: ChainInput["targets"], extra: Partial<ChainInput> = {}) =>
+    calculateChain(data, { targets, year: 2053, quality: 1, recipe: {}, imports: [], ...extra });
+
+  // X ест 0.3 S, Y ест 0.4 S: две цели с общим полуфабрикатом S.
+  const SHARED = game({
+    "vanilla:x": { out: { X: 1 }, in: { S: 0.3 } },
+    "vanilla:y": { out: { Y: 1 }, in: { S: 0.4 } },
+    "vanilla:s": { out: { S: 1 } },
+  });
+
+  it("общий полуфабрикат: спрос складывается, округление одно (0.3 + 0.4 завода → 1, не 2)", () => {
+    const r = multi(SHARED, [{ resource: "X", perDay: 1 }, { resource: "Y", perDay: 1 }]);
+    expect(r.nodes.S!.demand).toBeCloseTo(0.7, 10);
+    expect(r.nodes.S!.built).toBe(1);
+    expect(r.buildings["vanilla:s"]!.count).toBe(1);
+    expect(r.totals.count).toBe(3);
+    expect(surplusOf(r, "S")).toBeCloseTo(0.3, 10);
+  });
+
+  it("trees — по дереву на цель, в порядке целей; targets — для показа", () => {
+    const r = multi(SHARED, [{ resource: "Y", perDay: 1 }, { resource: "X", perDay: 1 }]);
+    expect(r.trees.map((t) => t.resource)).toEqual(["Y", "X"]);
+    expect(r.trees[0]!.inputs[0]!.perDay).toBeCloseTo(0.4, 10);
+    expect(r.trees[1]!.inputs[0]!.perDay).toBeCloseTo(0.3, 10);
+    expect(r.targets).toEqual([
+      { resource: "Y", perDay: 1, producerId: "vanilla:y", outPerBuilding: 1 },
+      { resource: "X", perDay: 1, producerId: "vanilla:x", outPerBuilding: 1 },
+    ]);
+  });
+
+  it("цель, которая вход другой цели: один узел, спрос = цель + внутренний, одно округление", () => {
+    // A ← B ← C (LINEAR): цель A 2.5 → 3 завода A едят 4.5 B; цель B 0.5. Вместе 5.0 → 5 заводов B
+    // (по отдельности было бы ⌈4.5⌉ + ⌈0.5⌉ = 6).
+    const r = multi(LINEAR, [{ resource: "A", perDay: 2.5 }, { resource: "B", perDay: 0.5 }]);
+    expect(Object.keys(r.nodes).sort()).toEqual(["A", "B", "C"]);
+    expect(r.nodes.B!.demand).toBeCloseTo(5, 10);
+    expect(r.nodes.B!.built).toBe(5);
+    expect(r.buildings["vanilla:b"]!.count).toBe(5);
+    // Излишек цели B = ⌈n⌉ × out − (цель + внутренний спрос) = 0.
+    expect(surplusOf(r, "B")).toBeUndefined();
+    // Дерево B — доля цели в общем спросе узла.
+    expect(r.trees[1]).toMatchObject({ resource: "B", perDay: 0.5, producerId: "vanilla:b" });
+    expect(r.trees[1]!.inputs[0]!.perDay).toBeCloseTo((5 * 2.5 * 0.5) / 5, 10);
+  });
+
+  it("излишек цели учитывает и цель, и внутренний спрос", () => {
+    const r = multi(LINEAR, [{ resource: "A", perDay: 2 }, { resource: "B", perDay: 0.4 }]);
+    expect(r.nodes.B!.demand).toBeCloseTo(3.4, 10);
+    expect(r.nodes.B!.built).toBe(4);
+    expect(surplusOf(r, "B")).toBeCloseTo(0.6, 10);
+  });
+
+  it("две строки с одним ресурсом → сумма (одна цель, одно дерево)", () => {
+    const r = multi(LINEAR, [{ resource: "A", perDay: 1 }, { resource: "A", perDay: 1.5 }]);
+    const single = run(LINEAR, "A", 2.5);
+    expect(r.targets).toEqual([{ resource: "A", perDay: 2.5, producerId: "vanilla:a", outPerBuilding: 1 }]);
+    expect(r.trees).toHaveLength(1);
+    expect(r.nodes).toEqual(single.nodes);
+    expect(r.totals).toEqual(single.totals);
+  });
+
+  it("цели с perDay ≤ 0 игнорируются", () => {
+    const r = multi(LINEAR, [{ resource: "A", perDay: 0 }, { resource: "B", perDay: 1 }, { resource: "C", perDay: -2 }]);
+    expect(r.targets.map((t) => t.resource)).toEqual(["B"]);
+    expect(r.nodes.A).toBeUndefined();
+  });
+
+  it("все цели ≤ 0 или список пуст → пустой результат", () => {
+    expect(multi(LINEAR, [{ resource: "A", perDay: 0 }, { resource: "B", perDay: -1 }, { resource: "C", perDay: NaN }])).toEqual(emptyChainResult());
+    expect(multi(LINEAR, [])).toEqual(emptyChainResult());
+  });
+
+  it("цикл определяется по пути от каждого корня", () => {
+    // P ест Q, Q ест P: цели P и Q — граф один, замыкающий поток идёт в импорт один раз.
+    const data = game({
+      "vanilla:p": { out: { P: 1 }, in: { Q: 0.5 } },
+      "vanilla:q": { out: { Q: 1 }, in: { P: 0.5 } },
+    });
+    const r = multi(data, [{ resource: "P", perDay: 1 }, { resource: "Q", perDay: 1 }]);
+    expect(r.warnings.filter((w) => w.code === "cycle")).toHaveLength(1);
+    expect(r.trees).toHaveLength(2);
+    expect(r.trees[1]!.resource).toBe("Q");
+  });
 });

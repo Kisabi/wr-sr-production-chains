@@ -1,9 +1,10 @@
 import type { Building } from "./types";
+import { WATER_PER_WORKER_DAY, workersWaterPerDay } from "./water";
+
+export { WATER_PER_WORKER_DAY };
 
 /** МВт на рабочего при living = 1 (SPEC, «Электричество и вода»). */
 export const BASE_MW_PER_WORKER = 0.0005;
-/** м³ воды на рабочего в день. */
-export const WATER_PER_WORKER_DAY = 0.02;
 /** МВт × 60 = МВт·ч за игровой день. */
 export const MWH_PER_MW_DAY = 60;
 
@@ -17,6 +18,7 @@ export interface BuildingPower {
   maxMW: number;
   processMWhPerDay: number;
   maxMWhPerDay: number;
+  /** Вода рабочим, м³/день (0 при $WATERSEWAGE_DISABLE). */
   waterPerDay: number;
   accuracy: Accuracy;
 }
@@ -37,7 +39,7 @@ export function buildingPower(b: Building): BuildingPower {
     maxMW,
     processMWhPerDay: processMW * MWH_PER_MW_DAY,
     maxMWhPerDay: maxMW * MWH_PER_MW_DAY,
-    waterPerDay: b.workers * WATER_PER_WORKER_DAY,
+    waterPerDay: workersWaterPerDay(b),
     accuracy: b.electricity.totalAccuracy,
   };
 }

@@ -1,13 +1,17 @@
-// Сборка public/data/data.json и reports/build-report.md из папки игры (vanilla + DLC Early Start).
+// Сборка public/data/data.json и reports/build-report.md из папки игры (vanilla + DLC dlc3 и cwc).
 // Игру скрипт только читает. Использование: npm run build-data -- "<путь к игре>"
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { buildBuilding, isKnownToken, NON_FLOW_RESOURCES, type BuildingSource } from "../src/core/buildBuilding";
+import { buildVehicle, type VehicleSource } from "../src/core/buildVehicle";
 import { decodeIni } from "../src/core/decodeIni";
 import { parseIni } from "../src/core/parseIni";
-import type { Building, GameData, Resource } from "../src/core/types";
+import { markRecycling } from "../src/core/recycling";
+import type { Building, GameData, Resource, Vehicle, VehicleSkill } from "../src/core/types";
+import { DRINKING_WATER, SEWAGE } from "../src/core/water";
 import { readBtf } from "./lib/btf";
 import { gameBuild } from "./lib/gameBuild";
+import { findVehicleImage, ICON_KINDS, ICON_QUALITY, ICON_SIZE, iconKey, syncIcons, type IconJob } from "./lib/icons";
 
 /** Чистый файл для сайта: только здания для расчёта цепочек, без raw. */
 const OUT_JSON = "public/data/data.json";
@@ -15,12 +19,42 @@ const OUT_JSON = "public/data/data.json";
 const OUT_RAW_JSON = "reports/data.raw.json";
 const OUT_REPORT = "reports/build-report.md";
 const RESOURCE_TABLE = "scripts/data/resources.json";
+const VEHICLE_MINING = "scripts/config/vehicle-mining.json";
+const HIDDEN_BUILDINGS = "scripts/config/hidden-buildings.json";
+const WASTE_RESOURCES = "scripts/config/waste-resources.json";
+/** Здания, убранные из калькулятора совсем: нет в data.json и в интерфейсе, в data.raw.json остаются. */
+const EXCLUDED_BUILDINGS = "scripts/config/excluded-buildings.json";
+/** Псевдоресурсы калькулятора (SPEC, «Вода — два ресурса»): названия, единица, иконка игры. */
+const PSEUDO_RESOURCES_CONFIG = "scripts/config/pseudo-resources.json";
+/** Размер и sha256 исходников иконок: неизменённые не перезаписываются. */
+const ICONS_MANIFEST = "reports/icons-manifest.json";
+/**
+ * Псевдоресурсы калькулятора: в ini их нет, в общей таблице ресурсов тоже. Названия свои (короткой строки
+ * в .btf игры для них нет); icon — имя png игры в media_soviet/resources/.
+ */
+const PSEUDO_RESOURCES = JSON.parse(readFileSync(PSEUDO_RESOURCES_CONFIG, "utf8")) as Record<string, Pick<Resource, "names" | "unit"> & { icon?: string }>;
+/** Ресурсы, у которых иконка в игре под другим именем (у псевдоресурсов — поле icon конфига). */
+const RESOURCE_ICON_ALIAS: Record<string, string> = {
+  waste: "waste_mixed",
+  ...Object.fromEntries(Object.entries(PSEUDO_RESOURCES).flatMap(([id, r]) => (r.icon ? [[id, r.icon]] : []))),
+};
 
-type ResourceEntry = { btf: number | null; unit: Resource["unit"] };
+/** names — название, заданное вручную (в .btf строки нет); берётся вместо .btf. */
+type ResourceEntry = { btf: number | null; names?: Resource["names"]; unit: Resource["unit"] };
 const resourceTable = (JSON.parse(readFileSync(RESOURCE_TABLE, "utf8")) as { resources: Record<string, ResourceEntry> }).resources;
 
-/** В расчёт цепочек попадают только factory и mine с хотя бы одним $PRODUCTION (SPEC, «Токены и поля»). */
-const isChainBuilding = (b: Building) => (b.kind === "factory" || b.kind === "mine") && b.production.length > 0;
+/** Техника в карьерах: какие здания считают навык машин и машина по умолчанию (SPEC, «Техника в карьерах»). */
+const vehicleMining = JSON.parse(readFileSync(VEHICLE_MINING, "utf8")) as { default: string; buildings: Record<string, VehicleSkill> };
+/** Дубли с одинаковыми нормами: попадают в data.json с hidden: true. */
+const hiddenBuildings = JSON.parse(readFileSync(HIDDEN_BUILDINGS, "utf8")) as string[];
+/** Ресурсы-отходы: здание с таким входом — переработка отходов (recycling). */
+const wasteResources = JSON.parse(readFileSync(WASTE_RESOURCES, "utf8")) as string[];
+const excludedBuildings = new Set(JSON.parse(readFileSync(EXCLUDED_BUILDINGS, "utf8")) as string[]);
+
+/** Здание с $PRODUCTION вида factory, mine или водоочистная — кандидат в расчёт цепочек (SPEC, «Токены и поля»). */
+const isProducing = (b: Building) => (b.kind === "factory" || b.kind === "mine" || b.kind === "waterTreatment") && b.production.length > 0;
+/** В расчёт цепочек попадают производящие здания, кроме исключённых (scripts/config/excluded-buildings.json). */
+const isChainBuilding = (b: Building) => isProducing(b) && !excludedBuildings.has(b.id);
 
 function fail(message: string): never {
   console.error(`Ошибка: ${message}`);
@@ -63,17 +97,21 @@ for (const f of readdirSync(vanillaDir).sort()) {
   if (f.toLowerCase().endsWith(".ini") && isFile(p)) candidates.push({ path: p, source: { kind: "vanilla", path: rel(p) } });
 }
 
-const dlcDir = join(media, "dlc3", "buildings");
+// DLC: dlc3 (Early Start) и cwc (название DLC в файлах игры не найдено). dlc2 не читается: в нём нет $PRODUCTION.
 const dlcNoIni: string[] = [];
-if (isDir(dlcDir)) {
+for (const dlc of ["dlc3", "cwc"] as const) {
+  const dlcDir = join(media, dlc, "buildings");
+  if (!isDir(dlcDir)) {
+    console.warn(`Нет папки DLC ${dlc}: ${dlcDir}`);
+    continue;
+  }
   for (const d of readdirSync(dlcDir).sort()) {
     if (!isDir(join(dlcDir, d))) continue;
     const p = join(dlcDir, d, "building.ini");
-    if (isFile(p)) candidates.push({ path: p, source: { kind: "dlc", dlc: "dlc3", path: rel(p) } });
-    else dlcNoIni.push(rel(join(dlcDir, d)));
+    if (isFile(p)) candidates.push({ path: p, source: { kind: "dlc", dlc, path: rel(p) } });
+    // В cwc рядом со зданиями лежат папки ресурсов (Material, mtl, textures…): это не ошибка.
+    else if (dlc !== "cwc") dlcNoIni.push(rel(join(dlcDir, d)));
   }
-} else {
-  console.warn(`Нет папки DLC Early Start: ${dlcDir}`);
 }
 
 // ---------- разбор ----------
@@ -127,6 +165,65 @@ for (const id of dupIds) errors.push({ path: id, message: "повторный id
 const buildingMap = new Map<string, Building>();
 for (const [id, b] of buildings) if (!buildingMap.has(id)) buildingMap.set(id, b);
 
+// ---------- конфиги зданий ----------
+const configWarnings: string[] = [];
+for (const [id, skill] of Object.entries(vehicleMining.buildings)) {
+  const b = buildingMap.get(id);
+  if (!b) {
+    configWarnings.push(`${VEHICLE_MINING}: здания ${id} нет в игре`);
+    continue;
+  }
+  b.vehicles = { ...b.vehicles, miningSkill: skill };
+}
+for (const id of excludedBuildings) {
+  if (!buildingMap.has(id)) configWarnings.push(`${EXCLUDED_BUILDINGS}: здания ${id} нет в игре`);
+}
+for (const id of hiddenBuildings) {
+  const b = buildingMap.get(id);
+  if (b) b.hidden = true;
+  else configWarnings.push(`${HIDDEN_BUILDINGS}: здания ${id} нет в игре`);
+}
+
+// ---------- техника ----------
+// media_soviet/vehicles/*/script.ini и media_soviet/dlc3/vehicles/*/script.ini; только машины с $SKILL_GRAVELMINING.
+const vehicleFiles: { path: string; source: VehicleSource }[] = [];
+for (const [dir, dlc] of [[join(media, "vehicles"), undefined], [join(media, "dlc3", "vehicles"), "dlc3"]] as const) {
+  if (!isDir(dir)) {
+    configWarnings.push(`нет папки техники: ${rel(dir)}`);
+    continue;
+  }
+  for (const d of readdirSync(dir).sort()) {
+    const p = join(dir, d, "script.ini");
+    if (isFile(p)) vehicleFiles.push({ path: p, source: dlc ? { kind: "dlc", dlc, path: rel(p) } : { kind: "vanilla", path: rel(p) } });
+  }
+}
+const vehicleMap = new Map<string, Vehicle>();
+for (const f of vehicleFiles) {
+  try {
+    const v = buildVehicle(parseIni(decodeIni(new Uint8Array(readFileSync(f.path)))), f.source);
+    if (!v) continue;
+    const { nameId, countryId, ...vehicle } = v;
+    if (nameId !== undefined) {
+      const en = locEn.get(nameId)?.trim();
+      const ru = locRu.get(nameId)?.trim();
+      if (en) vehicle.names.en = en;
+      if (ru) vehicle.names.ru = ru;
+    }
+    // Страна — как localize_country в wr-sr-wagons: строка языка, иначе английская.
+    if (countryId !== undefined) {
+      const en = locEn.get(countryId)?.trim();
+      const ru = locRu.get(countryId)?.trim() || en;
+      if (en || ru) vehicle.country = { ...(en ? { en } : {}), ...(ru ? { ru } : {}) };
+      else configWarnings.push(`${f.source.path}: $COUNTRY ${countryId} — нет строки в .btf`);
+    }
+    if (vehicleMap.has(vehicle.id)) errors.push({ path: f.source.path, message: "повторный id машины, оставлена первая" });
+    else vehicleMap.set(vehicle.id, vehicle);
+  } catch (e) {
+    errors.push({ path: f.source.path, message: e instanceof Error ? e.message : String(e) });
+  }
+}
+if (!vehicleMap.has(vehicleMining.default)) configWarnings.push(`${VEHICLE_MINING}: машины по умолчанию ${vehicleMining.default} нет среди машин с навыком добычи`);
+
 // ---------- ресурсы ----------
 // Все ресурсы из таблицы scripts/data/resources.json (моды могут ссылаться на любой) плюс встреченные в ini.
 // Названия — по номеру строки .btf из таблицы.
@@ -136,11 +233,18 @@ const notInTable = [...usedResources].filter((r) => !(r in resourceTable)).sort(
 
 const resources: [string, Resource][] = [];
 const unnamed: { id: string; why: string }[] = [];
+/** Ресурсы с названием из таблицы, а не из .btf — в отчёт сборки. */
+const manualNames: string[] = [];
 for (const rid of [...new Set([...Object.keys(resourceTable), ...usedResources])].sort()) {
   const entry = resourceTable[rid];
   const names: Resource["names"] = {};
   if (!entry) {
     unnamed.push({ id: rid, why: `нет в ${RESOURCE_TABLE}` });
+  } else if (entry.names) {
+    // Задано вручную в таблице (Q-13: у kerosene нет отдельной строки .btf).
+    if (entry.names.en) names.en = entry.names.en;
+    if (entry.names.ru) names.ru = entry.names.ru;
+    manualNames.push(rid);
   } else if (entry.btf === null) {
     unnamed.push({ id: rid, why: "в игре нет строки с названием (btf: null)" });
   } else {
@@ -152,6 +256,67 @@ for (const rid of [...new Set([...Object.keys(resourceTable), ...usedResources])
   }
   resources.push([rid, { id: rid, names, unit: entry?.unit ?? "t" }]);
 }
+for (const [rid, { names, unit }] of Object.entries(PSEUDO_RESOURCES)) {
+  if (resources.some(([id]) => id === rid)) configWarnings.push(`${PSEUDO_RESOURCES_CONFIG}: псевдоресурс ${rid} уже есть среди ресурсов игры`);
+  else resources.push([rid, { id: rid, names, unit }]);
+}
+// Ядро ссылается на эти id: без них в data.json не будет названий и иконок.
+for (const rid of [DRINKING_WATER, SEWAGE]) {
+  if (!(rid in PSEUDO_RESOURCES)) configWarnings.push(`${PSEUDO_RESOURCES_CONFIG}: нет псевдоресурса ${rid}, которого ждёт ядро`);
+}
+resources.sort(byKey);
+
+// ---------- переработка отходов ----------
+for (const rid of wasteResources) {
+  if (!resources.some(([id]) => id === rid)) configWarnings.push(`${WASTE_RESOURCES}: ресурса ${rid} нет в игре`);
+}
+const recyclingIds = markRecycling(buildingMap.values(), new Set(wasteResources));
+
+// ---------- иконки ----------
+// Только для того, что попадает в data.json: здания для расчёта (и hidden/obsolete), все ресурсы, машины с навыком.
+const iconJobs: IconJob[] = [];
+const chainBuildings = [...buildingMap.values()].filter(isChainBuilding);
+for (const b of chainBuildings) {
+  const ini = join(gameRoot, b.source.path);
+  const src =
+    b.source.kind === "dlc"
+      ? join(dirname(ini), "imagegui.png")
+      : join(media, "editor", `tool_${basename(ini).replace(/\.ini$/i, "")}.png`);
+  iconJobs.push({ kind: "buildings", name: b.id.replace(":", "-"), src, srcLabel: rel(src) });
+}
+for (const [rid] of resources) {
+  const src = join(media, "resources", `${RESOURCE_ICON_ALIAS[rid] ?? rid}.png`);
+  iconJobs.push({ kind: "resources", name: rid, src, srcLabel: rel(src) });
+}
+/** Иконки интерфейса: имя в public/icons/resources → png игры в media_soviet/resources/. Не ресурсы, в resources не попадают. */
+const UI_ICONS = { workers: "workers" } as const;
+for (const [name, png] of Object.entries(UI_ICONS)) {
+  const src = join(media, "resources", `${png}.png`);
+  iconJobs.push({ kind: "resources", name, src, srcLabel: rel(src) });
+}
+for (const v of vehicleMap.values()) {
+  const src = findVehicleImage(join(gameRoot, dirname(v.source.path)));
+  iconJobs.push({ kind: "vehicles", name: v.id.replace(":", "-"), src, srcLabel: src ? rel(src) : `*.png / preview.dds в ${rel(join(gameRoot, dirname(v.source.path)))}/` });
+}
+const iconRes = await syncIcons(iconJobs, { publicDir: "public", manifestPath: ICONS_MANIFEST });
+for (const b of chainBuildings) {
+  const icon = iconRes.icons.get(iconKey("buildings", b.id.replace(":", "-")));
+  if (icon) b.icon = icon;
+}
+for (const [rid, r] of resources) {
+  const icon = iconRes.icons.get(iconKey("resources", rid));
+  if (icon) r.icon = icon;
+}
+for (const v of vehicleMap.values()) {
+  const icon = iconRes.icons.get(iconKey("vehicles", v.id.replace(":", "-")));
+  if (icon) v.icon = icon;
+}
+
+const uiIcons: NonNullable<GameData["uiIcons"]> = {};
+for (const name of Object.keys(UI_ICONS) as (keyof typeof UI_ICONS)[]) {
+  const icon = iconRes.icons.get(iconKey("resources", name));
+  if (icon) uiIcons[name] = icon;
+}
 
 // ---------- вывод JSON ----------
 const build = gameBuild(gameRoot);
@@ -160,13 +325,24 @@ const header = {
   generatedAt: new Date().toISOString().slice(0, 10),
   ...(build !== undefined ? { gameBuild: build } : {}),
 };
-const rawData: GameData = { ...header, resources: sortedRecord(resources), buildings: sortedRecord([...buildingMap]) };
+const vehiclesJson = sortedRecord([...vehicleMap]);
+const rawData: GameData = {
+  ...header,
+  resources: sortedRecord(resources),
+  buildings: sortedRecord([...buildingMap]),
+  vehicles: vehiclesJson,
+  defaultVehicle: vehicleMining.default,
+  ...(Object.keys(uiIcons).length > 0 ? { uiIcons } : {}),
+};
 const cleanData: GameData = {
   ...header,
   resources: rawData.resources,
   buildings: sortedRecord(
     [...buildingMap].filter(([, b]) => isChainBuilding(b)).map(([id, { raw: _raw, ...b }]): [string, Building] => [id, b]),
   ),
+  vehicles: vehiclesJson,
+  defaultVehicle: vehicleMining.default,
+  ...(Object.keys(uiIcons).length > 0 ? { uiIcons } : {}),
 };
 mkdirSync("public/data", { recursive: true });
 mkdirSync("reports", { recursive: true });
@@ -179,10 +355,16 @@ const data = cleanData;
 
 // ---------- отчёт ----------
 const all = [...buildingMap.values()];
-const kinds: Building["kind"][] = ["factory", "mine", "storage", "station", "other"];
+const excludedList = all.filter((b) => excludedBuildings.has(b.id));
+/** Ресурсы, у которых производители были только среди исключённых зданий. */
+const producedBy = (pred: (b: Building) => boolean) => new Set(all.filter(pred).flatMap((b) => b.production.map((f) => f.resource)));
+const keptProduced = producedBy(isChainBuilding);
+const orphaned = [...producedBy((b) => isProducing(b) && excludedBuildings.has(b.id))].filter((r) => !keptProduced.has(r)).sort();
+const kinds: Building["kind"][] = ["factory", "mine", "waterTreatment", "storage", "station", "other"];
 const sources = [
   { label: "vanilla", test: (b: Building) => b.source.kind === "vanilla" },
   { label: "dlc3", test: (b: Building) => b.source.dlc === "dlc3" },
+  { label: "cwc", test: (b: Building) => b.source.dlc === "cwc" },
 ];
 const count = (pred: (b: Building) => boolean) => all.filter(pred).length;
 const withProd = (b: Building) => b.production.length > 0;
@@ -203,7 +385,49 @@ for (const k of kinds) {
   md.push(`| ${k} | ${sources.map((s) => count((b) => b.kind === k && s.test(b))).join(" | ")} | ${count((b) => b.kind === k)} | ${count((b) => b.kind === k && withProd(b))} |`);
 }
 md.push(`| **всего** | ${sources.map((s) => count(s.test)).join(" | ")} | ${all.length} | ${count(withProd)} |`, "");
-md.push(`Помечены $OBSOLETE: ${count((b) => b.obsolete)}.`, "");
+md.push(`Помечены $OBSOLETE: ${count((b) => b.obsolete)}; hidden (${HIDDEN_BUILDINGS}): ${count((b) => b.hidden === true)}.`, "");
+
+md.push("## Исключённые здания", "");
+md.push(`Из ${EXCLUDED_BUILDINGS}: в ${OUT_JSON} и интерфейс не попадают, в ${OUT_RAW_JSON} остаются.`, "");
+md.push(excludedList.length ? excludedList.map((b) => `- ${b.id} — ${b.names.ru ?? b.names.en ?? b.nameRaw ?? ""} (${b.production.map((f) => f.resource).join(", ")})`).join("\n") : "Нет.", "");
+md.push("Ресурсы, которые из-за этого остались без производителя (в цепочке — импорт):", "");
+md.push(orphaned.length ? orphaned.map((r) => `- ${r}`).join("\n") : "Нет.", "");
+
+md.push("## Переработка отходов", "");
+md.push(`Ресурсы-отходы (${WASTE_RESOURCES}): ${wasteResources.join(", ")}.`, "");
+md.push("Здания с входом-отходом (recycling, в расчёте цепочек):", "");
+const recyclingChain = recyclingIds.filter((id) => isChainBuilding(buildingMap.get(id)!));
+md.push(recyclingChain.length ? recyclingChain.map((id) => `- ${id}`).join("\n") : "Нет.", "");
+
+md.push("## Техника в карьерах", "");
+md.push(`Файлов техники: ${vehicleFiles.length}, машин с $SKILL_GRAVELMINING: ${vehicleMap.size}. По умолчанию: ${vehicleMining.default}.`, "");
+md.push("| id | название | навык | годы |", "|---|---|---:|---|");
+for (const v of vehicleMap.values()) {
+  const years = v.available ? `${v.available.from}–${v.available.to ?? ""}` : "";
+  md.push(`| ${v.id} | ${v.names.ru ?? v.names.en ?? v.nameRaw ?? ""} | ${v.skills.gravelMining} | ${years} |`);
+}
+md.push("", "Здания с техникой в выпуске:", "");
+for (const b of all.filter((b) => b.vehicles?.miningSkill)) md.push(`- ${b.id}: ${b.vehicles!.miningSkill}, машин ${b.vehicles!.workingNeeded ?? 0}`);
+md.push("");
+
+const iconKb = (n: number) => `${(n / 1024).toFixed(1)} КБ`;
+const iconTotal = ICON_KINDS.reduce((s, k) => s + iconRes.bytes[k], 0);
+md.push("## Иконки", "");
+md.push(`webp, quality ${ICON_QUALITY}, contain с прозрачными полями. Манифест исходников: ${ICONS_MANIFEST}.`, "");
+md.push("| тип | размер | заданий | иконок | без иконки | объём |", "|---|---:|---:|---:|---:|---:|");
+for (const k of ICON_KINDS) {
+  const jobs = iconJobs.filter((j) => j.kind === k).length;
+  const miss = iconRes.missing.filter((j) => j.kind === k).length;
+  md.push(`| ${k} | ${ICON_SIZE[k]}×${ICON_SIZE[k]} | ${jobs} | ${iconRes.count[k]} | ${miss} | ${iconKb(iconRes.bytes[k])} |`);
+}
+md.push(`| **всего** | | ${iconJobs.length} | ${ICON_KINDS.reduce((s, k) => s + iconRes.count[k], 0)} | ${iconRes.missing.length} | ${iconKb(iconTotal)} |`, "");
+md.push(`Записано: ${iconRes.written.length}, без изменений: ${iconRes.unchanged}, удалено лишних: ${iconRes.removed.length}.`, "");
+md.push("Без иконки:", "");
+md.push(iconRes.missing.length ? iconRes.missing.map((j) => `- ${j.kind}/${j.name}: нет ${j.srcLabel ?? "png"}`).join("\n") : "Нет.", "");
+if (iconRes.removed.length) md.push("Удалены:", "", iconRes.removed.map((p) => `- ${p}`).join("\n"), "");
+
+md.push("## Предупреждения конфигов", "");
+md.push(configWarnings.length ? configWarnings.map((w) => `- ${w}`).join("\n") : "Нет.", "");
 
 md.push("## Здания с $PRODUCTION, но kind other", "");
 md.push("В расчёт цепочек не попадают (SPEC: только factory и mine).", "");
@@ -229,6 +453,7 @@ md.push("");
 md.push("## Ресурсы без названия", "");
 md.push(`Названия берутся по номеру строки .btf из ${RESOURCE_TABLE}.`, "");
 md.push(unnamed.length ? unnamed.map((r) => `- ${r.id}: ${r.why}`).join("\n") : "Нет.", "");
+md.push(`Название задано вручную в таблице (строки .btf нет): ${manualNames.join(", ") || "нет"}.`, "");
 
 md.push("## Ресурсы из ini, которых нет в таблице", "");
 md.push(notInTable.length ? notInTable.map((r) => `- ${r}`).join("\n") : "Нет.", "");
@@ -257,9 +482,18 @@ writeFileSync(OUT_REPORT, md.join("\n"));
 
 // ---------- консоль ----------
 console.log(`buildid: ${build ?? "не найден"}`);
-console.log(`Здания: ${all.length} из ${candidates.length} файлов (vanilla ${count(sources[0].test)}, dlc3 ${count(sources[1].test)})`);
+console.log(`Здания: ${all.length} из ${candidates.length} файлов (vanilla ${count(sources[0].test)}, dlc3 ${count(sources[1].test)}, cwc ${count(sources[2].test)})`);
 console.log(`  ${kinds.map((k) => `${k} ${count((b) => b.kind === k)}`).join(", ")}; с $PRODUCTION: ${count(withProd)}`);
 console.log(`Ресурсы: ${resources.length}, без названия: ${unnamed.length}${unnamed.length ? ` (${unnamed.map((r) => r.id).join(", ")})` : ""}; нет в таблице: ${notInTable.length}`);
 console.log(`Неизвестных токенов: ${unknown.size}; $PRODUCTION при kind other: ${prodButOther.length}`);
+console.log(`Техника: ${vehicleMap.size} машин с $SKILL_GRAVELMINING из ${vehicleFiles.length} файлов; зданий с техникой: ${count((b) => b.vehicles?.miningSkill !== undefined)}; hidden: ${count((b) => b.hidden === true)}`);
+console.log(
+  `Иконки: ${ICON_KINDS.map((k) => `${k} ${iconRes.count[k]}`).join(", ")}; ${iconKb(iconTotal)}; ` +
+    `записано ${iconRes.written.length}, без изменений ${iconRes.unchanged}, удалено ${iconRes.removed.length}`,
+);
+const missingByKind = ICON_KINDS.map((k) => [k, iconRes.missing.filter((j) => j.kind === k).map((j) => j.name)] as const).filter(([, n]) => n.length);
+for (const [k, names] of missingByKind) console.log(`  без иконки (${k}): ${names.join(", ")}`);
+console.log(`Исключено зданий: ${excludedList.length} (${excludedList.map((b) => b.id).join(", ")}); без производителя: ${orphaned.join(", ") || "нет"}`);
+for (const w of configWarnings) console.warn(`Предупреждение: ${w}`);
 console.log(`windows-1250: ${cp1250.length}; ошибок: ${errLines.length}`);
 console.log(`Записано: ${OUT_JSON} (${Object.keys(cleanData.buildings).length} зданий, ${kb(json)}), ${OUT_RAW_JSON} (${kb(rawJson)}), ${OUT_REPORT}`);

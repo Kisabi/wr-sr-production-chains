@@ -1,15 +1,38 @@
-import { buildingFlows } from "./flows";
-import { buildingPower, type Accuracy } from "./power";
+import { buildingFlows, buildingOutput } from "./flows";
+import { resolveMachines, type MachineChoice } from "./machines";
+import { buildingPower, MWH_PER_MW_DAY, type Accuracy } from "./power";
 import type { Building, GameData } from "./types";
+import {
+  addSewage,
+  DRINKING_WATER,
+  isWaterTreatment,
+  needsTreatedWater,
+  NO_SEWAGE,
+  sewageOf,
+  sewagePollution,
+  TECH_WATER,
+  treatmentCapacity,
+  treatmentOutQuality,
+  type Sewage,
+} from "./water";
 
 // ---------------------------------------------------------------------------
 // Вход и результат (всё сериализуемо: без Map/Set)
 // ---------------------------------------------------------------------------
 
-export interface ChainInput {
+/** Одна цель цепочки. */
+export interface ChainTarget {
   resource: string;
-  /** Цель, т/день. ≤ 0 → пустой результат. */
+  /** т/день; ≤ 0 (или не число) — цель игнорируется. */
   perDay: number;
+}
+
+export interface ChainInput {
+  /**
+   * Цели. Цели с perDay ≤ 0 игнорируются, цели с одним ресурсом складываются; нет ни одной валидной → пустой результат.
+   * Спрос всех целей и внутренний спрос собираются вместе, округление — по суммарному спросу на ресурс.
+   */
+  targets: ChainTarget[];
   year: number;
   /** Качество месторождения 0–1, только для шахт. */
   quality: number;
@@ -19,14 +42,91 @@ export interface ChainInput {
   imports: string[];
   /** Цена продажи за единицу (stats.ini); только для стоимости излишков. */
   prices?: Record<string, number>;
+  /** Техника по id здания (только здания с vehicles.miningSkill); нет записи → defaultMachines. */
+  machines?: Record<string, MachineChoice>;
+  /** Вода (SPEC, «Вода — два ресурса»). Нет поля — как без очистки и без проверки качества. */
+  water?: WaterOptions;
+  /**
+   * Исключить сырьё: вход, у выбранного производителя которого kind = mine (шахты, карьеры, вышки, скважины, водозаборы),
+   * не строится — его спрос идёт в result.rawInputs (отдельно от imports). Цель, которая сама сырьё, строится.
+   */
+  excludeRaw?: boolean;
+  /**
+   * Без излишков: входы, мощность процесса и побочные выходы — от загрузки load = D / (⌈n⌉ × out);
+   * рабочие, базовая мощность и вода рабочим — от ⌈n⌉. Излишек основного ресурса = 0.
+   */
+  exactLoad?: boolean;
+  /** «Без излишков» для отдельных ресурсов (узлов): ресурс → вкл/выкл поверх exactLoad. */
+  exactLoadOverrides?: Record<string, boolean>;
+  /**
+   * Выбор производителя для ресурса без записи в recipe: "fixed" (нет поля) — defaultProducer;
+   * "minWorkers" — здание с наименьшим числом рабочих при текущем спросе (см. pickMinWorkers).
+   */
+  producerMode?: ProducerMode;
 }
 
-export type ChainWarningCode = "zeroOutput" | "cycle" | "unknownRecipe";
+export type ProducerMode = "fixed" | "minWorkers";
+
+/** Один кандидат автовыбора при спросе demand. */
+export interface AutoCandidate {
+  buildingId: string;
+  /** ⌈D / out⌉. */
+  buildings: number;
+  /** buildings × рабочих (карьер без рабочих — 0). */
+  workers: number;
+  /** buildings × машин (только здания с vehicles.miningSkill). */
+  machines: number;
+}
+
+/** Автоматически выбранный производитель ресурса ("minWorkers"). */
+export interface AutoPick {
+  /** Спрос, при котором сделан выбор. */
+  demand: number;
+  /** Кандидаты от лучшего к худшему; первый — выбранный. Всегда ≥ 2. */
+  candidates: AutoCandidate[];
+}
+
+export interface WaterOptions {
+  /**
+   * Очищать воду: вода рабочим всей цепочки (workers × 0.02, кроме рабочих самих водоочистных) — спрос на drinking_water,
+   * а техническая вода заводов с требованием выше quality тоже идёт через водоочистную.
+   * false — вода рабочим только в м³, заводам с требованием выше quality — предупреждение.
+   * Если quality не ниже качества на выходе станции (0.99), очистка не нужна: считается как false + treatmentNotNeeded.
+   */
+  treat: boolean;
+  /** Качество воды скважин, 0–1. */
+  quality: number;
+  /**
+   * Не учитывать расходные ресурсы водоочистных (все входы, кроме воды на очистку, — химикаты): они не идут
+   * в спрос цепочки и не тянут за собой своих производителей, а считаются отдельно (result.skippedConsumption,
+   * buildings[id].skipped). Станции, их рабочие, электричество и вода считаются как обычно. Нет поля — false.
+   */
+  skipTreatmentConsumables?: boolean;
+}
+
+/** Не больше шагов итерации «вода рабочим ↔ число водоочистных». */
+export const WATER_MAX_ITERATIONS = 10;
+
+export type ChainWarningCode =
+  | "zeroOutput"
+  | "cycle"
+  | "unknownRecipe"
+  | "unknownVehicle"
+  | "defaultVehicleMissing"
+  | "lowWaterQuality"
+  | "waterNotConverged"
+  | "treatmentNotNeeded";
 
 export interface ChainWarning {
   code: ChainWarningCode;
   resource: string;
   message: string;
+  /** lowWaterQuality: здание, которому мало качества воды, его требование и качество скважин (0–1). */
+  buildingId?: string;
+  requiredQuality?: number;
+  wellQuality?: number;
+  /** treatmentNotNeeded: качество на выходе водоочистной (0–1). */
+  outQuality?: number;
 }
 
 /** Поток от зданий узла к одному из входов. */
@@ -51,6 +151,12 @@ export interface ChainNode {
   built: number;
   /** Лист: весь спрос ввозится. */
   isImport: boolean;
+  /** Лист-сырьё (excludeRaw): не строится, спрос — в rawInputs. */
+  isRaw: boolean;
+  /** Загрузка построенных зданий D / (⌈n⌉ × out), 0–1; 0 — не строится. */
+  load: number;
+  /** «Без излишков» для этого узла: exactLoadOverrides[resource] ?? exactLoad (у водоочистной расчёт по загрузке всегда). */
+  exactLoad: boolean;
   /** Сколько этого ресурса ввозится (лист — весь спрос; цикл — замыкающие потоки). */
   importPerDay: number;
   /** Потоки от построенных зданий к входам (от ⌈n⌉). */
@@ -66,6 +172,8 @@ export interface ChainTreeNode {
   perDay: number;
   producerId: string | null;
   isImport: boolean;
+  /** Лист-сырьё (excludeRaw). */
+  isRaw: boolean;
   /** Ветка замыкает цикл (ресурс есть выше по пути) — не раскрыта, импорт. */
   cycle: boolean;
   inputs: ChainTreeNode[];
@@ -74,7 +182,17 @@ export interface ChainTreeNode {
 export interface ChainBuildingTotals {
   count: number;
   workers: number;
+  /** Вода рабочим, м³/день. */
   waterPerDay: number;
+  /**
+   * Техническая вода (вход water заводов), м³/день, от units (при exactLoad — по загрузке). Весь вход, в том числе
+   * та часть, что при очистке идёт через водоочистную как drinking_water; у водоочистной — 0 (её water — объём очистки).
+   */
+  techWaterPerDay: number;
+  /** Стоки, м³/день (по гайду, не проверено в игре): вода рабочим + техническая вода, см. core/water.ts. */
+  sewagePerDay: number;
+  /** Загрязнённость стоков 0–1, средневзвешенная по объёму; null — нет стоков с известной загрязнённостью. */
+  sewagePollution: number | null;
   processMW: number;
   maxMW: number;
   processMWhPerDay: number;
@@ -82,21 +200,123 @@ export interface ChainBuildingTotals {
   accuracy: Accuracy;
 }
 
+/** Поток ресурса, т/день (м³/день для воды). */
+export interface ResourcePerDay {
+  resource: string;
+  perDay: number;
+}
+
+/** Итоги по одному id здания. */
+export interface ChainBuildingRow extends ChainBuildingTotals {
+  /** Загрузка: max по узлам здания D_r / (count × out_r), 0–1 (обычно узел один — совпадает с nodes[r].load). */
+  load: number;
+  /** Фактический выпуск всех ресурсов (с учётом загрузки при exactLoad), по порядку $PRODUCTION. */
+  produced: ResourcePerDay[];
+  /** Спрос на основной ресурс каждого узла, который покрывает это здание (обычно один). */
+  demand: ResourcePerDay[];
+  /** Расходные ресурсы, не учтённые в цепочке (water.skipTreatmentConsumables, только водоочистные); нет — не пропускалось. */
+  skipped?: ResourcePerDay[];
+}
+
+/** Цель в результате (после слияния одинаковых ресурсов), для показа. */
+export interface ChainResultTarget {
+  resource: string;
+  perDay: number;
+  /** null — производителя нет или ресурс ввозится. */
+  producerId: string | null;
+  /** Выпуск ресурса одним зданием, т/день (0 для импорта). */
+  outPerBuilding: number;
+}
+
 export interface ChainResult {
   nodes: Record<string, ChainNode>;
-  tree: ChainTreeNode | null;
-  buildings: Record<string, ChainBuildingTotals>;
+  /** Цели в порядке ввода (одинаковые ресурсы слиты в первую по порядку). */
+  targets: ChainResultTarget[];
+  /** По дереву на цель, в порядке targets. */
+  trees: ChainTreeNode[];
+  buildings: Record<string, ChainBuildingRow>;
   totals: ChainBuildingTotals;
-  imports: { resource: string; perDay: number }[];
+  imports: ResourcePerDay[];
+  /** Сырьё, исключённое из цепочки (excludeRaw): спрос на него, т/день. */
+  rawInputs: ResourcePerDay[];
   surplus: { resource: string; perDay: number; valuePerDay?: number }[];
   warnings: ChainWarning[];
+  /** Техника, с которой посчитаны выбранные производители (только здания с vehicles.miningSkill). */
+  machines: Record<string, ChainMachines>;
+  /** Очищенная вода; null — очистка выключена (или нет input.water). */
+  drinkingWater: DrinkingWater | null;
+  /** Очищенная вода цепочки: рабочим + производству. Считается всегда, независимо от water.treat. */
+  purifiedWater: PurifiedWater;
+  /** Производители, выбранные автоматически (producerMode "minWorkers", кандидатов ≥ 2): ресурс → выбор. */
+  autoProducers: Record<string, AutoPick>;
+  /** Потребление водоочистных, не учтённое в цепочке (water.skipTreatmentConsumables), т/день; пусто — всё учтено. */
+  skippedConsumption: ResourcePerDay[];
+}
+
+/**
+ * Очищенная вода (SPEC, «Очищенная вода»): вода рабочим зданий цепочки (workers × 0.02, без $WATERSEWAGE_DISABLE
+ * и без рабочих самих водоочистных) + техническая вода зданий, которым мало качества скважин. м³/день.
+ * Без input.water качество скважин неизвестно: производственная часть 0.
+ */
+export interface PurifiedWater {
+  workersPerDay: number;
+  productionPerDay: number;
+  totalPerDay: number;
+}
+
+export const NO_PURIFIED_WATER: PurifiedWater = { workersPerDay: 0, productionPerDay: 0, totalPerDay: 0 };
+
+export interface DrinkingWater {
+  /** Вода рабочим всей цепочки, кроме рабочих самих водоочистных (пьют свою воду), м³/день. */
+  workersPerDay: number;
+  /** Техническая вода на доочистку (заводы с требованием выше качества скважин), м³/день. */
+  technicalPerDay: number;
+  /** Шагов итерации до стабильного числа водоочистных. */
+  iterations: number;
+  /** Выбранная водоочистная и её мощность при качестве скважин; null — станции нет (очищенная вода ввозится). */
+  plant: TreatmentPlant | null;
+}
+
+export interface TreatmentPlant {
+  buildingId: string;
+  wellQuality: number;
+  outQuality: number;
+  /** ΔQ = outQuality − wellQuality. */
+  deltaQ: number;
+  /** Реальная мощность одной станции F = min(Fmax, Pmax / ΔQ), м³/день. */
+  flowPerPlant: number;
+  limitedBy: "flow" | "pollution";
+}
+
+export interface ChainMachines {
+  vehicleId: string;
+  count: number;
+  /** Без рабочих: только машины. */
+  noWorkers: boolean;
+  /** Навык машины в первом занятом слоте. */
+  skill: number;
+  /** Модель в каждом слоте, "" — слот пуст. */
+  slots: string[];
+  /** Σ навыков по слотам. */
+  skillTotal: number;
+  /** Сколько машин нужно зданию ($WORKING_VEHICLES_NEEDED). */
+  max: number;
 }
 
 // ---------------------------------------------------------------------------
 // Производители
 // ---------------------------------------------------------------------------
 
-/** Здания factory|mine, у которых resource есть в production; по id. */
+/**
+ * Производит ли здание resource в цепочке: водоочистная — только drinking_water (её $PRODUCTION water — объём очистки),
+ * остальные — по $PRODUCTION.
+ */
+export function produces(b: Building, resource: string): boolean {
+  if (isWaterTreatment(b)) return resource === DRINKING_WATER;
+  return b.production.some((f) => f.resource === resource);
+}
+
+/** Здания factory|mine|waterTreatment, которые производят resource (см. produces); по id. */
 export function producersOf(
   data: GameData,
   resource: string,
@@ -105,24 +325,49 @@ export function producersOf(
   return Object.values(data.buildings)
     .filter(
       (b) =>
-        (b.kind === "factory" || b.kind === "mine") &&
-        (opts.includeObsolete || !b.obsolete) &&
-        b.production.some((f) => f.resource === resource),
+        (b.kind === "factory" || b.kind === "mine" || b.kind === "waterTreatment") &&
+        (opts.includeObsolete || (!b.obsolete && !b.hidden)) &&
+        produces(b, resource),
     )
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 /**
- * Выбор по умолчанию. Сначала берутся здания, где resource идёт первой строкой $PRODUCTION
- * (для остальных он побочный); если таких нет — все. Среди них: первое vanilla без obsolete →
- * первое без obsolete → первое.
+ * Поверхностный водозабор (TYPE_MINE_WATER_SURFACE, сейчас только vanilla:water_to_water) требует водоёма рядом:
+ * ни выбор по умолчанию, ни автовыбор его не берут — только явный выбор пользователя (recipe).
  */
-export function defaultProducer(producers: Building[], resource: string): Building | undefined {
-  const primary = producers.filter((b) => b.production[0]?.resource === resource);
-  const pool = primary.length > 0 ? primary : producers;
-  return (
-    pool.find((b) => b.source.kind === "vanilla" && !b.obsolete) ?? pool.find((b) => !b.obsolete) ?? pool[0]
-  );
+export const isSurfaceWater = (b: Pick<Building, "typeToken">): boolean => b.typeToken === "TYPE_MINE_WATER_SURFACE";
+
+/**
+ * Выбор по умолчанию. Здания переработки отходов (recycling) берутся, только если других видимых производителей нет.
+ * Затем сначала берутся здания, где resource идёт первой строкой $PRODUCTION
+ * (для остальных он побочный); если таких нет — все. Среди них: первое vanilla без obsolete → первое cwc без obsolete →
+ * первое без obsolete → первое. Поверхностный водозабор (isSurfaceWater) не выбирается совсем: нет других — undefined.
+ * hidden (дубли) исключаются так же, как obsolete.
+ * outputOf — выпуск resource одним зданием при текущих настройках: здания с выпуском ≤ 0 пропускаются;
+ * если выпуск ≤ 0 у всех — выбор как без outputOf (расчёт цепочки предупредит zeroOutput).
+ */
+/**
+ * Здание базовой игры: vanilla и cwc (добавленные здания с бесплатными обновлениями, не отдельное DLC).
+ * Остальное (DLC Early Start, моды) — дополнения.
+ */
+export const isBaseGame = (b: Pick<Building, "source">): boolean => b.source.kind === "vanilla" || b.source.dlc === "cwc";
+
+export function defaultProducer(
+  producers: Building[],
+  resource: string,
+  outputOf?: (b: Building) => number,
+): Building | undefined {
+  const choosable = producers.filter((b) => !isSurfaceWater(b));
+  const working = outputOf ? choosable.filter((b) => outputOf(b) > 0) : [];
+  const candidates0 = working.length > 0 ? working : choosable;
+  const usable = (b: Building) => !b.obsolete && !b.hidden;
+  // Переработка отходов — только если других видимых производителей нет.
+  const notRecycling = candidates0.filter((b) => !b.recycling);
+  const candidates = notRecycling.some(usable) ? notRecycling : candidates0;
+  const primary = candidates.filter((b) => b.production[0]?.resource === resource);
+  const pool = primary.length > 0 ? primary : candidates;
+  return pool.find((b) => b.source.kind === "vanilla" && usable(b)) ?? pool.find((b) => isBaseGame(b) && usable(b)) ?? pool.find(usable) ?? pool[0];
 }
 
 // ---------------------------------------------------------------------------
@@ -133,23 +378,183 @@ export function defaultProducer(producers: Building[], resource: string): Buildi
 const EPS = 1e-9;
 
 function emptyTotals(): ChainBuildingTotals {
-  return { count: 0, workers: 0, waterPerDay: 0, processMW: 0, maxMW: 0, processMWhPerDay: 0, maxMWhPerDay: 0, accuracy: "exact" };
+  return { count: 0, workers: 0, waterPerDay: 0, techWaterPerDay: 0, sewagePerDay: 0, sewagePollution: null, processMW: 0, maxMW: 0, processMWhPerDay: 0, maxMWhPerDay: 0, accuracy: "exact" };
 }
 
 export function emptyChainResult(): ChainResult {
-  return { nodes: {}, tree: null, buildings: {}, totals: emptyTotals(), imports: [], surplus: [], warnings: [] };
+  return { nodes: {}, targets: [], trees: [], buildings: {}, totals: emptyTotals(), imports: [], rawInputs: [], surplus: [], warnings: [], machines: {}, drinkingWater: null, purifiedWater: NO_PURIFIED_WATER, autoProducers: {}, skippedConsumption: [] };
 }
 
 interface Expanded {
   producer: Building | null;
   outputs: Map<string, number>;
   inputs: Map<string, number>;
+  /** Техническая вода на одно здание (до перевода на drinking_water) — для стоков. */
+  techWater: number;
+  /** Входы, не учтённые в цепочке (расходники водоочистной при skipTreatmentConsumables), на одно здание. */
+  skipped: Map<string, number>;
 }
 
+/**
+ * Расчёт цепочки. С input.water.treat вода рабочим всех зданий цепочки — дополнительный спрос на drinking_water;
+ * водоочистные и их сырьё сами требуют воды рабочим, поэтому спрос пересчитывается, пока он не перестанет
+ * меняться (не больше WATER_MAX_ITERATIONS шагов, иначе предупреждение waterNotConverged).
+ */
 export function calculateChain(data: GameData, input: ChainInput): ChainResult {
-  if (!(input.perDay > 0)) return emptyChainResult();
+  const targets = mergeTargets(input.targets);
+  if (targets.length === 0) return emptyChainResult();
+  input = { ...input, targets };
+  const water = input.water;
+  if (!water?.treat) return solveAuto(data, input, 0);
 
-  const flowOpts = { year: input.year, quality: input.quality };
+  // ΔQ ≤ 0: скважины уже дают воду не хуже станции — очистка не нужна, станции не строятся.
+  const plant = treatmentPlant(data, input);
+  const outQuality = treatmentOutQuality(plant);
+  if (water.quality >= outQuality - EPS) {
+    const r = solveAuto(data, { ...input, water: { treat: false, quality: water.quality } }, 0);
+    r.warnings.push({
+      code: "treatmentNotNeeded",
+      resource: DRINKING_WATER,
+      wellQuality: water.quality,
+      outQuality,
+      message: `Wells give water quality ${water.quality}, not below treated water ${outQuality}; no treatment plants needed`,
+    });
+    return r;
+  }
+
+  let workersWater = 0;
+  for (let i = 1; ; i++) {
+    const r = solveAuto(data, input, workersWater);
+    // Рабочие водоочистной пьют свою воду: их вода в спрос на drinking_water не добавляется.
+    let next = 0;
+    for (const [id, t] of Object.entries(r.buildings)) if (!isWaterTreatment(data.buildings[id]!)) next += t.waterPerDay;
+    const stable = Math.abs(next - workersWater) < EPS;
+    if (stable || i >= WATER_MAX_ITERATIONS) {
+      r.drinkingWater!.iterations = i;
+      if (!stable) {
+        r.warnings.push({
+          code: "waterNotConverged",
+          resource: DRINKING_WATER,
+          message: `Drinking water demand did not settle in ${WATER_MAX_ITERATIONS} steps (${workersWater} → ${next} m3/day)`,
+        });
+        r.nodes[DRINKING_WATER]?.warnings.push("waterNotConverged");
+      }
+      return r;
+    }
+    workersWater = next;
+  }
+}
+
+/** Цели с perDay > 0; одинаковые ресурсы складываются (место — первой по порядку). */
+export function mergeTargets(targets: readonly ChainTarget[]): ChainTarget[] {
+  const out: ChainTarget[] = [];
+  for (const t of targets) {
+    if (!(t.perDay > 0)) continue;
+    const same = out.find((o) => o.resource === t.resource);
+    if (same) same.perDay += t.perDay;
+    else out.push({ resource: t.resource, perDay: t.perDay });
+  }
+  return out;
+}
+
+/** Водоочистная, которую выберет расчёт: recipe[drinking_water] или по умолчанию. */
+export function treatmentPlant(data: GameData, input: ChainInput): Building | undefined {
+  const all = producersOf(data, DRINKING_WATER, { includeObsolete: true });
+  const wanted = input.recipe[DRINKING_WATER];
+  return (wanted !== undefined ? all.find((b) => b.id === wanted) : undefined) ?? defaultProducer(all, DRINKING_WATER);
+}
+
+// ---------------------------------------------------------------------------
+// Автовыбор производителя ("minWorkers")
+// ---------------------------------------------------------------------------
+
+/**
+ * Кандидаты автовыбора для спроса demand: producersOf без obsolete, hidden, recycling и поверхностного водозабора, с выпуском > 0 (outputOf).
+ * Для каждого: buildings = ⌈D / out⌉, workers = buildings × рабочих (карьер без рабочих — 0), machines = buildings × машин.
+ * Порядок: меньше рабочих → меньше машин → меньше зданий → vanilla → id. Выбор локальный: входы кандидатов не сравниваются.
+ */
+export function rankCandidates(
+  data: GameData,
+  resource: string,
+  demand: number,
+  outputOf: (b: Building) => number,
+  machines?: Record<string, MachineChoice>,
+): AutoCandidate[] {
+  const out: (AutoCandidate & { vanilla: boolean })[] = [];
+  for (const b of producersOf(data, resource)) {
+    if (b.recycling || isSurfaceWater(b)) continue;
+    const perBuilding = outputOf(b);
+    if (!(perBuilding > 0)) continue;
+    const m = resolveMachines(data, b.id, machines?.[b.id]);
+    const buildings = Math.max(1, Math.ceil(demand / perBuilding - EPS));
+    out.push({
+      buildingId: b.id,
+      buildings,
+      workers: buildings * (m?.noWorkers ? 0 : b.workers),
+      machines: buildings * (m?.count ?? 0),
+      vanilla: isBaseGame(b),
+    });
+  }
+  out.sort(
+    (x, y) =>
+      x.workers - y.workers ||
+      x.machines - y.machines ||
+      x.buildings - y.buildings ||
+      Number(y.vanilla) - Number(x.vanilla) ||
+      (x.buildingId < y.buildingId ? -1 : x.buildingId > y.buildingId ? 1 : 0),
+  );
+  return out.map(({ vanilla: _v, ...c }) => c);
+}
+
+/**
+ * Проход с автовыбором. "fixed" — один проход. "minWorkers": проход → в топологическом порядке (потребители раньше
+ * поставщиков) первый ещё не решённый ресурс без recipe получает лучшего кандидата при своём текущем спросе;
+ * если выбор отличается от посчитанного — новый проход с этим выбором. Решённый ресурс больше не пересматривается,
+ * поэтому проходов не больше, чем ресурсов в цепочке. Импорт, сырьё (excludeRaw) и ресурсы без спроса не выбираются.
+ */
+function solveAuto(data: GameData, input: ChainInput, workersWater: number): ChainResult {
+  if (input.producerMode !== "minWorkers") return solve(data, input, workersWater).result;
+  const picks: Record<string, string> = {};
+  const auto: Record<string, AutoPick> = {};
+  const decided = new Set<string>();
+  const importSet = new Set(input.imports);
+  const outOpts = { year: input.year, quality: input.quality, machines: input.machines, wellQuality: input.water?.quality };
+  for (;;) {
+    const { result, order } = solve(data, { ...input, recipe: { ...input.recipe, ...picks } }, workersWater);
+    let again = false;
+    for (const resource of order) {
+      if (decided.has(resource) || input.recipe[resource] !== undefined || importSet.has(resource)) continue;
+      decided.add(resource);
+      const node = result.nodes[resource]!;
+      if (node.isRaw || !(node.demand > 0)) continue;
+      const ranked = rankCandidates(data, resource, node.demand, (b) => buildingOutput(data, b, resource, outOpts), input.machines);
+      const best = ranked[0];
+      if (!best) continue;
+      if (ranked.length >= 2) auto[resource] = { demand: node.demand, candidates: ranked };
+      if (best.buildingId !== node.producerId) {
+        picks[resource] = best.buildingId;
+        again = true;
+        break;
+      }
+    }
+    if (again) continue;
+    // Ветки, которые исчезли после смены производителя выше, из autoProducers убираются.
+    result.autoProducers = Object.fromEntries(
+      Object.entries(auto).filter(([r, p]) => result.nodes[r]?.producerId === p.candidates[0]!.buildingId),
+    );
+    return result;
+  }
+}
+
+/** Один проход (цели уже слиты): цели + workersWater м³/день drinking_water на воду рабочим (только при water.treat). */
+function solve(data: GameData, input: ChainInput, workersWater: number): { result: ChainResult; order: string[] } {
+  const treat = input.water?.treat === true;
+  const wellQuality = input.water?.quality;
+  const skipConsumables = input.water?.skipTreatmentConsumables === true;
+
+  const flowOpts = { year: input.year, quality: input.quality, wellQuality };
+  const outOpts = { ...flowOpts, machines: input.machines };
+  const machines: Record<string, ChainMachines> = {};
   const importSet = new Set(input.imports);
   const warnings: ChainWarning[] = [];
   const nodes: Record<string, ChainNode> = {};
@@ -157,14 +562,18 @@ export function calculateChain(data: GameData, input: ChainInput): ChainResult {
   /** Входы, замыкающие цикл: "потребитель\0вход". */
   const backEdges = new Set<string>();
   const postorder: string[] = [];
+  /** Здания, о качестве воды которых уже предупредили. */
+  const qualityWarned = new Set<string>();
+  let technicalTreated = 0;
 
   const warn = (node: ChainNode, code: ChainWarningCode, message: string) => {
     node.warnings.push(code);
     warnings.push({ code, resource: node.resource, message });
   };
 
-  // a) Граф «ресурс → производитель → входы»: DFS, серые = текущий путь.
+  // a) Граф «ресурс → производитель → входы»: DFS от каждой цели, серые = текущий путь от корня.
   const onPath = new Set<string>();
+  const targetSet = new Set(input.targets.map((t) => t.resource));
   const visit = (resource: string) => {
     const node: ChainNode = {
       resource,
@@ -174,12 +583,15 @@ export function calculateChain(data: GameData, input: ChainInput): ChainResult {
       n: 0,
       built: 0,
       isImport: true,
+      isRaw: false,
+      load: 0,
+      exactLoad: input.exactLoadOverrides?.[resource] ?? input.exactLoad === true,
       importPerDay: 0,
       inputs: [],
       warnings: [],
     };
     nodes[resource] = node;
-    let exp: Expanded = { producer: null, outputs: new Map(), inputs: new Map() };
+    let exp: Expanded = { producer: null, outputs: new Map(), inputs: new Map(), techWater: 0, skipped: new Map() };
 
     if (!importSet.has(resource)) {
       const all = producersOf(data, resource, { includeObsolete: true });
@@ -188,13 +600,56 @@ export function calculateChain(data: GameData, input: ChainInput): ChainResult {
       if (wanted !== undefined && !producer && all.length > 0) {
         warn(node, "unknownRecipe", `Building ${wanted} does not produce ${resource}; using default`);
       }
-      producer ??= defaultProducer(all, resource);
+      producer ??= defaultProducer(all, resource, (b) => buildingOutput(data, b, resource, outOpts));
 
-      if (producer) {
-        const flows = buildingFlows(producer, flowOpts);
+      if (producer && input.excludeRaw && producer.kind === "mine" && !targetSet.has(resource)) {
+        // Сырьё исключено: не строится и не раскрывается; спрос — в rawInputs.
+        node.isImport = false;
+        node.isRaw = true;
+      } else if (producer) {
+        const m = resolveMachines(data, producer.id, input.machines?.[producer.id]);
+        // Одно здание может производить несколько ресурсов цепочки: технику и предупреждения пишем один раз.
+        if (m && !machines[producer.id]) {
+          machines[producer.id] = { vehicleId: m.vehicleId, count: m.count, noWorkers: m.noWorkers, skill: m.skill, slots: m.slots, skillTotal: m.skillTotal, max: m.max };
+          for (const code of m.warnings) {
+            const text =
+              code === "unknownVehicle"
+                ? `Vehicle ${input.machines?.[producer.id]?.vehicleId} is unknown for ${producer.id}; using default`
+                : `Default vehicle ${data.defaultVehicle ?? "(none)"} not found; using ${m.vehicleId}`;
+            warn(node, code, text);
+          }
+        }
+        const flows = buildingFlows(producer, { ...flowOpts, machineSkill: m?.skillTotal ?? 0, noWorkers: m?.noWorkers ?? false });
         const out = flows.outputs.get(resource) ?? 0;
         if (out > 0) {
-          exp = { producer, ...flows };
+          // Техническая вода: у водоочистной это вход на очистку, не потребление.
+          const techWater = isWaterTreatment(producer) ? 0 : (flows.inputs.get(TECH_WATER) ?? 0);
+          if (techWater > 0 && wellQuality !== undefined && needsTreatedWater(producer, wellQuality)) {
+            if (treat) {
+              // Воде скважин не хватает качества: весь вход воды завода идёт через водоочистную.
+              flows.inputs.delete(TECH_WATER);
+              flows.inputs.set(DRINKING_WATER, (flows.inputs.get(DRINKING_WATER) ?? 0) + techWater);
+            } else if (!qualityWarned.has(producer.id)) {
+              qualityWarned.add(producer.id);
+              const required = producer.water!.requiredQuality!;
+              node.warnings.push("lowWaterQuality");
+              warnings.push({
+                code: "lowWaterQuality",
+                resource: TECH_WATER,
+                buildingId: producer.id,
+                requiredQuality: required,
+                wellQuality,
+                message: `${producer.id} requires water quality ${required}, wells give ${wellQuality}`,
+              });
+            }
+          }
+          // Расходники водоочистной (всё, кроме воды на очистку) при skipTreatmentConsumables — не в спрос, а отдельно.
+          const skipped = new Map<string, number>();
+          if (skipConsumables && isWaterTreatment(producer)) {
+            for (const [c, v] of flows.inputs) if (c !== TECH_WATER && v > 0) skipped.set(c, v);
+            for (const c of skipped.keys()) flows.inputs.delete(c);
+          }
+          exp = { producer, ...flows, techWater, skipped };
           node.producerId = producer.id;
           node.outPerBuilding = out;
           node.isImport = false;
@@ -219,41 +674,87 @@ export function calculateChain(data: GameData, input: ChainInput): ChainResult {
     }
     postorder.push(resource);
   };
-  visit(input.resource);
+  for (const t of input.targets) if (!nodes[t.resource]) visit(t.resource);
+  if (workersWater > 0 && !nodes[DRINKING_WATER]) visit(DRINKING_WATER);
 
   // b) Топологический порядок: потребители раньше поставщиков.
   const order = postorder.reverse();
   const importTotals = new Map<string, number>();
+  const rawTotals = new Map<string, number>();
   const surplusTotals = new Map<string, number>();
   const add = (m: Map<string, number>, k: string, v: number) => m.set(k, (m.get(k) ?? 0) + v);
   const buildingCounts = new Map<string, number>();
+  /** Техническая вода по id здания, м³/день (от units) — для стоков. */
+  const techWaterTotals = new Map<string, number>();
+  /** Загрузка техпроцесса в «зданиях на полной мощности» (units): ⌈n⌉, при exactLoad и у водоочистной — n = D / out. */
+  const processUnits = new Map<string, number>();
+  /** Фактический выпуск по id здания: ресурс → т/день. */
+  const producedTotals = new Map<string, Map<string, number>>();
+  /** Узлы, которые покрывает здание: спрос и загрузка — для buildings[id].demand и load. */
+  const nodesOf = new Map<string, ChainNode[]>();
+  /** Не учтённые расходники по id здания: ресурс → т/день (от units). */
+  const skippedTotals = new Map<string, Map<string, number>>();
+  const skippedAll = new Map<string, number>();
 
-  nodes[input.resource]!.demand = input.perDay;
+  // Спрос целей добавляется к узлу (цель может быть и входом другой цели — один узел, одно округление).
+  for (const t of input.targets) nodes[t.resource]!.demand += t.perDay;
+  if (workersWater > 0) nodes[DRINKING_WATER]!.demand += workersWater;
 
   for (const resource of order) {
     const node = nodes[resource]!;
     const exp = expanded.get(resource)!;
 
     if (!exp.producer) {
-      node.importPerDay += node.demand;
-      add(importTotals, resource, node.demand);
+      if (node.isRaw) {
+        add(rawTotals, resource, node.demand);
+      } else {
+        node.importPerDay += node.demand;
+        add(importTotals, resource, node.demand);
+      }
       continue;
     }
 
     node.n = node.demand / node.outPerBuilding;
     node.built = Math.max(0, Math.ceil(node.n - EPS));
-    if (node.built > 0) add(buildingCounts, exp.producer.id, node.built);
+    node.load = node.built > 0 ? Math.min(1, node.n / node.built) : 0;
+    // Водоочистная всегда, а при exactLoad и остальные здания работают ровно на спрос:
+    // входы, мощность процесса и побочные выходы — от units = n = ⌈n⌉ × load, а не от ⌈n⌉.
+    const treatment = isWaterTreatment(exp.producer);
+    const byLoad = treatment || node.exactLoad;
+    const units = byLoad ? node.n : node.built;
+    const id = exp.producer.id;
+    if (node.built > 0) {
+      add(buildingCounts, id, node.built);
+      add(processUnits, id, units);
+      nodesOf.set(id, [...(nodesOf.get(id) ?? []), node]);
+    }
+    if (exp.techWater > 0) add(techWaterTotals, id, units * exp.techWater);
 
-    // c) Излишки: основной ресурс сверх спроса и все побочные выходы целиком.
+    // c) Выпуск и излишки: основной ресурс сверх спроса и все побочные выходы целиком.
+    // Работа по загрузке излишка основного ресурса не даёт (у водоочистной запас мощности — не излишек).
+    const produced = producedTotals.get(id) ?? new Map<string, number>();
+    producedTotals.set(id, produced);
     for (const [r, out] of exp.outputs) {
-      const extra = r === resource ? node.built * out - node.demand : node.built * out;
+      const made = r === resource && byLoad ? node.demand : units * out;
+      if (made > 0) add(produced, r, made);
+      const extra = r === resource ? made - node.demand : made;
       if (extra > EPS) add(surplusTotals, r, extra);
     }
 
+    for (const [c, perBuilding] of exp.skipped) {
+      const perDay = units * perBuilding;
+      if (!(perDay > 0)) continue;
+      const m = skippedTotals.get(id) ?? new Map<string, number>();
+      skippedTotals.set(id, m);
+      add(m, c, perDay);
+      add(skippedAll, c, perDay);
+    }
+
     for (const [c, perBuilding] of exp.inputs) {
-      const perDay = node.built * perBuilding;
+      const perDay = units * perBuilding;
       const cycle = backEdges.has(`${resource}\0${c}`);
       node.inputs.push({ resource: c, perDay, cycle });
+      if (c === DRINKING_WATER) technicalTreated += perDay;
       if (cycle) {
         nodes[c]!.importPerDay += perDay;
         add(importTotals, c, perDay);
@@ -264,33 +765,63 @@ export function calculateChain(data: GameData, input: ChainInput): ChainResult {
   }
 
   // Здания, электричество, вода.
-  const buildings: Record<string, ChainBuildingTotals> = {};
+  const buildings: Record<string, ChainBuildingRow> = {};
   const totals = emptyTotals();
+  let totalSewage: Sewage = NO_SEWAGE;
   for (const [id, count] of buildingCounts) {
-    const b = data.buildings[id]!;
+    // Карьер без рабочих: workers = 0 в рабочих, базовой мощности, воде рабочим и стоках.
+    const b0 = data.buildings[id]!;
+    const b = machines[id]?.noWorkers ? { ...b0, workers: 0 } : b0;
     const p = buildingPower(b);
-    const t: ChainBuildingTotals = {
+    const units = processUnits.get(id) ?? count;
+    const sewage = sewageOf(b, count, techWaterTotals.get(id) ?? 0);
+    totalSewage = addSewage(totalSewage, sewage);
+    const processMW = units * p.processMW;
+    const maxMW = processMW + count * (p.maxMW - p.processMW);
+    const served = nodesOf.get(id) ?? [];
+    // Загрузка здания, покрывающего несколько узлов: насколько нужно самому требуемому выходу,
+    // max по узлам D_r / (⌈n⌉ × out_r), где ⌈n⌉ — все здания этого id (S-16).
+    const load = Math.min(1, served.reduce((m, n) => (n.outPerBuilding > 0 ? Math.max(m, n.demand / (count * n.outPerBuilding)) : m), 0));
+    const t: ChainBuildingRow = {
       count,
       workers: count * b.workers,
       waterPerDay: count * p.waterPerDay,
-      processMW: count * p.processMW,
-      maxMW: count * p.maxMW,
-      processMWhPerDay: count * p.processMWhPerDay,
-      maxMWhPerDay: count * p.maxMWhPerDay,
+      techWaterPerDay: techWaterTotals.get(id) ?? 0,
+      sewagePerDay: sewage.perDay,
+      sewagePollution: sewagePollution(sewage),
+      processMW,
+      maxMW,
+      processMWhPerDay: units * p.processMWhPerDay,
+      maxMWhPerDay: maxMW * MWH_PER_MW_DAY,
       accuracy: p.accuracy,
+      load,
+      produced: [...(producedTotals.get(id) ?? [])].map(([resource, perDay]) => ({ resource, perDay })),
+      demand: served.map((n) => ({ resource: n.resource, perDay: n.demand })),
     };
+    const sk = skippedTotals.get(id);
+    if (sk) t.skipped = [...sk].map(([resource, perDay]) => ({ resource, perDay }));
     buildings[id] = t;
     totals.count += t.count;
     totals.workers += t.workers;
     totals.waterPerDay += t.waterPerDay;
+    totals.techWaterPerDay += t.techWaterPerDay;
+    totals.sewagePerDay += t.sewagePerDay;
     totals.processMW += t.processMW;
     totals.maxMW += t.maxMW;
     totals.processMWhPerDay += t.processMWhPerDay;
     totals.maxMWhPerDay += t.maxMWhPerDay;
     if (t.accuracy === "estimate") totals.accuracy = "estimate";
   }
+  totals.sewagePollution = sewagePollution(totalSewage);
 
   const imports = [...importTotals]
+    .filter(([, perDay]) => perDay > EPS)
+    .map(([resource, perDay]) => ({ resource, perDay }));
+  const rawInputs = [...rawTotals]
+    .filter(([, perDay]) => perDay > EPS)
+    .map(([resource, perDay]) => ({ resource, perDay }));
+
+  const skippedConsumption = [...skippedAll]
     .filter(([, perDay]) => perDay > EPS)
     .map(([resource, perDay]) => ({ resource, perDay }));
 
@@ -299,7 +830,32 @@ export function calculateChain(data: GameData, input: ChainInput): ChainResult {
     return price !== undefined ? { resource, perDay, valuePerDay: perDay * price } : { resource, perDay };
   });
 
-  return { nodes, tree: buildTree(nodes, input.resource, input.perDay, false), buildings, totals, imports, surplus, warnings };
+  let purWorkers = 0;
+  let purProduction = 0;
+  for (const [id, row] of Object.entries(buildings)) {
+    const b = data.buildings[id]!;
+    if (!isWaterTreatment(b)) purWorkers += row.waterPerDay;
+    if (wellQuality !== undefined && needsTreatedWater(b, wellQuality)) purProduction += row.techWaterPerDay;
+  }
+  const purifiedWater: PurifiedWater = { workersPerDay: purWorkers, productionPerDay: purProduction, totalPerDay: purWorkers + purProduction };
+
+  let drinkingWater: DrinkingWater | null = null;
+  if (treat) {
+    const plantId = nodes[DRINKING_WATER]?.producerId ?? null;
+    const plantB = plantId !== null ? data.buildings[plantId] : undefined;
+    let plant: TreatmentPlant | null = null;
+    if (plantB && wellQuality !== undefined) {
+      const cap = treatmentCapacity(plantB, wellQuality);
+      plant = { buildingId: plantB.id, wellQuality, outQuality: cap.outQuality, deltaQ: cap.deltaQ, flowPerPlant: cap.flow, limitedBy: cap.limitedBy };
+    }
+    drinkingWater = { workersPerDay: workersWater, technicalPerDay: technicalTreated, iterations: 1, plant };
+  }
+  const targets = input.targets.map((t): ChainResultTarget => {
+    const node = nodes[t.resource]!;
+    return { resource: t.resource, perDay: t.perDay, producerId: node.producerId, outPerBuilding: node.outPerBuilding };
+  });
+  const trees = input.targets.map((t) => buildTree(nodes, t.resource, t.perDay, false));
+  return { result: { nodes, targets, trees, buildings, totals, imports, rawInputs, surplus, warnings, machines, drinkingWater, purifiedWater, autoProducers: {}, skippedConsumption }, order };
 }
 
 /**
@@ -314,10 +870,11 @@ function buildTree(nodes: Record<string, ChainNode>, resource: string, perDay: n
     perDay,
     producerId: cycle ? null : node.producerId,
     isImport: cycle || node.isImport,
+    isRaw: !cycle && node.isRaw,
     cycle,
     inputs: [],
   };
-  if (cycle || node.isImport || node.demand <= 0) return tree;
+  if (cycle || node.isImport || node.isRaw || node.demand <= 0) return tree;
   const share = perDay / node.demand;
   for (const e of node.inputs) tree.inputs.push(buildTree(nodes, e.resource, e.perDay * share, e.cycle));
   return tree;

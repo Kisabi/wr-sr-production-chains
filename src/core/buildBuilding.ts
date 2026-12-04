@@ -1,5 +1,5 @@
 import type { Token } from "./parseIni";
-import type { Building, Flow } from "./types";
+import type { Building, BuildingWater, Flow } from "./types";
 
 export type BuildingSource = Building["source"];
 
@@ -48,6 +48,11 @@ const KNOWN_KEYS = new Set<string>([
   "PRODUCTION_DECREASE_ACCORDING_YEAR",
   "CONSUMPTION_INCREASE_ACCORDING_YEAR",
   "WORKING_VEHICLES_NEEDED",
+  "CONSUMPTION_WATER_REQUIRED_QUALITY",
+  "OUTWATER_MAX_QUALITY",
+  "PRODUCTION_SEWAGE_POLLUTION",
+  "WATER_NOT_PRODUCE_SEWAGE_FROM_PRODUCTION",
+  "WATERSEWAGE_DISABLE",
   ...Object.keys(WORKER_FACTORS),
   ...Object.keys(LOADING_FIELDS),
 ]);
@@ -63,6 +68,7 @@ export function isKnownToken(key: string): boolean {
 export function kindOf(typeToken: string): Building["kind"] {
   if (typeToken === "TYPE_FACTORY") return "factory";
   if (typeToken.startsWith("TYPE_MINE_")) return "mine";
+  if (typeToken === "TYPE_WATER_TREATMENT") return "waterTreatment";
   if (typeToken === "TYPE_STORAGE") return "storage";
   if (typeToken === "TYPE_CARGO_STATION") return "station";
   return "other";
@@ -115,6 +121,7 @@ export function buildBuilding(tokens: Token[], source: BuildingSource): Building
   let hasLoading = false;
   let workingNeeded: number | undefined;
   const storage: NonNullable<Building["storage"]> = [];
+  const water: BuildingWater = {};
 
   for (const t of tokens) {
     const k = t.key;
@@ -162,6 +169,21 @@ export function buildBuilding(tokens: Token[], source: BuildingSource): Building
         continue;
       case "WORKING_VEHICLES_NEEDED":
         workingNeeded = num(t, 0);
+        continue;
+      case "CONSUMPTION_WATER_REQUIRED_QUALITY":
+        water.requiredQuality = num(t, 0);
+        continue;
+      case "OUTWATER_MAX_QUALITY":
+        water.outMaxQuality = num(t, 0);
+        continue;
+      case "PRODUCTION_SEWAGE_POLLUTION":
+        water.sewagePollution = num(t, 0);
+        continue;
+      case "WATER_NOT_PRODUCE_SEWAGE_FROM_PRODUCTION":
+        water.noSewageFromProduction = true;
+        continue;
+      case "WATERSEWAGE_DISABLE":
+        water.disabled = true;
         continue;
     }
 
@@ -221,8 +243,17 @@ export function buildBuilding(tokens: Token[], source: BuildingSource): Building
     },
     ...(workingNeeded !== undefined && { vehicles: { workingNeeded } }),
     ...(storage.length > 0 && { storage }),
+    ...(Object.keys(water).length > 0 && { water: orderWater(water) }),
     ...(Object.keys(raw).length > 0 && { raw }),
   };
+}
+
+const WATER_ORDER: (keyof BuildingWater)[] = ["requiredQuality", "outMaxQuality", "sewagePollution", "noSewageFromProduction", "disabled"];
+
+function orderWater(w: BuildingWater): BuildingWater {
+  const out: Record<string, unknown> = {};
+  for (const k of WATER_ORDER) if (w[k] !== undefined) out[k] = w[k];
+  return out as BuildingWater;
 }
 
 type Loading = NonNullable<Building["electricity"]["loading"]>;
