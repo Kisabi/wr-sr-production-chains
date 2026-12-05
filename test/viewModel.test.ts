@@ -56,32 +56,29 @@ describe("toViewModel", () => {
     expect(vm.buildings).toHaveLength(1);
     expect(vm.buildings[0]).toMatchObject({
       id: "vanilla:mill", name: "Steel mill", count: "3", workers: "1,500", water: "30.00", processMW: "1.65",
-      totalMW: { text: "2.40" }, totalMWh: { text: "144.0" }, estimate: false,
+      totalMW: { text: "2.40" }, totalMWh: { text: "144.0" },
     });
-    expect(vm.total).toMatchObject({ id: null, name: "Total", count: "3", workers: "1,500", totalMW: { text: "2.40" }, estimate: false });
+    expect(vm.total).toMatchObject({ id: null, name: "Total", count: "3", workers: "1,500", totalMW: { text: "≥ 2.40" } });
     expect(vm.total.totalMW.title).toBeUndefined();
   });
 
-  it("estimate: «≥» с подсказкой в строке здания и в итоге", () => {
+  it("итог электричества — всегда «≥»; строки зданий без «≥»", () => {
     const vm = toViewModel(result({ "vanilla:mill": mill, "vanilla:mine": mine }), data, "ru");
     const [m, c] = vm.buildings;
     expect(m!.totalMW.text).toBe("2,40");
     expect(c!.name).toBe("Coal mine raw");
     expect(c!.processMW).toBe(DASH);
-    expect(c!.totalMW.text).toBe("≥ 0,11");
-    expect(c!.totalMWh.text).toBe("≥ 6,6");
-    expect(c!.totalMW.title).toContain("погрузки");
-    expect(vm.total.estimate).toBe(true);
+    expect(c!.totalMW.text).toBe("0,11");
+    expect(c!.totalMWh.text).toBe("6,6");
     expect(vm.total.count).toBe("4");
     expect(vm.total.totalMW.text).toBe("≥ 2,51");
     expect(vm.total.totalMWh.text).toBe("≥ 150,6");
-    expect(vm.total.totalMW.title).toContain("формула неизвестна");
     expect(vm.total.processMW).toBe("1,65");
   });
 
-  it("estimate с нулём — «≥ 0», а не «—»", () => {
-    const vm = toViewModel(result({ "vanilla:mine": totals({ count: 1, accuracy: "estimate" }) }), data, "en");
-    expect(vm.buildings[0]!.totalMW.text).toBe("≥ 0.00");
+  it("итог с нулём — «≥ 0», а не «—»", () => {
+    const vm = toViewModel(result({ "vanilla:mine": totals({ count: 1 }) }), data, "en");
+    expect(vm.total.totalMW.text).toBe("≥ 0.00");
     expect(vm.buildings[0]!.processMW).toBe(DASH);
   });
 
@@ -113,7 +110,7 @@ describe("toViewModel", () => {
     const vm = toViewModel({ ...result({}), imports: [], surplus: [], warnings: [] }, data, "en");
     expect(vm.buildings).toEqual([]);
     expect(vm.total.count).toBe("0");
-    expect(vm.total.totalMW.text).toBe(DASH);
+    expect(vm.total.totalMW.text).toBe("≥ 0.00");
   });
 });
 
@@ -258,29 +255,19 @@ describe("toViewModel: смена производителя в таблице",
   });
 });
 
-describe("toViewModel: estimate на реальных данных (регрессия «≥»)", () => {
-  // Доски: лесопилка и лесозаготовка — с токенами погрузки (totalAccuracy estimate).
+describe("toViewModel: «≥» только в итоге (S-46)", () => {
   const vm = toViewModel(chain({ targets: [{ resource: "boards", perDay: 50 }], excludeRaw: false }), real, "ru");
 
-  it("строки зданий с погрузкой — «≥» с подсказкой", () => {
-    const saw = rowOf(vm, "vanilla:sawmill");
-    expect(saw.estimate).toBe(true);
-    expect(saw.totalMW.text).toMatch(/^≥ /);
-    expect(saw.totalMWh.text).toMatch(/^≥ /);
-    expect(saw.totalMW.title).toContain("погрузки");
-  });
-
-  it("«Итого» и сводка (те же ячейки vm.total) — «≥» с подсказкой", () => {
-    expect(vm.total.estimate).toBe(true);
+  it("«Итого» и сводка (те же ячейки vm.total) — «≥»", () => {
     expect(vm.total.totalMW.text).toMatch(/^≥ \d/);
     expect(vm.total.totalMWh.text).toMatch(/^≥ \d/);
-    expect(vm.total.totalMW.title).toContain("формула неизвестна");
   });
 
-  it("здания без погрузки — без «≥» и без подсказки", () => {
-    const exact = vm.buildings.find((b) => !b.estimate)!;
-    expect(exact.totalMW.text).not.toMatch(/≥/);
-    expect(exact.totalMW.title).toBeUndefined();
+  it("строки зданий — без «≥» и без подсказки", () => {
+    for (const b of vm.buildings) {
+      expect(b.totalMW.text).not.toMatch(/≥/);
+      expect(b.totalMW.title).toBeUndefined();
+    }
   });
 });
 

@@ -99,11 +99,11 @@ describe("производитель по умолчанию пропускае�
 });
 
 describe("единица воды", () => {
-  it("water в data.json — m3, в интерфейсе м³/день", () => {
+  it("water в data.json — m3, в интерфейсе м³/сут.", () => {
     expect(data.resources.water?.unit).toBe("m3");
     const r = calculateChain(data, { targets: [{ resource: "uf6", perDay: 10 }], year: 1960, quality: 1, recipe: {}, imports: [] });
     const vm = toViewModel(r, data, "ru");
-    expect(vm.surplus.find((s) => s.resource === "water")?.unit).toBe("м³/день");
+    expect(vm.surplus.find((s) => s.resource === "water")?.unit).toBe("м³/сут.");
     expect(vm.surplus.find((s) => s.resource === "oil")?.unit).toBe("т/день");
     expect(toViewModel(r, data, "en").surplus.find((s) => s.resource === "water")?.unit).toBe("m³/day");
   });

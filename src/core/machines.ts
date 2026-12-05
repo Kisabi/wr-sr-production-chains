@@ -1,4 +1,4 @@
-// Техника в карьерах (SPEC, «Формулы» → «Техника в карьерах»): машина с навыком s даёт выпуск как s рабочих.
+// Техника в карьерах (SPEC, «Формулы» → «Техника в карьерах»): машина с навыком s даёт выпуск как s работников.
 import type { Building, GameData, Vehicle } from "./types";
 
 /** Выбор пользователя для одного здания. */
@@ -13,13 +13,13 @@ export interface MachineChoice {
    */
   slots?: string[];
   /**
-   * Карьер без рабочих (только машины): workers = 0 в выпуске, рабочих, базовой мощности, воде рабочим и стоках.
+   * Карьер без работников (только машины): workers = 0 в выпуске, работников, базовой мощности, вод работникам и сточных водах.
    * Нет поля → true (так карьеры обычно строят).
    */
   noWorkers?: boolean;
 }
 
-/** Без рабочих по умолчанию. */
+/** Без работников по умолчанию. */
 export const DEFAULT_NO_WORKERS = true;
 
 export type MachineWarningCode = "unknownVehicle" | "defaultVehicleMissing";
@@ -29,7 +29,7 @@ export interface ResolvedMachines extends MachineChoice {
   noWorkers: boolean;
   /** Навык машины в первом занятом слоте (одна модель во всех слотах — навык каждой). */
   skill: number;
-  /** Σ навыков по слотам: добавляется к рабочим в выпуске. */
+  /** Σ навыков по слотам: добавляется к работникам в выпуске. */
   skillTotal: number;
   /** Модель в каждом из max слотов, "" — слот пуст. */
   slots: string[];
@@ -54,7 +54,7 @@ export function vehiclesFor(data: GameData, b: Building): Vehicle[] {
 }
 
 /**
- * Техника по умолчанию: все слоты ($WORKING_VEHICLES_NEEDED) заняты data.defaultVehicle, год не учитывается; без рабочих.
+ * Техника по умолчанию: все слоты ($WORKING_VEHICLES_NEEDED) заняты data.defaultVehicle, год не учитывается; без работников.
  * Если машины по умолчанию нет — машина с наибольшим навыком и warnings: ["defaultVehicleMissing"].
  * null — здание технику не считает или подходящих машин нет вовсе.
  */

@@ -76,7 +76,6 @@ export interface BuildingRow {
   processMW: string;
   totalMW: Cell;
   totalMWh: Cell;
-  estimate: boolean;
   /** Только у «Итого»: сырьё исключено, его электричество (и погрузка) в итог не входит (S-31). */
   rawPowerExcluded?: boolean;
   /** Уровень (0 — цель; buildingLevels): порядок строк и разделители между уровнями; у «Итого» нет. */
@@ -228,7 +227,8 @@ export interface ViewModel {
   skippedChemicals?: SkipInfo;
 }
 
-const ESTIMATE_PREFIX = "≥ ";
+/** Итог электричества — всегда нижняя граница (погрузка, освещение и прочее в игре сверху; S-46). */
+const LOWER_BOUND_PREFIX = "≥ ";
 /** Пометка итога электричества без сырья (S-31); расшифровка — rawPowerLegend под таблицей. */
 export const RAW_POWER_MARK = " *";
 
@@ -284,7 +284,7 @@ export function machineCard(data: GameData, vehicleId: string, lang: Lang): Mach
   };
 }
 
-/** Слоты техники → группы по моделям в порядке слотов: [Э-10011Д × 2, Tatra 815 × 1]. Пустые слоты пропускаются. */
+/** Слоты техники → группы по моделям в порядке слотов: [Э-10011Д × 2, Т-815 УДС × 1]. Пустые слоты пропускаются. */
 export function machineGroups(data: GameData, slots: string[], lang: Lang): { card: MachineCard; count: number }[] {
   const groups: { card: MachineCard; count: number }[] = [];
   for (const id of slots) {
@@ -329,9 +329,6 @@ function rawOrder(data: GameData, rows: { resource: string; perDay: number }[]) 
 }
 
 function row(label: RowLabel, t: ChainBuildingTotals, lang: Lang): BuildingRow {
-  const estimate = t.accuracy === "estimate";
-  const hint = estimate ? dicts[lang].estimateHint : undefined;
-  const mark = (text: string): Cell => (estimate ? { text: ESTIMATE_PREFIX + text, title: hint } : { text });
   return {
     ...label,
     count: formatInt(t.count, lang),
@@ -341,10 +338,8 @@ function row(label: RowLabel, t: ChainBuildingTotals, lang: Lang): BuildingRow {
     sewage: formatWater(t.sewagePerDay, lang),
     sewagePollution: pollutionText(t.sewagePollution, lang),
     processMW: formatMW(t.processMW, lang),
-    // Оценка — нижняя граница: ноль печатается числом («≥ 0,00»), а не «—».
-    totalMW: estimate ? mark(formatNumber(t.maxMW, 2, lang)) : mark(formatMW(t.maxMW, lang)),
-    totalMWh: estimate ? mark(formatNumber(t.maxMWhPerDay, 1, lang)) : mark(formatMWh(t.maxMWhPerDay, lang)),
-    estimate,
+    totalMW: { text: formatMW(t.maxMW, lang) },
+    totalMWh: { text: formatMWh(t.maxMWhPerDay, lang) },
   };
 }
 
@@ -487,7 +482,10 @@ export function toViewModel(result: ChainResult, data: GameData, lang: Lang, opt
   const buildings = unsorted.sort(
     (a, b) => Number(a.treatment === true) - Number(b.treatment === true) || a.level! - b.level! || commonOf(a.id) - commonOf(b.id) || countOf(b.id) - countOf(a.id) || a.name.localeCompare(b.name, lang),
   );
-  const total0 = row({ id: null, name: t.totalRow }, result.totals, lang);
+  const total00 = row({ id: null, name: t.totalRow }, result.totals, lang);
+  // Итог — всегда «≥»; ноль печатается числом («≥ 0,00»), а не «—».
+  const lower = (text: string): Cell => ({ text: LOWER_BOUND_PREFIX + text });
+  const total0: BuildingRow = { ...total00, totalMW: lower(formatNumber(result.totals.maxMW, 2, lang)), totalMWh: lower(formatNumber(result.totals.maxMWhPerDay, 1, lang)) };
   // Сырьё исключено: здания сырья и их погрузка в итог электричества не входят — пометка «*» (S-31).
   const rawNote = (c: Cell): Cell => ({ text: c.text + RAW_POWER_MARK, title: c.title ? `${c.title}
 ${t.rawPowerNote}` : t.rawPowerNote });

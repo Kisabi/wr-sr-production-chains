@@ -31,7 +31,7 @@ describe("outputPerBuilding", () => {
     expect(outputPerBuilding(data, "vanilla:eletronic_components_factory", "ecomponents", { year: 1960, quality: 1 })).toBeCloseTo(150 * 0.025, 9);
   });
 
-  it("качество и техника: большой карьер q 1, 3 × Caterpillar 330B, с рабочими → (100 + 111) × 3,5", () => {
+  it("качество и техника: большой карьер q 1, 3 × Э7.2, с рабочими → (100 + 111) × 3,5", () => {
     const machines = { [BIG]: { vehicleId: CAT330B, count: 3, noWorkers: false } };
     expect(outputPerBuilding(data, BIG, "rawgravel", { year: 1960, quality: 1, machines })).toBeCloseTo(211 * 3.5, 6);
     expect(outputPerBuilding(data, BIG, "rawgravel", { year: 1960, quality: 0.5, machines })).toBeCloseTo(211 * 3.5 * 0.5, 6);

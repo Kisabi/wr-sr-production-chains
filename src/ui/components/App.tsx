@@ -391,7 +391,7 @@ export function App({ saved }: { saved: Saved }) {
         <Extras t={t} vm={vm} />
         <details class="how">
           <summary>{t.howTitle}</summary>
-          <ul>{[t.how1, t.how2, t.how3, t.how10, t.how9, t.how4, t.how5, t.how11, t.how8, t.how7, t.how6].map((s) => <li key={s}>{s}</li>)}</ul>
+          <ul>{[t.how1, t.how2, t.how3, t.how10, t.how9, t.how4, t.how5, t.how11, t.how8, t.how7, t.how6, t.how12].map((s) => <li key={s}>{s}</li>)}</ul>
         </details>
       </>
     ));

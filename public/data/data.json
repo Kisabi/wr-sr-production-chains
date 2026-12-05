@@ -1,6 +1,6 @@
 {
  "schemaVersion": 1,
- "generatedAt": "2026-12-03",
+ "generatedAt": "2026-12-05",
  "gameBuild": "27009475",
  "resources": {
   "alcohol": {
@@ -385,7 +385,7 @@
    "id": "sewage",
    "names": {
     "en": "Sewage",
-    "ru": "Стоки"
+    "ru": "Сточные воды"
    },
    "unit": "m3",
    "icon": "icons/resources/sewage.webp"
@@ -5418,8 +5418,10 @@
     "dlc": "dlc3",
     "path": "media_soviet/dlc3/vehicles/service_exvacator_MIIIP/script.ini"
    },
-   "nameRaw": "MIIIП-1,5",
-   "names": {},
+   "names": {
+    "en": "M-III P 1.5",
+    "ru": "M-III P 1.5"
+   },
    "skills": {
     "gravelMining": 21
    },
@@ -5440,8 +5442,10 @@
     "dlc": "dlc3",
     "path": "media_soviet/dlc3/vehicles/service_exvacator_RB10/script.ini"
    },
-   "nameRaw": "Ruston-Bucyrus 10-RB",
-   "names": {},
+   "names": {
+    "en": "Ruston Bucyrus RB10",
+    "ru": "Растон-Бьюкирус РБ10"
+   },
    "skills": {
     "gravelMining": 21
    },
@@ -5462,8 +5466,10 @@
     "dlc": "dlc3",
     "path": "media_soviet/dlc3/vehicles/service_exvacator_erie/script.ini"
    },
-   "nameRaw": "Erie",
-   "names": {},
+   "names": {
+    "en": "Earie Steam Shovel",
+    "ru": "Earie (паровой экскаватор)"
+   },
    "skills": {
     "gravelMining": 15
    },
@@ -5484,8 +5490,10 @@
     "dlc": "dlc3",
     "path": "media_soviet/dlc3/vehicles/service_exvacator_t111/script.ini"
    },
-   "nameRaw": "Tatra 111 экскаватор",
-   "names": {},
+   "names": {
+    "en": "T-111 excavator",
+    "ru": "T-111 (экскаватор)"
+   },
    "skills": {
     "gravelMining": 25
    },
@@ -5506,8 +5514,9 @@
     "dlc": "dlc3",
     "path": "media_soviet/dlc3/vehicles/yag_excavator/script.ini"
    },
-   "nameRaw": "ЯГ-6 экскаватор",
-   "names": {},
+   "names": {
+    "en": "YaG DA-0.25 excavator"
+   },
    "skills": {
     "gravelMining": 15
    },
@@ -5527,8 +5536,10 @@
     "kind": "vanilla",
     "path": "media_soviet/vehicles/service_buldozer_small/script.ini"
    },
-   "nameRaw": "Caterpillar 257B",
-   "names": {},
+   "names": {
+    "en": "Small feeder (dozer/excavator)",
+    "ru": "Малый бульдозер"
+   },
    "skills": {
     "gravelMining": 25
    },
@@ -5547,8 +5558,10 @@
     "kind": "vanilla",
     "path": "media_soviet/vehicles/service_caterpilar_big/script.ini"
    },
-   "nameRaw": "Caterpillar 330B",
-   "names": {},
+   "names": {
+    "en": "E7.2 excavator",
+    "ru": "Э7.2 (экскаватор)"
+   },
    "skills": {
     "gravelMining": 37
    },
@@ -5567,8 +5580,10 @@
     "kind": "vanilla",
     "path": "media_soviet/vehicles/service_exvacator_e10011/script.ini"
    },
-   "nameRaw": "Э-10011Д",
-   "names": {},
+   "names": {
+    "en": "Э-10011Д excavator",
+    "ru": "Э-10011Д (экскаватор)"
+   },
    "skills": {
     "gravelMining": 33
    },
@@ -5588,8 +5603,10 @@
     "kind": "vanilla",
     "path": "media_soviet/vehicles/service_exvacator_eo302b/script.ini"
    },
-   "nameRaw": "ЭО-302Б",
-   "names": {},
+   "names": {
+    "en": "E-302B excavator",
+    "ru": "Э-302Б (экскаватор)"
+   },
    "skills": {
     "gravelMining": 22
    },
@@ -5609,8 +5626,10 @@
     "kind": "vanilla",
     "path": "media_soviet/vehicles/service_exvacator_lh360/script.ini"
    },
-   "nameRaw": "Liebherr A 360",
-   "names": {},
+   "names": {
+    "en": "LH-A360 excavator",
+    "ru": "ЛХ А-360"
+   },
    "skills": {
     "gravelMining": 28
    },
@@ -5630,8 +5649,10 @@
     "kind": "vanilla",
     "path": "media_soviet/vehicles/service_exvacator_rmn12215/script.ini"
    },
-   "nameRaw": "Roman 8.135F экскаватор",
-   "names": {},
+   "names": {
+    "en": "Rmn 19-215 excavator",
+    "ru": "Рмн-19-215 (экскаватор)"
+   },
    "skills": {
     "gravelMining": 17
    },
@@ -5651,8 +5672,10 @@
     "kind": "vanilla",
     "path": "media_soviet/vehicles/service_exvacator_t815/script.ini"
    },
-   "nameRaw": "Tatra 815 экскаватор",
-   "names": {},
+   "names": {
+    "en": "T815-UDS excavator",
+    "ru": "Т-815 УДС (экскаватор)"
+   },
    "skills": {
     "gravelMining": 27
    },
@@ -5671,8 +5694,10 @@
     "kind": "vanilla",
     "path": "media_soviet/vehicles/service_exvacator_wt174/script.ini"
    },
-   "nameRaw": "Weimar T 174",
-   "names": {},
+   "names": {
+    "en": "T174 excavator",
+    "ru": "T-174 (экскаватор)"
+   },
    "skills": {
     "gravelMining": 26
    },

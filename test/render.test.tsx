@@ -33,51 +33,35 @@ function rowHtml(html: string, name: string): string {
   return row;
 }
 const tfoot = (html: string) => html.slice(html.indexOf("<tfoot"));
-const hint = ru.estimateHint;
 
-describe("отрисовка «≥» при estimate", () => {
-  // Лесопилка — с токенами погрузки и не сырьё: остаётся в цепочке и при «Исключить сырьё».
+describe("отрисовка «≥» в итоге электричества", () => {
   const vm = vmOf({});
   const html = table(vm);
 
-  it("строка здания с accuracy estimate: «≥» и подсказка в МВт и МВт·ч", () => {
+  it("строка здания — без «≥»", () => {
     const saw = rowHtml(html, vm.buildings.find((b) => b.id === "vanilla:sawmill")!.name);
-    const cells = [...saw.matchAll(/<td title="([^"]*)" class="num">([^<]*)</g)];
-    expect(cells).toHaveLength(2);
-    for (const [, title, text] of cells) {
-      expect(text).toMatch(/^≥ \d/);
-      expect(title).toBe(hint);
-    }
+    expect(saw).not.toContain("≥");
   });
 
-  it("строка «Итого»: «≥» и подсказка", () => {
-    const foot = tfoot(html);
-    const cells = [...foot.matchAll(/<td title="([^"]*)" class="num">([^<]*)</g)];
+  it("строка «Итого»: «≥» в МВт и МВт·ч", () => {
+    const cells = [...tfoot(html).matchAll(/<td title="([^"]*)" class="num">([^<]*)</g)];
     expect(cells.map((c) => c[2])).toEqual([expect.stringMatching(/^≥ \d/), expect.stringMatching(/^≥ \d/)]);
-    // Сырьё исключено (по умолчанию): к подсказке оценки добавлено «электричество сырья не учтено» (S-31).
-    expect(cells.every((c) => c[1]!.startsWith(hint))).toBe(true);
   });
 
-  it("сводка: «≥», подсказка и пояснение", () => {
+  it("сводка: «≥» в МВт и МВт·ч/сут., подсказка в title, без «точно/оценка»", () => {
     const s = render(<Summary t={ru} vm={vm} />);
     expect(s).toMatch(/<span class="card-value">≥ \d/);
-    expect(s).toContain(hint); // пояснение — в title карточки электричества
-    expect(s).toContain(`<span class="card-note">${ru.summaryPowerEstimate}</span>`);
+    expect(s).toMatch(/<span class="card-note">≥ [0-9,. ]+ \S+<\/span>/);
+    expect(s).toContain(` ${ru.summaryPowerMWhUnit}</span>`);
+    expect(s).toContain(ru.summaryPowerHint);
   });
 
-  it("здание без погрузки — без «≥» и без подсказки", () => {
-    const exact = vm.buildings.find((b) => !b.estimate)!;
-    expect(rowHtml(html, exact.name)).not.toContain("≥");
-  });
-
-  // Причина «пропавшего ≥»: почти все здания с погрузкой — карьеры и лесозаготовки (сырьё).
-  it("электродетали: «≥» есть, пока гравийный карьер в цепочке; при «Исключить сырьё» карьера нет — и оценки нет", () => {
-    const target = { targets: [{ resource: "ecomponents", perDay: 3.75 }] };
-    const withRaw = table(vmOf({ ...target, excludeRaw: false }));
-    expect(tfoot(withRaw)).toContain("≥");
-    const noRaw = vmOf({ ...target, excludeRaw: true });
-    expect(noRaw.buildings.some((b) => b.estimate)).toBe(false);
-    expect(tfoot(table(noRaw))).not.toContain("≥");
+  it("«≥» и без сырья, и с ним; легенды оценки нет", () => {
+    for (const excludeRaw of [true, false]) {
+      const h = table(vmOf({ targets: [{ resource: "ecomponents", perDay: 3.75 }], excludeRaw }));
+      expect(tfoot(h)).toContain("≥");
+      expect(h).not.toContain('table-legend">≥');
+    }
   });
 });
 
@@ -145,8 +129,9 @@ describe("сводка и сырьё", () => {
     const s = render(<Summary t={ru} vm={vm} />);
     const labels = [...s.matchAll(/<span class="card-label-text">([^<]*)</g)].map((m) => m[1]);
     expect(labels).toEqual([ru.summaryWorkers, ru.summaryPower, ru.summaryPurified, ru.summarySewage, ru.summaryBuildings]);
-    // Пояснения — в title, а не в тексте карточки.
-    expect(s).toContain(`title="${vm.purified.hint}"`);
+    // Пояснения — в aria-label карточки-подсказки, не в title и не в тексте карточки.
+    expect(s).toContain(`aria-label="${ru.summaryPurified}: ${vm.purified.hint}"`);
+    expect(s).not.toContain(`title="${vm.purified.hint}"`);
     expect(s).not.toMatch(/<span class="card-(label|note)">[^<]*питьев/);
   });
 
@@ -156,33 +141,6 @@ describe("сводка и сырьё", () => {
     expect(names.length).toBeGreaterThan(1);
     const water = vm.rawInputs.findIndex((x) => real.resources[x.resource]?.unit === "m3");
     if (water >= 0) expect(water).toBe(vm.rawInputs.length - 1);
-  });
-});
-
-describe("«точно» / «≥» в сводке, таблице и легенде", () => {
-  const exactVm = vmOf({ targets: [{ resource: "steel", perDay: 10 }] });
-  const estVm = vmOf({ targets: [{ resource: "rawgravel", perDay: 100 }], excludeRaw: false }, {});
-
-  it("цепочка без estimate: «точно», нет «≥» и легенды", () => {
-    expect(exactVm.buildings.some((b) => b.estimate)).toBe(false);
-    const s = render(<Summary t={ru} vm={exactVm} />);
-    expect(s).toContain(`<span class="card-note">${ru.summaryPowerExact}</span>`);
-    expect(s).not.toContain("≥");
-    const h = table(exactVm);
-    expect(h).not.toContain("≥");
-    expect(h).not.toContain(ru.estimateLegend);
-  });
-
-  it("цепочка с estimate (гравийный карьер): «≥» в строке, «Итого», карточке и легенда", () => {
-    expect(estVm.buildings.find((b) => b.id === "vanilla:gravelmine")?.estimate).toBe(true);
-    const h = table(estVm);
-    const body = h.slice(0, h.indexOf("<tfoot"));
-    expect(body).toMatch(/<td title="[^"]*" class="num">≥ \d/);
-    expect(tfoot(h)).toMatch(/≥ \d/);
-    const s = render(<Summary t={ru} vm={estVm} />);
-    expect(s).toMatch(/<span class="card-value">≥ \d/);
-    expect(s).toContain(`<span class="card-note">${ru.summaryPowerEstimate}</span>`);
-    expect(h).toContain(`<p class="table-legend">${ru.estimateLegend}</p>`);
   });
 });
 

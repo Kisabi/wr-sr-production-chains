@@ -38,6 +38,8 @@ interface Props {
   class?: string;
   /** Открытие и закрытие списка — например, чтобы спрятать карточку при наведении. */
   onOpenChange?: (open: boolean) => void;
+  /** Без браузерной подсказки на кнопке: рядом своя карточка (HoverCard). */
+  noTitle?: boolean;
 }
 
 /** Отступ списка от краёв окна и от кнопки, px. */
@@ -71,7 +73,7 @@ export function placeDetail(list: Box, card: { width: number; height: number }, 
   return { left: clampX(list.left), top: list.top - GAP - height, maxHeight: Math.max(0, above) };
 }
 
-export function Select({ options, value, label, onPick, children, class: cls, onOpenChange }: Props) {
+export function Select({ options, value, label, onPick, children, class: cls, onOpenChange, noTitle }: Props) {
   const uid = useId();
   const [open, setOpenState] = useState(false);
   const [active, setActive] = useState(value);
@@ -237,7 +239,7 @@ export function Select({ options, value, label, onPick, children, class: cls, on
         aria-expanded={open}
         aria-controls={open ? `${uid}-list` : undefined}
         aria-label={label}
-        title={label}
+        title={noTitle ? undefined : label}
         onClick={() => (open ? close(false) : show())}
         onKeyDown={(e) => {
           if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) {

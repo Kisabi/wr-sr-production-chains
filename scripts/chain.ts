@@ -131,7 +131,7 @@ console.log(`${t.buildingsTitle}`);
 console.log(
   table([t.colBuilding, t.colCount, t.colWorkers, t.colDrinking, t.colTechnical, t.colProcessMW, t.colTotalMW, t.colTotalMWh], [...vm.buildings.map(bRow), bRow(vm.total)]),
 );
-if (vm.total.estimate) console.log(`≥ — ${t.estimateHint}`);
+console.log(`≥ — ${t.summaryPowerHint}`);
 
 for (const [title, rows] of [
   [t.importsTitle, vm.imports],

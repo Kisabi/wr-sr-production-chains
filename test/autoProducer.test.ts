@@ -119,7 +119,7 @@ describe("автовыбор в интерфейсе", () => {
 
   it("подсказка «авто»: рабочие против следующего кандидата", () => {
     const r = run("gravel", 13.9);
-    expect(autoReason(r.autoProducers.gravel!, data, "ru")).toMatch(/рабочих 5 против 15/);
+    expect(autoReason(r.autoProducers.gravel!, data, "ru")).toMatch(/работников 5 против 15/);
     const row = toViewModel(r, data, "ru").buildings.find((b) => b.id === SMALL)!;
     expect(row.auto).toMatch(/13,90/);
     const pinned = toViewModel(run("gravel", 13.9, { recipe: { gravel: BIG } }), data, "ru", { overrides: { gravel: BIG } });

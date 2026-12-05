@@ -68,6 +68,7 @@ export function ProducerSelect({ t, r, resourceName, onPick, iconSize, iconOnly,
         options={producerOptions(t, r.producers!)}
         value={r.id ?? ""}
         label={label}
+        noTitle={!!hoverContent}
         onPick={onPick}
         onOpenChange={(v) => {
           setListOpen(v);

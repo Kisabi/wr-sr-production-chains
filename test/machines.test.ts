@@ -44,7 +44,7 @@ describe("данные", () => {
 
   it("машины из замеров и машина по умолчанию", () => {
     expect(data.defaultVehicle).toBe(E10011);
-    expect(data.vehicles?.[E10011]).toMatchObject({ nameRaw: "Э-10011Д", skills: { gravelMining: 33 }, available: { from: 1959, to: 1982 } });
+    expect(data.vehicles?.[E10011]).toMatchObject({ names: { en: "Э-10011Д excavator", ru: "Э-10011Д (экскаватор)" }, skills: { gravelMining: 33 }, available: { from: 1959, to: 1982 } });
     expect(data.vehicles?.[EO302B]?.skills.gravelMining).toBe(22);
     expect(data.vehicles?.[CAT330B]).toMatchObject({ skills: { gravelMining: 37 }, available: { from: 1992 } });
     expect(data.vehicles?.[CAT330B]?.available?.to).toBeUndefined();
@@ -70,7 +70,7 @@ describe("замеры в игре: большой гравийный карье
     withinPercent(d, 227.37);
   });
 
-  it("3 × Caterpillar 330B (37) → +380.73 (в игре 382.4)", () => {
+  it("3 × Э7.2 (навык 37) → +380.73 (в игре 382.4)", () => {
     const d = out(BIG, "rawgravel", 0.98, { [BIG]: { vehicleId: CAT330B, count: 3, noWorkers: false } }) - base;
     expect(d).toBeCloseTo(380.73, 2);
     withinPercent(d, 382.4);
@@ -82,7 +82,7 @@ describe("замеры в игре: большой гравийный карье
 });
 
 describe("замеры в игре: бокситовый рудник, q 0.40", () => {
-  it("3 × Caterpillar 330B → вклад машин 22.20 (в игре 22.39)", () => {
+  it("3 × Э7.2 → вклад машин 22.20 (в игре 22.39)", () => {
     const base = out(BAUXITE, "rawbauxite", 0.4, { [BAUXITE]: { vehicleId: CAT330B, count: 0, noWorkers: false } });
     const d = out(BAUXITE, "rawbauxite", 0.4, { [BAUXITE]: { vehicleId: CAT330B, count: 3, noWorkers: false } }) - base;
     expect(d).toBeCloseTo(22.2, 2);
@@ -184,9 +184,26 @@ describe("machinesViewModel", () => {
     const r = calculateChain(data, { targets: [{ resource: "rawgravel", perDay: 650 }], year: 2053, quality: 1, recipe: {}, imports: [] });
     const [row] = machinesViewModel(r, data, "ru");
     expect(row).toMatchObject({ buildingId: r.nodes.rawgravel!.producerId, slots: [E10011, E10011, E10011], max: 3 });
-    expect(row!.options[0]).toMatchObject({ id: CAT330B, label: "Caterpillar 330B — навык 37", name: "Caterpillar 330B", skill: "навык 37", years: "с 1992" });
-    expect(row!.options.find((o) => o.id === E10011)).toMatchObject({ id: E10011, label: "Э-10011Д — навык 33", name: "Э-10011Д", skill: "навык 33", years: "1959–1982" });
+    expect(row!.options[0]).toMatchObject({ id: CAT330B, label: "Э7.2 (экскаватор) — навык 37", name: "Э7.2 (экскаватор)", skill: "навык 37", years: "с 1992" });
+    expect(row!.options.find((o) => o.id === E10011)).toMatchObject({ id: E10011, label: "Э-10011Д (экскаватор) — навык 33", name: "Э-10011Д (экскаватор)", skill: "навык 33", years: "1959–1982" });
     expect(row!.options).toHaveLength(Object.keys(data.vehicles!).length);
+  });
+
+  it("названия техники en/ru из $NAME; у yag_excavator ru нет — en; nameRaw не используется", () => {
+    const r = calculateChain(data, { targets: [{ resource: "rawgravel", perDay: 650 }], year: 2053, quality: 1, recipe: {}, imports: [] });
+    for (const lang of ["en", "ru"] as const) {
+      const [row] = machinesViewModel(r, data, lang);
+      for (const o of row!.options) {
+        const v = data.vehicles![o.id]!;
+        expect(v.nameRaw).toBeUndefined();
+        expect(o.name).toBe(v.names[lang] ?? v.names.en);
+      }
+    }
+    const [en] = machinesViewModel(r, data, "en");
+    const [ru] = machinesViewModel(r, data, "ru");
+    expect(en!.options.find((o) => o.id === "vanilla:service_exvacator_t815")!.name).toBe("T815-UDS excavator");
+    expect(ru!.options.find((o) => o.id === "vanilla:service_exvacator_t815")!.name).toBe("Т-815 УДС (экскаватор)");
+    expect(ru!.options.find((o) => o.id === "dlc3:yag_excavator")!.name).toBe("YaG DA-0.25 excavator");
   });
 });
 

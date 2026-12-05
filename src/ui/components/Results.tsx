@@ -4,6 +4,7 @@ import { dlcName } from "../names";
 import { fill, type Dict } from "../../i18n";
 import type { BuildingNameMode } from "../settings";
 import type { Tab } from "../storage";
+import { RAW_POWER_MARK } from "../viewModel";
 import type { BuildingRow, Cell, FlowRow, SkipInfo, ViewModel, WarningItem } from "../viewModel";
 import { BuildingCardView, SkipCardView } from "./Cards";
 import { HoverCard } from "./HoverCard";
@@ -32,7 +33,7 @@ function Card({ icon, value, unit, label, note, hint }: { icon: () => preact.JSX
     </>
   );
   return (
-    <div class="card" title={hint}>
+    <div class="card">
       {hint ? <HoverCard class="card-main" label={`${label}: ${hint}`} content={() => <p>{hint}</p>}>{body}</HoverCard> : <span class="card-main">{body}</span>}
     </div>
   );
@@ -42,12 +43,11 @@ function Card({ icon, value, unit, label, note, hint }: { icon: () => preact.JSX
 export function Summary({ t, vm }: { t: Dict; vm: ViewModel }) {
   const total = vm.total;
   const m3 = t.colPerDayM3;
-  const powerHint = total.estimate ? `${t.summaryPowerHint} ${t.estimateHint}` : t.summaryPowerHint;
   return (
     <section aria-label={t.summaryTitle}>
       <div class="summary">
         <Card icon={WorkerIcon} value={total.workers} label={t.summaryWorkers} />
-        <Card icon={BoltIcon} value={total.totalMW.text} unit={t.summaryPowerUnit} label={t.summaryPower} note={total.estimate ? t.summaryPowerEstimate : t.summaryPowerExact} hint={powerHint} />
+        <Card icon={BoltIcon} value={total.totalMW.text} unit={t.summaryPowerUnit} note={`${total.totalMWh.text.replace(RAW_POWER_MARK, "")} ${t.summaryPowerMWhUnit}`} label={t.summaryPower} hint={t.summaryPowerHint} />
         <Card icon={DropIcon} value={vm.purified.total} unit={m3} label={t.summaryPurified} note={vm.purified.production} hint={vm.purified.hint} />
         <Card icon={DropIcon} value={total.sewage} unit={m3} label={t.summarySewage} note={fill(t.summarySewagePollution, { value: total.sewagePollution })} hint={t.summarySewageHint} />
         <Card icon={FactoryIcon} value={total.count} label={t.summaryBuildings} />
@@ -225,7 +225,7 @@ function BuildingName({ t, r, resourceName, iconOnly, onProducer, onResetProduce
             {iconOnly ? (
               <span class="sr-only">{r.name}</span>
             ) : card ? (
-              <HoverCard class="nc-name" focusable={false} title={r.name} content={cardView}>{r.name}</HoverCard>
+              <HoverCard class="nc-name" focusable={false} content={cardView}>{r.name}</HoverCard>
             ) : (
               <span class="nc-name" title={r.name}>{r.name}</span>
             )}
@@ -328,7 +328,6 @@ export function BuildingsTable({ t, vm, nameMode, onProducer, onResetProducer, o
           </tr>
         </tfoot>
       </table>
-      {vm.buildings.some((r) => r.estimate) && <p class="table-legend">{t.estimateLegend}</p>}
       {vm.total.rawPowerExcluded && <p class="table-legend">{t.rawPowerLegend}</p>}
     </div>
   );

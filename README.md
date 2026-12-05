@@ -3,7 +3,13 @@
 Калькулятор производственных цепочек для Workers & Resources: Soviet Republic. Данные берутся из ini-файлов игры.
 Production chains calculator for Workers & Resources: Soviet Republic. Data comes from the game's ini files.
 
-Статус: минимальный интерфейс — ресурс, тонн в день, год, качество → здания, импорт, излишки. / Status: minimal UI — resource, tons per day, year, quality → buildings, import, surplus.
+Статус: релиз «Первый пятилетний план» (1.0.0) — таблица цепочки, схема Санки, термины как в игре, электричество производств (≥), вода и очистка (тексты воды), подсказки без дублей, техника карьеров с названиями из игры, настройки, ru/en. / Status: release "First Five-Year Plan" (1.0.0) — chain table, Sankey diagram, in-game terms, production electricity (≥), water and treatment (water texts), tooltips without duplicates, quarry machines with in-game names, settings, ru/en.
+
+Планы: «Второй пятилетний план» — моды Workshop в браузере (перетащить папку мода, разбор тем же кодом); «Третий пятилетний план» — `stats.ini` (цены, собственные ресурсы) и отходы. Версии — по номерам, у выпусков есть названия. / Plans: "Second Five-Year Plan" — Workshop mods in the browser (drop a mod folder, parsed by the same code); "Third Five-Year Plan" — `stats.ini` (prices, own resources) and waste. Versions are numbered; releases have names.
+
+## Что считает / What it does
+
+По выбранным целям (т/день или число зданий) и году строит цепочку производства: сколько зданий, работников, сырья, воды и электричества нужно, что остаётся в излишке. Используются только числа и названия из файлов игры (ini и .btf), без самих файлов; формулы сверены с игрой, что проверено и что взято из гайдов — в разделе «Как считается» на сайте. / For the chosen targets (t/day or number of buildings) and year it builds the production chain: buildings, workers, inputs, water and electricity needed, and the surplus. Only numbers and names from the game's ini and .btf files are used, not the files themselves; the section "How it is calculated" on the site says what is checked against the game and what comes from guides.
 
 ## Запуск локально / Running locally
 

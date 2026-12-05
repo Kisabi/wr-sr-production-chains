@@ -8,14 +8,14 @@ export interface FlowOptions {
   /** Качество месторождения; ограничивается диапазоном 0–1 и применяется только к выпуску шахт (kind = "mine"). */
   quality: number;
   /**
-   * Σ навыков машин (SPEC, «Техника в карьерах»): добавляется к рабочим в выпуске,
+   * Σ навыков машин (SPEC, «Техника в карьерах»): добавляется к работникам в выпуске,
    * только если у здания есть vehicles.miningSkill. Потребление не меняется.
    */
   machineSkill?: number;
-  /** Здание с vehicles.miningSkill без рабочих: в выпуске workers = 0 (остаётся только Σ skill). Потребление не меняется. */
+  /** Здание с vehicles.miningSkill без работников: в выпуске workers = 0 (остаётся только Σ skill). Потребление не меняется. */
   noWorkers?: boolean;
   /**
-   * Качество воды скважин 0–1: только для водоочистной. Задано — мощность F = min(Fmax, Pmax / ΔQ)
+   * Качество воды скважин 0–1: только для станции водоподготовки. Задано — мощность F = min(Fmax, Pmax / ΔQ)
    * и химикаты по ΔQ (core/water.ts, treatmentCapacity); нет — станция на пределе потока Fmax, химикаты из ini.
    */
   wellQuality?: number;
@@ -40,11 +40,11 @@ const isWaterMine = (b: Building) => b.typeToken.startsWith("TYPE_MINE_WATER");
  * out_r = perWorkerDay × workers × fProd(y) × q (q только для шахт),
  * in_r  = perWorkerDay × workers × fCons(y).
  * Для зданий с vehicles.miningSkill в выпуске workers → workers + Σ skill машин (opts.noWorkers — только Σ skill).
- * Здания без рабочих (workers = 0, «Здания без рабочих») и все водозаборы TYPE_MINE_WATER* (даже с рабочими):
- * perWorkerDay — уже на здание в день, множитель рабочих = 1; у водозаборов выпуск не зависит ни от качества, ни от года.
- * Рабочие водозаборов по-прежнему считаются в воде рабочим и электричестве (power.ts).
+ * Здания без работников (workers = 0, «Здания без рабочих») и все водозаборы TYPE_MINE_WATER* (даже с работниками):
+ * perWorkerDay — уже на здание в день, множитель работников = 1; у водозаборов выпуск не зависит ни от качества, ни от года.
+ * Работники водозаборов по-прежнему считаются в вод работникам и электричестве (power.ts).
  * Несколько строк с одним ресурсом суммируются.
- * Водоочистная (kind waterTreatment): в цепочке выпускает drinking_water. С opts.wellQuality — F = min(Fmax, Pmax / ΔQ),
+ * Станция водоподготовки (kind waterTreatment): в цепочке выпускает drinking_water. С opts.wellQuality — F = min(Fmax, Pmax / ΔQ),
  * на входе столько же технической воды (объём не теряется) и F × ΔQ × Cmax / Pmax химикатов; без него — Fmax и химикаты из ini.
  * usagewater — лимит загрязнений, не поток.
  */
@@ -84,7 +84,7 @@ export interface OutputOptions {
   quality: number;
   /** Техника по id здания; нет записи → defaultMachines (как в calculateChain). */
   machines?: Record<string, MachineChoice>;
-  /** Качество воды скважин 0–1 — для мощности водоочистной (FlowOptions.wellQuality). */
+  /** Качество воды скважин 0–1 — для мощности станции водоподготовки (FlowOptions.wellQuality). */
   wellQuality?: number;
 }
 

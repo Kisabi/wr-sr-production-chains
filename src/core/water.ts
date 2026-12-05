@@ -1,34 +1,34 @@
 // Вода — два ресурса (SPEC.md, «Вода — два ресурса»).
 // water — техническая вода из скважин и водозаборов ($CONSUMPTION water у заводов);
-// drinking_water — очищенная вода: рабочим (workers × 0.02) и заводам, которым мало качества скважин;
-// sewage — стоки, только выход (по гайду, не проверено в игре).
+// drinking_water — очищенная вода: работникам (workers × 0.02) и заводам, которым мало качества скважин;
+// sewage — сточные воды, только выход (по гайду, не проверено в игре).
 import type { Building } from "./types";
 
 export const TECH_WATER = "water";
-/** Псевдоресурс: в ini его нет, его производит водоочистная (kind waterTreatment). */
+/** Псевдоресурс: в ini его нет, его производит станция водоподготовки (kind waterTreatment). */
 export const DRINKING_WATER = "drinking_water";
-/** Псевдоресурс: стоки цепочки, м³/день. Только выход, дальше решает пользователь. */
+/** Псевдоресурс: сточные воды цепочки, м³/день. Только выход, дальше решает пользователь. */
 export const SEWAGE = "sewage";
 /**
- * $CONSUMPTION usagewater у водоочистной — не вход и не сток, а лимит убираемых загрязнений
+ * $CONSUMPTION usagewater у станции водоподготовки — не вход и не сток, а лимит убираемых загрязнений
  * (Pmax = usagewater × workers, м³ загрязнений/день; SPEC, «Водоочистная»). Как поток не учитывается.
  */
 export const TREATMENT_POLLUTION_LIMIT = "usagewater";
-/** Химикаты водоочистной. */
+/** Химикаты станции водоподготовки. */
 export const CHEMICALS = "chemicals";
 
 /** м³ воды на рабочего в день. */
 export const WATER_PER_WORKER_DAY = 0.02;
 /** Качество воды скважин по умолчанию (настройка пользователя): 90 %. */
 export const DEFAULT_WELL_QUALITY = 0.9;
-/** Качество воды на выходе водоочистной, если в ini нет $OUTWATER_MAX_QUALITY. У всех станций игры 0.99. */
+/** Качество воды на выходе станции водоподготовки, если в ini нет $OUTWATER_MAX_QUALITY. У всех станций игры 0.99. */
 export const DEFAULT_OUT_QUALITY = 0.99;
-/** Загрязнённость стоков от воды рабочим (по гайду). */
+/** Загрязненность сточных вод от вод работникам (по гайду). */
 export const WORKERS_SEWAGE_POLLUTION = 0.52;
 
 export const isWaterTreatment = (b: Building): boolean => b.kind === "waterTreatment";
 
-/** Вода рабочим одного здания, м³/день: workers × 0.02; у зданий с $WATERSEWAGE_DISABLE — 0. */
+/** Вода работникам одного здания, м³/день: workers × 0.02; у зданий с $WATERSEWAGE_DISABLE — 0. */
 export function workersWaterPerDay(b: Building): number {
   return b.water?.disabled ? 0 : b.workers * WATER_PER_WORKER_DAY;
 }
@@ -40,7 +40,7 @@ export function needsTreatedWater(b: Building, wellQuality: number): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Водоочистная (по гайду Steam 2973142931 и замеру с панели)
+// Станция водоподготовки (по гайду Steam 2973142931 и замеру с панели)
 // ---------------------------------------------------------------------------
 
 export interface TreatmentCapacity {
@@ -65,11 +65,11 @@ export interface TreatmentCapacity {
 const flowOf = (flows: Building["production"], resource: string) =>
   flows.filter((f) => f.resource === resource).reduce((s, f) => s + f.perWorkerDay, 0);
 
-/** Качество воды на выходе водоочистной b. */
+/** Качество воды на выходе станции водоподготовки b. */
 export const treatmentOutQuality = (b: Building | undefined): number => b?.water?.outMaxQuality ?? DEFAULT_OUT_QUALITY;
 
 /**
- * Мощность водоочистной b при качестве скважин wellQuality (0–1):
+ * Мощность станции водоподготовки b при качестве скважин wellQuality (0–1):
  * F = min(Fmax, Pmax / ΔQ), химикаты на м³ = ΔQ × Cmax / Pmax.
  */
 export function treatmentCapacity(b: Building, wellQuality: number): TreatmentCapacity {
@@ -88,13 +88,13 @@ export function treatmentCapacity(b: Building, wellQuality: number): TreatmentCa
 }
 
 // ---------------------------------------------------------------------------
-// Стоки (по гайду, не проверено в игре)
+// Сточные воды (по гайду, не проверено в игре)
 // ---------------------------------------------------------------------------
 
 export interface Sewage {
-  /** Объём стоков, м³/день. */
+  /** Объём сточных вод, м³/день. */
   perDay: number;
-  /** Σ объём × загрязнённость по частям с известной загрязнённостью, м³/день. */
+  /** Σ объём × загрязненность по частям с известной загрязнённостью, м³/день. */
   pollutant: number;
   /** Объём частей с известной загрязнённостью, м³/день. */
   knownPerDay: number;
@@ -103,10 +103,10 @@ export interface Sewage {
 export const NO_SEWAGE: Sewage = { perDay: 0, pollutant: 0, knownPerDay: 0 };
 
 /**
- * Стоки count зданий b: вода рабочим (загрязнённость 52 %) + техническая вода на входе
- * (techWaterPerDay — всех count зданий; загрязнённость $PRODUCTION_SEWAGE_POLLUTION).
- * Техническая вода не идёт в стоки у зданий с $WATER_NOT_PRODUCE_SEWAGE_FROM_PRODUCTION и у водоочистной
- * (её вход проходной). Нет $PRODUCTION_SEWAGE_POLLUTION — объём считается, в среднюю загрязнённость не входит.
+ * Сточные воды count зданий b: вод работникам (загрязненность 52 %) + техническая вода на входе
+ * (techWaterPerDay — всех count зданий; загрязненность $PRODUCTION_SEWAGE_POLLUTION).
+ * Техническая вода не идёт в сточные воды у зданий с $WATER_NOT_PRODUCE_SEWAGE_FROM_PRODUCTION и у станции водоподготовки
+ * (её вход проходной). Нет $PRODUCTION_SEWAGE_POLLUTION — объём считается, в среднюю загрязненность не входит.
  */
 export function sewageOf(b: Building, count: number, techWaterPerDay: number): Sewage {
   const workers = count * workersWaterPerDay(b);
@@ -126,5 +126,5 @@ export const addSewage = (a: Sewage, b: Sewage): Sewage => ({
   knownPerDay: a.knownPerDay + b.knownPerDay,
 });
 
-/** Средневзвешенная по объёму загрязнённость стоков, 0–1; null — стоков с известной загрязнённостью нет. */
+/** Средневзвешенная по объёму загрязненность сточных вод, 0–1; null — сточных вод с известной загрязнённостью нет. */
 export const sewagePollution = (s: Sewage): number | null => (s.knownPerDay > 0 ? s.pollutant / s.knownPerDay : null);

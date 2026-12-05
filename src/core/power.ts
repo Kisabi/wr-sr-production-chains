@@ -18,7 +18,7 @@ export interface BuildingPower {
   maxMW: number;
   processMWhPerDay: number;
   maxMWhPerDay: number;
-  /** Вода рабочим, м³/день (0 при $WATERSEWAGE_DISABLE). */
+  /** Вода работникам, м³/день (0 при $WATERSEWAGE_DISABLE). */
   waterPerDay: number;
   accuracy: Accuracy;
 }

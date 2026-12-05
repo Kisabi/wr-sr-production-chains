@@ -41,7 +41,7 @@ export interface Resource {
 export interface Building {
   id: string;
   source: { kind: "vanilla" | "dlc" | "workshop"; path: string; dlc?: "dlc3" | "cwc"; workshopId?: string };
-  /** waterTreatment — водоочистная ($TYPE_WATER_TREATMENT): в цепочке производит drinking_water (core/water.ts). */
+  /** waterTreatment — станция водоподготовки ($TYPE_WATER_TREATMENT): в цепочке производит drinking_water (core/water.ts). */
   kind: "factory" | "mine" | "waterTreatment" | "storage" | "station" | "other";
   typeToken: string;            // "TYPE_FACTORY", "TYPE_MINE_COAL", ...
   obsolete: boolean;
@@ -79,11 +79,11 @@ export interface BuildingWater {
   requiredQuality?: number;
   /** $OUTWATER_MAX_QUALITY: качество воды на выходе очистной, 0–1. */
   outMaxQuality?: number;
-  /** $PRODUCTION_SEWAGE_POLLUTION: загрязнённость стоков от технической воды, 0–1 (по гайду). */
+  /** $PRODUCTION_SEWAGE_POLLUTION: загрязненность сточных вод от технической воды, 0–1 (по гайду). */
   sewagePollution?: number;
-  /** $WATER_NOT_PRODUCE_SEWAGE_FROM_PRODUCTION: техническая вода не уходит в стоки (бетонные заводы). */
+  /** $WATER_NOT_PRODUCE_SEWAGE_FROM_PRODUCTION: техническая вода не уходит в сточные воды (бетонные заводы). */
   noSewageFromProduction?: true;
-  /** $WATERSEWAGE_DISABLE: здание без воды и канализации (рабочим вода не нужна). */
+  /** $WATERSEWAGE_DISABLE: здание без воды и канализации (работникам вода не нужна). */
   disabled?: true;
 }
 

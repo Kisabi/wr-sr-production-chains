@@ -244,9 +244,9 @@ describe("вьюмодель: блок «Вода» и предупрежден�
   it("очистка включена: вода рабочим, на доочистку, стоки", () => {
     const vm = toViewModel(calculateChain(realData, { ...base, water: { treat: true, quality: 0.9 } }), realData, "ru");
     expect(vm.water.items.map((i) => i.resource)).toEqual([DRINKING_WATER, DRINKING_WATER, DRINKING_WATER, "sewage"]);
-    expect(vm.water.lines[1]).toBe("Техническая вода на доочистку: 25,50 м³/день.");
-    expect(vm.water.lines[2]).toBe("Очистка: качество 90 % → 99 %; одна станция очищает 300,00 м³/день (предел потока).");
-    expect(vm.water.lines[3]).toMatch(/^Стоки: [\d\s,]+ м³\/день, загрязнённость \d+(,\d)? % — по гайду, не проверено в игре/);
+    expect(vm.water.lines[1]).toBe("Вода более высокого качества для производства: 25,50 м³/сут.");
+    expect(vm.water.lines[2]).toBe("Станция водоподготовки: качество воды 90 % → 99 %; одна станция очищает 300,00 м³/сут. (предел потока)");
+    expect(vm.water.lines[3]).toMatch(/^Сточные воды: [\d\s,]+ м³\/сут., загрязненность стоков \d+(,\d)? %$/);
     expect(vm.total.sewagePollution).toMatch(/%$/);
     expect(vm.total.sewage).toMatch(/^\d/);
   });
@@ -348,5 +348,13 @@ describe("загрязнённость стоков (по гайду)", () => {
     const b = buildBuilding(parseIni("$TYPE_FACTORY\n$PRODUCTION_SEWAGE_POLLUTION 0.65\n$PRODUCTION food 1\nend"), { kind: "vanilla", path: "z.ini" });
     expect(b.water).toEqual({ sewagePollution: 0.65 });
     expect(realData.buildings["vanilla:chemical_plant"]!.water?.sewagePollution).toBe(0.78);
+  });
+});
+
+describe("имя sewage", () => {
+  it("в data.json совпадает с scripts/config/pseudo-resources.json (ручная правка не разойдётся со сборкой)", () => {
+    const cfg = JSON.parse(readFileSync(new URL("../scripts/config/pseudo-resources.json", import.meta.url), "utf8")) as Record<string, { names: Record<string, string>; unit: string }>;
+    expect(realData.resources.sewage!.names).toEqual(cfg.sewage!.names);
+    expect(realData.resources.sewage!.unit).toBe(cfg.sewage!.unit);
   });
 });
