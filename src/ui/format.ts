@@ -66,3 +66,10 @@ export function formatSignificant(v: number, digits: number, lang: Lang): string
 
 export const formatMW = (v: number, lang: Lang) => orDash(v, 2, lang);
 export const formatMWh = (v: number, lang: Lang) => orDash(v, 1, lang);
+
+/** Дата и время по языку: «5 дек. 2026 г., 14:30» / «Dec 5, 2026, 2:30 PM». Неверная дата — строка как есть. */
+export function formatDateTime(iso: string, lang: Lang): string {
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return iso;
+  return new Intl.DateTimeFormat(LOCALE[lang], { dateStyle: "medium", timeStyle: "short" }).format(d);
+}

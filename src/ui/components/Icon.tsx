@@ -1,7 +1,7 @@
 // Иконка ресурса или здания из public/icons. Нет файла — нейтральный квадрат того же размера.
 
 interface Props {
-  /** Путь относительно public, как в data.json ("icons/resources/steel.webp"). */
+  /** Путь относительно public, как в data.json ("icons/resources/steel.webp"), или data:-URL (иконка мода из браузера). */
   icon?: string;
   /** Название — alt картинки. */
   alt: string;
@@ -10,7 +10,7 @@ interface Props {
 
 export function Icon({ icon, alt, size = 20 }: Props) {
   if (!icon) return <span class="icon-placeholder" style={{ width: `${size}px`, height: `${size}px` }} aria-hidden="true" />;
-  return <img class="icon" src={import.meta.env.BASE_URL + icon} width={size} height={size} alt={alt} loading="lazy" decoding="async" />;
+  return <img class="icon" src={icon.startsWith("data:") ? icon : import.meta.env.BASE_URL + icon} width={size} height={size} alt={alt} loading="lazy" decoding="async" />;
 }
 
 // Пиктограммы интерфейса: цвет — currentColor, задаётся CSS.
@@ -31,6 +31,8 @@ export const SlidersIcon = svg("M4 6h10m4 0h2M4 12h4m4 0h8M4 18h12m4 0h0M16 4v4M
 export const CollapseLeftIcon = svg("M11 6 5 12l6 6M19 6l-6 6 6 6");
 /** Закрепить панель рядом со схемой. */
 export const PinIcon = svg("M9 4h6l-1 6 4 4H6l4-4-1-6Zm3 10v6");
+/** Сохранённые цепочки (папка). */
+export const FolderIcon = svg("M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5Z");
 export const FactoryIcon = svg("M3 21V10l5 3V10l5 3V6l3-3h3v18H3Zm4-4h2m4 0h2");
 export const WorkerIcon = svg("M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 10a7 7 0 0 1 14 0");
 export const BoltIcon = svg("M13 2 4 14h7l-1 8 9-12h-7l1-8Z");

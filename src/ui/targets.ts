@@ -4,6 +4,7 @@ import { producersOf, selectedProducer, type ChainResult, type ChainTarget, type
 import type { Lang } from "../i18n";
 import { formatBuildings, formatTons } from "./format";
 import { perDayUnit, resourceName } from "./names";
+import { choiceStatus } from "./mods/pending";
 import { isTargetMode, type Saved, type TargetMode } from "./storage";
 import { perDayFieldValue, resolveTarget, type Target } from "./target";
 
@@ -31,7 +32,8 @@ export const defaultTarget = (resource = DEFAULT_RESOURCE): TargetInput => ({ re
 
 const str = (v: unknown, fallback: string): string => (typeof v === "string" ? v : fallback);
 
-function parseTarget(v: unknown): TargetInput | null {
+/** Одна цель из хранилища; неверная — null. */
+export function parseTarget(v: unknown): TargetInput | null {
   if (typeof v !== "object" || v === null) return null;
   const o = v as Record<string, unknown>;
   if (typeof o.resource !== "string" || o.resource === "") return null;
@@ -149,7 +151,8 @@ export function setOverride(
 
 /**
  * Сверка с данными и настройками: отбрасываются здания, которые не производят ресурс (или стали obsolete/hidden),
- * и записи, совпавшие с умолчанием (например, после смены умолчания в настройках). Ничего не изменилось → тот же объект.
+ * и записи, совпавшие с умолчанием (например, после смены умолчания в настройках). Здание мода, которого нет в данных
+ * (мод не загружен или выключен), — «в ожидании»: запись остаётся (choiceStatus). Ничего не изменилось → тот же объект.
  */
 export function pruneOverrides(
   data: GameData,
@@ -159,7 +162,7 @@ export function pruneOverrides(
   mode: ProducerMode = "fixed",
 ): Record<string, string> {
   const keep = Object.entries(overrides).filter(
-    ([r, id]) => producersOf(data, r).some((b) => b.id === id) && defaultOf(data, r, settingsRecipe, opts, mode) !== id,
+    ([r, id]) => choiceStatus(data, id, (x) => producersOf(data, r).some((b) => b.id === x) && defaultOf(data, r, settingsRecipe, opts, mode) !== x) !== "drop",
   );
   return keep.length === Object.keys(overrides).length ? overrides : Object.fromEntries(keep);
 }

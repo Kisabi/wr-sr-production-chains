@@ -1,6 +1,8 @@
+import { hasDepositGroups, normalizeDeposits, restQuality, usesDepositQuality, type Deposits } from "./deposits";
 import { buildingFlows, buildingOutput } from "./flows";
 import { resolveMachines, type MachineChoice } from "./machines";
 import { buildingPower, MWH_PER_MW_DAY, type Accuracy } from "./power";
+import { professorsOf, staff, withoutStaff } from "./staff";
 import type { Building, GameData } from "./types";
 import {
   addSewage,
@@ -63,9 +65,59 @@ export interface ChainInput {
    * "minWorkers" — здание с наименьшим числом работников при текущем спросе (см. pickMinWorkers).
    */
   producerMode?: ProducerMode;
+  /**
+   * Залежи по шахтам (только здания usesDepositQuality; см. core/deposits.ts): id → { groups: N шахт × богатство, rest }.
+   * Заданные шахты построены всегда; недостающее покрывают дополнительные шахты с rest (нет rest — quality);
+   * лишнее — в излишки. Тип с группами — производитель своего основного ресурса, если recipe не выбирает другое здание.
+   */
+  deposits?: Deposits;
+  /**
+   * Здания модов Workshop в автовыборе (настройка «Здания модов в автовыборе», по умолчанию выкл.): без неё ни выбор
+   * по умолчанию, ни «меньше всего работников» здания модов не берут — только явный выбор (recipe).
+   */
+  modsInAuto?: boolean;
+  /** Гужевые здания в автовыборе (настройка «Гужевые здания в автовыборе», по умолчанию выкл.): без неё их берёт только явный выбор (recipe). */
+  horseInAuto?: boolean;
 }
 
 export type ProducerMode = "fixed" | "minWorkers";
+
+/** Здание мода Workshop (source.kind workshop). */
+export const isWorkshopBuilding = (b: Pick<Building, "source">): boolean => b.source.kind === "workshop";
+
+/** Опции автовыбора: mods — брать здания модов (ChainInput.modsInAuto), horse — гужевые (ChainInput.horseInAuto). */
+export interface AutoOptions {
+  mods?: boolean;
+  horse?: boolean;
+}
+
+/**
+ * Берётся ли здание в автовыбор (выбор по умолчанию, «меньше всего работников», пропуск зданий без выпуска) —
+ * единое правило «только явный выбор»: здание мода — при auto.mods, гужевое — при auto.horse (оба признака — оба условия).
+ * Явный выбор пользователя (recipe, залежи) этим правилом не ограничен.
+ */
+export const takenInAuto = (b: Pick<Building, "source" | "horse">, auto: AutoOptions = {}): boolean =>
+  (auto.mods === true || !isWorkshopBuilding(b)) && (auto.horse === true || b.horse !== true);
+
+/** Опции автовыбора из настроек цепочки. */
+export const autoOf = (o: { modsInAuto?: boolean; horseInAuto?: boolean }): AutoOptions => ({ mods: o.modsInAuto, horse: o.horseInAuto });
+
+/** Залежь в результате: count шахт с богатством quality, выпуск основного ресурса одной шахтой. */
+export interface NodeDepositGroup {
+  count: number;
+  quality: number;
+  outPerBuilding: number;
+}
+
+/** Разбивка узла, производитель которого — тип шахты с заданными залежами. */
+export interface NodeDeposits {
+  /** Заданные залежи (построены всегда). Пусто — у типа задано только rest. */
+  groups: NodeDepositGroup[];
+  /** Дополнительные шахты: count = ⌈n⌉, n — дробное; богатство rest (или общее). */
+  extra: NodeDepositGroup & { n: number };
+  /** Выпуск основного ресурса всеми шахтами узла на полной мощности, т/день. */
+  capacity: number;
+}
 
 /** Один кандидат автовыбора при спросе demand. */
 export interface AutoCandidate {
@@ -162,6 +214,11 @@ export interface ChainNode {
   /** Потоки от построенных зданий к входам (от ⌈n⌉). */
   inputs: ChainEdge[];
   warnings: ChainWarningCode[];
+  /**
+   * Производитель — тип шахты с записью в input.deposits, ресурс — его основной: разбивка по залежам.
+   * built = Σ groups.count + extra.count; outPerBuilding — выпуск одной дополнительной шахты.
+   */
+  deposits?: NodeDeposits;
 }
 
 /** Дерево «кто кому поставляет»: доля спроса этой ветки, числа берутся из nodes. */
@@ -181,7 +238,10 @@ export interface ChainTreeNode {
 
 export interface ChainBuildingTotals {
   count: number;
+  /** Люди при полном штате: работники + с высшим образованием (core/staff.ts, staff). */
   workers: number;
+  /** Из них с высшим образованием ($PROFESORS_NEEDED). */
+  professors: number;
   /** Вода работникам, м³/день. */
   waterPerDay: number;
   /**
@@ -357,8 +417,10 @@ export function defaultProducer(
   producers: Building[],
   resource: string,
   outputOf?: (b: Building) => number,
+  auto: AutoOptions = {},
 ): Building | undefined {
-  const choosable = producers.filter((b) => !isSurfaceWater(b));
+  // Здания модов и гужевые — только по настройкам автовыбора, иначе только явным выбором (takenInAuto).
+  const choosable = producers.filter((b) => !isSurfaceWater(b) && takenInAuto(b, auto));
   const working = outputOf ? choosable.filter((b) => outputOf(b) > 0) : [];
   const candidates0 = working.length > 0 ? working : choosable;
   const usable = (b: Building) => !b.obsolete && !b.hidden;
@@ -370,6 +432,18 @@ export function defaultProducer(
   return pool.find((b) => b.source.kind === "vanilla" && usable(b)) ?? pool.find((b) => isBaseGame(b) && usable(b)) ?? pool.find(usable) ?? pool[0];
 }
 
+/**
+ * Производитель по залежам: тип шахты (usesDepositQuality) с заданными группами, для которого resource — основной
+ * (первая строка $PRODUCTION). Таких несколько — выбор среди них по правилам defaultProducer. Нет — undefined.
+ * Применяется, только если recipe не выбирает для ресурса другое здание.
+ */
+export function depositProducer(producers: Building[], resource: string, deposits?: Deposits): Building | undefined {
+  if (!deposits) return undefined;
+  const withGroups = producers.filter((b) => usesDepositQuality(b) && hasDepositGroups(b.id, deposits) && b.production[0]?.resource === resource);
+  // Залежи заданы пользователем на конкретном типе — явный выбор: и здание мода подходит.
+  return withGroups.length > 0 ? defaultProducer(withGroups, resource, undefined, { mods: true, horse: true }) : undefined;
+}
+
 // ---------------------------------------------------------------------------
 // Расчёт
 // ---------------------------------------------------------------------------
@@ -378,7 +452,7 @@ export function defaultProducer(
 const EPS = 1e-9;
 
 function emptyTotals(): ChainBuildingTotals {
-  return { count: 0, workers: 0, waterPerDay: 0, techWaterPerDay: 0, sewagePerDay: 0, sewagePollution: null, processMW: 0, maxMW: 0, processMWhPerDay: 0, maxMWhPerDay: 0, accuracy: "exact" };
+  return { count: 0, workers: 0, professors: 0, waterPerDay: 0, techWaterPerDay: 0, sewagePerDay: 0, sewagePollution: null, processMW: 0, maxMW: 0, processMWhPerDay: 0, maxMWhPerDay: 0, accuracy: "exact" };
 }
 
 export function emptyChainResult(): ChainResult {
@@ -393,6 +467,11 @@ interface Expanded {
   techWater: number;
   /** Входы, не учтённые в цепочке (расходники станции водоподготовки при skipTreatmentConsumables), на одно здание. */
   skipped: Map<string, number>;
+  /**
+   * Производитель — тип шахты с записью в deposits, ресурс узла — его основной: заданные залежи с выходами одной шахты.
+   * outputs/inputs выше — у одной дополнительной шахты (богатство restQuality).
+   */
+  deposit?: { groups: { count: number; quality: number; outputs: Map<string, number> }[]; restQuality: number };
 }
 
 /**
@@ -403,7 +482,7 @@ interface Expanded {
 export function calculateChain(data: GameData, input: ChainInput): ChainResult {
   const targets = mergeTargets(input.targets);
   if (targets.length === 0) return emptyChainResult();
-  input = { ...input, targets };
+  input = { ...input, targets, deposits: normalizeDeposits(data, input.deposits) };
   const water = input.water;
   if (!water?.treat) return solveAuto(data, input, 0);
 
@@ -461,7 +540,7 @@ export function mergeTargets(targets: readonly ChainTarget[]): ChainTarget[] {
 export function treatmentPlant(data: GameData, input: ChainInput): Building | undefined {
   const all = producersOf(data, DRINKING_WATER, { includeObsolete: true });
   const wanted = input.recipe[DRINKING_WATER];
-  return (wanted !== undefined ? all.find((b) => b.id === wanted) : undefined) ?? defaultProducer(all, DRINKING_WATER);
+  return (wanted !== undefined ? all.find((b) => b.id === wanted) : undefined) ?? defaultProducer(all, DRINKING_WATER, undefined, autoOf(input));
 }
 
 // ---------------------------------------------------------------------------
@@ -479,10 +558,11 @@ export function rankCandidates(
   demand: number,
   outputOf: (b: Building) => number,
   machines?: Record<string, MachineChoice>,
+  auto: AutoOptions = {},
 ): AutoCandidate[] {
   const out: (AutoCandidate & { vanilla: boolean })[] = [];
   for (const b of producersOf(data, resource)) {
-    if (b.recycling || isSurfaceWater(b)) continue;
+    if (b.recycling || isSurfaceWater(b) || !takenInAuto(b, auto)) continue;
     const perBuilding = outputOf(b);
     if (!(perBuilding > 0)) continue;
     const m = resolveMachines(data, b.id, machines?.[b.id]);
@@ -490,7 +570,7 @@ export function rankCandidates(
     out.push({
       buildingId: b.id,
       buildings,
-      workers: buildings * (m?.noWorkers ? 0 : b.workers),
+      workers: buildings * (m?.noWorkers ? 0 : staff(b)),
       machines: buildings * (m?.count ?? 0),
       vanilla: isBaseGame(b),
     });
@@ -518,16 +598,18 @@ function solveAuto(data: GameData, input: ChainInput, workersWater: number): Cha
   const auto: Record<string, AutoPick> = {};
   const decided = new Set<string>();
   const importSet = new Set(input.imports);
-  const outOpts = { year: input.year, quality: input.quality, machines: input.machines, wellQuality: input.water?.quality };
+  const outOpts = { year: input.year, quality: input.quality, machines: input.machines, wellQuality: input.water?.quality, deposits: input.deposits };
+  // Тип шахты с заданными залежами — производитель своего ресурса: автовыбор его не заменяет.
+  const byDeposits = (resource: string) => depositProducer(producersOf(data, resource, { includeObsolete: true }), resource, input.deposits) !== undefined;
   for (;;) {
     const { result, order } = solve(data, { ...input, recipe: { ...input.recipe, ...picks } }, workersWater);
     let again = false;
     for (const resource of order) {
-      if (decided.has(resource) || input.recipe[resource] !== undefined || importSet.has(resource)) continue;
+      if (decided.has(resource) || input.recipe[resource] !== undefined || importSet.has(resource) || byDeposits(resource)) continue;
       decided.add(resource);
       const node = result.nodes[resource]!;
       if (node.isRaw || !(node.demand > 0)) continue;
-      const ranked = rankCandidates(data, resource, node.demand, (b) => buildingOutput(data, b, resource, outOpts), input.machines);
+      const ranked = rankCandidates(data, resource, node.demand, (b) => buildingOutput(data, b, resource, outOpts), input.machines, autoOf(input));
       const best = ranked[0];
       if (!best) continue;
       if (ranked.length >= 2) auto[resource] = { demand: node.demand, candidates: ranked };
@@ -553,7 +635,8 @@ function solve(data: GameData, input: ChainInput, workersWater: number): { resul
   const skipConsumables = input.water?.skipTreatmentConsumables === true;
 
   const flowOpts = { year: input.year, quality: input.quality, wellQuality };
-  const outOpts = { ...flowOpts, machines: input.machines };
+  const deposits = input.deposits;
+  const outOpts = { ...flowOpts, machines: input.machines, deposits };
   const machines: Record<string, ChainMachines> = {};
   const importSet = new Set(input.imports);
   const warnings: ChainWarning[] = [];
@@ -600,7 +683,8 @@ function solve(data: GameData, input: ChainInput, workersWater: number): { resul
       if (wanted !== undefined && !producer && all.length > 0) {
         warn(node, "unknownRecipe", `Building ${wanted} does not produce ${resource}; using default`);
       }
-      producer ??= defaultProducer(all, resource, (b) => buildingOutput(data, b, resource, outOpts));
+      producer ??= depositProducer(all, resource, deposits);
+      producer ??= defaultProducer(all, resource, (b) => buildingOutput(data, b, resource, outOpts), autoOf(input));
 
       if (producer && input.excludeRaw && producer.kind === "mine" && !targetSet.has(resource)) {
         // Сырьё исключено: не строится и не раскрывается; спрос — в rawInputs.
@@ -619,9 +703,22 @@ function solve(data: GameData, input: ChainInput, workersWater: number): { resul
             warn(node, code, text);
           }
         }
-        const flows = buildingFlows(producer, { ...flowOpts, machineSkill: m?.skillTotal ?? 0, noWorkers: m?.noWorkers ?? false });
+        const machineOpts = { machineSkill: m?.skillTotal ?? 0, noWorkers: m?.noWorkers ?? false };
+        // Одна шахта «остальных» — с богатством rest (нет rest или не шахта — общее quality).
+        const q = restQuality(producer, input.quality, deposits);
+        const flows = buildingFlows(producer, { ...flowOpts, ...machineOpts, quality: q });
         const out = flows.outputs.get(resource) ?? 0;
-        if (out > 0) {
+        // Залежи: только у типа с записью в deposits и только для его основного ресурса.
+        const dep = deposits?.[producer.id];
+        const deposit =
+          dep && usesDepositQuality(producer) && producer.production[0]?.resource === resource
+            ? {
+                restQuality: q,
+                groups: dep.groups.map((g) => ({ ...g, outputs: buildingFlows(producer!, { ...flowOpts, ...machineOpts, quality: g.quality }).outputs })),
+              }
+            : undefined;
+        const supply = deposit ? deposit.groups.reduce((s, g) => s + g.count * (g.outputs.get(resource) ?? 0), 0) : 0;
+        if (out > 0 || supply > 0) {
           // Техническая вода: у станции водоподготовки это вход на очистку, не потребление.
           const techWater = isWaterTreatment(producer) ? 0 : (flows.inputs.get(TECH_WATER) ?? 0);
           if (techWater > 0 && wellQuality !== undefined && needsTreatedWater(producer, wellQuality)) {
@@ -649,7 +746,7 @@ function solve(data: GameData, input: ChainInput, workersWater: number): { resul
             for (const [c, v] of flows.inputs) if (c !== TECH_WATER && v > 0) skipped.set(c, v);
             for (const c of skipped.keys()) flows.inputs.delete(c);
           }
-          exp = { producer, ...flows, techWater, skipped };
+          exp = { producer, ...flows, techWater, skipped, ...(deposit ? { deposit } : {}) };
           node.producerId = producer.id;
           node.outPerBuilding = out;
           node.isImport = false;
@@ -714,15 +811,59 @@ function solve(data: GameData, input: ChainInput, workersWater: number): { resul
       continue;
     }
 
-    node.n = node.demand / node.outPerBuilding;
-    node.built = Math.max(0, Math.ceil(node.n - EPS));
-    node.load = node.built > 0 ? Math.min(1, node.n / node.built) : 0;
     // Станция водоподготовки всегда, а при exactLoad и остальные здания работают ровно на спрос:
-    // входы, мощность процесса и побочные выходы — от units = n = ⌈n⌉ × load, а не от ⌈n⌉.
+    // входы, мощность процесса и побочные выходы — от units = ⌈n⌉ × load, а не от ⌈n⌉.
     const treatment = isWaterTreatment(exp.producer);
     const byLoad = treatment || node.exactLoad;
-    const units = byLoad ? node.n : node.built;
     const id = exp.producer.id;
+    /** Выпуск ресурса r всеми зданиями узла на полной мощности. */
+    let capacityOf: (r: string, perBuilding: number) => number;
+    /** Спрос, покрытый производством (остальное — импорт, только у залежей без выпуска остальных шахт). */
+    let covered = node.demand;
+    let units: number;
+    if (exp.deposit && exp.deposit.groups.length > 0) {
+      // Залежи: заданные шахты построены всегда; недостающее — дополнительные шахты с rest; лишнее — в излишки.
+      const dep = exp.deposit;
+      const fixed = dep.groups.reduce((s, g) => s + g.count, 0);
+      const supplyOf = (r: string) => dep.groups.reduce((s, g) => s + g.count * (g.outputs.get(r) ?? 0), 0);
+      const deficit = node.demand - supplyOf(resource);
+      let extraN = 0;
+      if (deficit > EPS && node.outPerBuilding > 0) extraN = deficit / node.outPerBuilding;
+      else if (deficit > EPS) {
+        // Остальные шахты типа не дают выпуска (богатство 0): недостающее ввозится.
+        covered = node.demand - deficit;
+        node.importPerDay += deficit;
+        add(importTotals, resource, deficit);
+        warn(node, "zeroOutput", `${id}: other mines produce 0 of ${resource}; ${deficit} per day imported`);
+      }
+      const extra = Math.max(0, Math.ceil(extraN - EPS));
+      capacityOf = (r, perBuilding) => supplyOf(r) + extra * perBuilding;
+      const capacity = capacityOf(resource, node.outPerBuilding);
+      node.built = fixed + extra;
+      node.n = fixed + extraN;
+      node.load = capacity > 0 ? Math.min(1, covered / capacity) : 0;
+      node.deposits = {
+        groups: dep.groups.map((g) => ({ count: g.count, quality: g.quality, outPerBuilding: g.outputs.get(resource) ?? 0 })),
+        extra: { count: extra, n: extraN, quality: dep.restQuality, outPerBuilding: node.outPerBuilding },
+        capacity,
+      };
+      // Входы шахт и мощность процесса — по фактической загрузке (exactLoad) или от всех шахт.
+      units = byLoad ? node.built * node.load : node.built;
+    } else {
+      node.n = node.demand / node.outPerBuilding;
+      node.built = Math.max(0, Math.ceil(node.n - EPS));
+      node.load = node.built > 0 ? Math.min(1, node.n / node.built) : 0;
+      units = byLoad ? node.n : node.built;
+      capacityOf = (_r, perBuilding) => node.built * perBuilding;
+      // Только rest: прежний расчёт с богатством rest; разбивка — все шахты как «остальные».
+      if (exp.deposit) {
+        node.deposits = {
+          groups: [],
+          extra: { count: node.built, n: node.n, quality: exp.deposit.restQuality, outPerBuilding: node.outPerBuilding },
+          capacity: node.built * node.outPerBuilding,
+        };
+      }
+    }
     if (node.built > 0) {
       add(buildingCounts, id, node.built);
       add(processUnits, id, units);
@@ -735,9 +876,10 @@ function solve(data: GameData, input: ChainInput, workersWater: number): { resul
     const produced = producedTotals.get(id) ?? new Map<string, number>();
     producedTotals.set(id, produced);
     for (const [r, out] of exp.outputs) {
-      const made = r === resource && byLoad ? node.demand : units * out;
+      const full = capacityOf(r, out);
+      const made = r === resource ? (byLoad ? covered : full) : byLoad ? full * node.load : full;
       if (made > 0) add(produced, r, made);
-      const extra = r === resource ? made - node.demand : made;
+      const extra = r === resource ? made - covered : made;
       if (extra > EPS) add(surplusTotals, r, extra);
     }
 
@@ -771,7 +913,7 @@ function solve(data: GameData, input: ChainInput, workersWater: number): { resul
   for (const [id, count] of buildingCounts) {
     // Карьер без работников: workers = 0 в работников, базовой мощности, вод работникам и сточных водах.
     const b0 = data.buildings[id]!;
-    const b = machines[id]?.noWorkers ? { ...b0, workers: 0 } : b0;
+    const b = machines[id]?.noWorkers ? withoutStaff(b0) : b0;
     const p = buildingPower(b);
     const units = processUnits.get(id) ?? count;
     const sewage = sewageOf(b, count, techWaterTotals.get(id) ?? 0);
@@ -781,10 +923,15 @@ function solve(data: GameData, input: ChainInput, workersWater: number): { resul
     const served = nodesOf.get(id) ?? [];
     // Загрузка здания, покрывающего несколько узлов: насколько нужно самому требуемому выходу,
     // max по узлам D_r / (⌈n⌉ × out_r), где ⌈n⌉ — все здания этого id (S-16).
-    const load = Math.min(1, served.reduce((m, n) => (n.outPerBuilding > 0 ? Math.max(m, n.demand / (count * n.outPerBuilding)) : m), 0));
+    // Залежи: вместо ⌈n⌉ × out — выпуск всех шахт узла (у групп своё богатство).
+    const load = Math.min(1, served.reduce((m, n) => {
+      const capacity = n.deposits ? n.deposits.capacity : count * n.outPerBuilding;
+      return capacity > 0 ? Math.max(m, n.demand / capacity) : m;
+    }, 0));
     const t: ChainBuildingRow = {
       count,
-      workers: count * b.workers,
+      workers: count * staff(b),
+      professors: count * professorsOf(b),
       waterPerDay: count * p.waterPerDay,
       techWaterPerDay: techWaterTotals.get(id) ?? 0,
       sewagePerDay: sewage.perDay,
@@ -803,6 +950,7 @@ function solve(data: GameData, input: ChainInput, workersWater: number): { resul
     buildings[id] = t;
     totals.count += t.count;
     totals.workers += t.workers;
+    totals.professors += t.professors;
     totals.waterPerDay += t.waterPerDay;
     totals.techWaterPerDay += t.techWaterPerDay;
     totals.sewagePerDay += t.sewagePerDay;

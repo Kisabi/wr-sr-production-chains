@@ -3,9 +3,8 @@
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { fill, type Dict } from "../../i18n";
-import { dlcName } from "../names";
 import type { BuildingRow, ProducerPick, TargetProducerView } from "../viewModel";
-import { RecycleBadge } from "./Badges";
+import { RecycleBadge, SourceBadges } from "./Badges";
 import { BuildingCardView } from "./Cards";
 import { useHoverCard } from "./HoverCard";
 import { Icon, WorkerIcon } from "./Icon";
@@ -22,7 +21,7 @@ export function producerOptions(t: Dict, producers: ProducerPick[]): SelectOptio
     badges: (
       <>
         {o.recycling && <RecycleBadge t={t} />}
-        {o.dlc && <span class="badge">{dlcName(t, o.dlc)}</span>}
+        <SourceBadges t={t} dlc={o.dlc} horse={o.horse} />
       </>
     ),
     sub: o.machines ? (
@@ -42,7 +41,7 @@ export function producerOptions(t: Dict, producers: ProducerPick[]): SelectOptio
 
 interface Props {
   t: Dict;
-  r: Pick<BuildingRow | TargetProducerView, "id" | "name" | "icon" | "recycling" | "dlc" | "producers">;
+  r: Pick<BuildingRow | TargetProducerView, "id" | "name" | "icon" | "recycling" | "dlc" | "horse" | "producers">;
   resourceName: string;
   onPick: (id: string) => void;
   /** Размер иконки на кнопке, px: в таблице 40 (48 в режиме «только иконка»), в панели 24. */
@@ -79,7 +78,7 @@ export function ProducerSelect({ t, r, resourceName, onPick, iconSize, iconOnly,
         <span class="nc-labels">
           {iconOnly ? <span class="sr-only">{r.name}</span> : <span class="nc-name">{r.name}</span>}
           {r.recycling && <RecycleBadge t={t} />}
-          {r.dlc && <span class="badge">{dlcName(t, r.dlc)}</span>}
+          <SourceBadges t={t} dlc={r.dlc} horse={r.horse} />
           {auto && (
             <span class="badge badge-muted has-tip" title={auto.hint}>
               {auto.badge}

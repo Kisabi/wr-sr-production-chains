@@ -45,13 +45,13 @@ describe("отрисовка «≥» в итоге электричества", 
 
   it("строка «Итого»: «≥» в МВт и МВт·ч", () => {
     const cells = [...tfoot(html).matchAll(/<td title="([^"]*)" class="num">([^<]*)</g)];
-    expect(cells.map((c) => c[2])).toEqual([expect.stringMatching(/^≥ \d/), expect.stringMatching(/^≥ \d/)]);
+    expect(cells.map((c) => c[2])).toEqual([expect.stringMatching(/^≥ \d/), expect.stringMatching(/^≥ \d/)]);
   });
 
   it("сводка: «≥» в МВт и МВт·ч/сут., подсказка в title, без «точно/оценка»", () => {
     const s = render(<Summary t={ru} vm={vm} />);
-    expect(s).toMatch(/<span class="card-value">≥ \d/);
-    expect(s).toMatch(/<span class="card-note">≥ [0-9,. ]+ \S+<\/span>/);
+    expect(s).toMatch(/<span class="card-value">≥ \d/);
+    expect(s).toMatch(/<span class="card-note">≥ [0-9,.\s]+ \S+<\/span>/);
     expect(s).toContain(` ${ru.summaryPowerMWhUnit}</span>`);
     expect(s).toContain(ru.summaryPowerHint);
   });
@@ -178,19 +178,74 @@ describe("панель целей: здание цели «N зданий» и �
 });
 
 describe("«Исключить сырьё»: электричество сырья не учтено (S-31)", () => {
-  it("с сырьём на входе — «*» у «Итого» МВт и МВт·ч, легенда под таблицей и пояснение у «Сырья на входе»", () => {
+  const tableHtml = (vm: ReturnType<typeof vmOf>) => render(<BuildingsTable t={ru} vm={vm} nameMode="iconName" onProducer={noop} onResetProducer={noop} onExactRow={noop} />);
+  it("с сырьём на входе — «Итого *» с маркером, числа итогов без «*», «≥» на месте, легенда и пояснение", () => {
     const vm = vmOf({});
     expect(vm.rawInputs.length).toBeGreaterThan(0);
-    expect(vm.total.totalMW.text.endsWith(" *")).toBe(true);
+    expect(vm.total.name).toBe(`${ru.totalRow} *`);
+    for (const c of [vm.total.totalMW, vm.total.totalMWh]) {
+      expect(c.text).not.toContain("*");
+      expect(c.text).toMatch(/^≥ \d/); // узкий неразрывный пробел, не обычный
+    }
     expect(vm.total.totalMWh.title).toContain(ru.rawPowerNote);
-    expect(render(<BuildingsTable t={ru} vm={vm} nameMode="iconName" onProducer={noop} onResetProducer={noop} onExactRow={noop} />)).toContain(ru.rawPowerLegend);
+    const html = tableHtml(vm);
+    expect(html).toContain(ru.rawPowerLegend);
+    expect(html).toContain(`>${ru.totalRow} *</th>`);
+    expect(ru.rawPowerLegend.startsWith("* — в итогах не учтено электричество")).toBe(true);
     expect(render(<RawInputs t={ru} vm={vm} />)).toContain(ru.rawPowerNote);
   });
 
-  it("сырьё не исключено — пометок нет", () => {
+  it("сырьё не исключено — маркера и сноски нет, «≥» остаётся", () => {
     const vm = vmOf({ excludeRaw: false });
     expect(vm.rawInputs).toEqual([]);
+    expect(vm.total.name).toBe(ru.totalRow);
     expect(vm.total.totalMW.text).not.toContain("*");
-    expect(render(<BuildingsTable t={ru} vm={vm} nameMode="iconName" onProducer={noop} onResetProducer={noop} onExactRow={noop} />)).not.toContain(ru.rawPowerLegend);
+    expect(vm.total.totalMW.text).toMatch(/^≥ /);
+    const html = tableHtml(vm);
+    expect(html).not.toContain(ru.rawPowerLegend);
+    expect(html).not.toContain(`${ru.totalRow} *`);
+  });
+});
+
+describe("таблица: количество, линии групп, заголовки воды", () => {
+  const vm = vmOf({});
+  const html = table(vm);
+  const body = html.slice(html.indexOf("<tbody"), html.indexOf("<tfoot"));
+
+  it("количество в строке — «×5»: знак перед числом, приглушён и скрыт от скринридера", () => {
+    const n = vm.buildings[0]!.count;
+    expect(body).toContain(`<td class="num"><span aria-hidden="true" class="mul">×</span>${n}</td>`);
+    expect(body.split('class="mul"').length - 1).toBe(vm.buildings.length);
+  });
+
+  it("«Итого» — число без «×»", () => {
+    const foot = tfoot(html);
+    expect(foot).not.toContain("×");
+    expect(foot).toContain(`<td class="num">${vm.total.count}</td>`);
+  });
+
+  it("заголовок «Кол.» не менялся", () => {
+    expect(html).toContain(ru.colCountHint);
+    expect(html).toContain(ru.colCountShort);
+  });
+
+  it("вертикальные линии — после «Выпуск» и после «Стоки» (заголовок, строки, «Итого»), не между каждой парой", () => {
+    const rowCount = vm.buildings.length + 2; // + заголовок и «Итого»
+    expect(html.split("grp-end").length - 1).toBe(rowCount * 2);
+    const head = html.slice(html.indexOf("<thead"), html.indexOf("<tbody"));
+    expect(head.split("grp-end").length - 1).toBe(2);
+    expect(head).toMatch(/th-output grp-end/);
+  });
+
+  it("заголовки воды — иконка над короткой подписью; title и текст для скринридера прежние", () => {
+    const head = html.slice(html.indexOf("<thead"), html.indexOf("<tbody"));
+    for (const [short, hint] of [[ru.colDrinkingShort, ru.colDrinkingHint], [ru.colTechnicalShort, ru.colTechnicalHint], [ru.colSewageShort, ru.colSewageHint]] as const) {
+      expect(head).toContain(short);
+      expect(head).toContain(`title="${hint}"`);
+      expect(head).toContain(`<span class="sr-only">${hint}</span>`);
+    }
+    expect([ru.colDrinkingShort, ru.colTechnicalShort, ru.colSewageShort]).toEqual(["раб.", "произв.", "стоки"]);
+    expect([dicts.en.colDrinkingShort, dicts.en.colTechnicalShort, dicts.en.colSewageShort]).toEqual(["work.", "prod.", "sewage"]);
+    expect(head.split("th-stack").length - 1).toBe(6);
   });
 });

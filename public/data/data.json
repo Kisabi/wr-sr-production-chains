@@ -1,6 +1,6 @@
 {
  "schemaVersion": 1,
- "generatedAt": "2026-12-05",
+ "generatedAt": "2026-12-06",
  "gameBuild": "27009475",
  "resources": {
   "alcohol": {
@@ -282,6 +282,15 @@
    "unit": "t",
    "icon": "icons/resources/meat.webp"
   },
+  "n2o4": {
+   "id": "n2o4",
+   "names": {
+    "en": "N2O4",
+    "ru": "N2O4"
+   },
+   "unit": "t",
+   "icon": "icons/resources/n2o4.webp"
+  },
   "nuclearfuel": {
    "id": "nuclearfuel",
    "names": {
@@ -407,6 +416,15 @@
    },
    "unit": "other",
    "icon": "icons/resources/trains.webp"
+  },
+  "udmh": {
+   "id": "udmh",
+   "names": {
+    "en": "UDMH",
+    "ru": "НДМГ"
+   },
+   "unit": "t",
+   "icon": "icons/resources/udmh.webp"
   },
   "uf6": {
    "id": "uf6",
@@ -1685,6 +1703,7 @@
     },
     "totalAccuracy": "exact"
    },
+   "horse": true,
    "vehicles": {
     "workingNeeded": 5
    },
@@ -1990,6 +2009,7 @@
     "ru": "Завод ядерного топлива"
    },
    "workers": 50,
+   "professors": 70,
    "production": [
     {
      "resource": "nuclearfuel",
@@ -2161,6 +2181,7 @@
     "ru": "Уранообогатительный комбинат"
    },
    "workers": 80,
+   "professors": 40,
    "production": [
     {
      "resource": "uf6",
@@ -2224,6 +2245,7 @@
     "ru": "Завод очистки урановой руды"
    },
    "workers": 60,
+   "professors": 15,
    "production": [
     {
      "resource": "yellowcake",
@@ -2504,6 +2526,235 @@
     }
    ],
    "icon": "icons/buildings/dlc3-water_well_small.webp"
+  },
+  "dlc5:lox_plant": {
+   "id": "dlc5:lox_plant",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc5",
+    "path": "media_soviet/dlc5/buildings/lox_plant/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 68402,
+   "names": {
+    "en": "Liquid oxygen factory",
+    "ru": "Производство жидкого кислорода"
+   },
+   "workers": 30,
+   "production": [
+    {
+     "resource": "lox",
+     "perWorkerDay": 0.05
+    }
+   ],
+   "consumption": [],
+   "electricity": {
+    "processMW": 0.55,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_CRYO",
+     "capacity": 100
+    }
+   ],
+   "icon": "icons/buildings/dlc5-lox_plant.webp"
+  },
+  "dlc5:n2o4_plant": {
+   "id": "dlc5:n2o4_plant",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc5",
+    "path": "media_soviet/dlc5/buildings/n2o4_plant/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 68421,
+   "names": {
+    "en": "N2O4 plant",
+    "ru": "Производство N2O4"
+   },
+   "workers": 250,
+   "production": [
+    {
+     "resource": "n2o4",
+     "perWorkerDay": 0.027
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "chemicals",
+     "perWorkerDay": 0.013
+    },
+    {
+     "resource": "water",
+     "perWorkerDay": 0.17
+    }
+   ],
+   "electricity": {
+    "processMW": 0.9,
+    "workerFactors": {
+     "living": 1
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 50
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_HYPERGOLIC",
+     "capacity": 50
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_WATER",
+     "capacity": 50
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_SEWAGE",
+     "capacity": 50
+    }
+   ],
+   "water": {
+    "requiredQuality": 0.67,
+    "sewagePollution": 0.78
+   },
+   "icon": "icons/buildings/dlc5-n2o4_plant.webp"
+  },
+  "dlc5:refinery": {
+   "id": "dlc5:refinery",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc5",
+    "path": "media_soviet/dlc5/buildings/refinery/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6053,
+   "names": {
+    "en": "Oil refinery",
+    "ru": "Нефтеперерабатывающий завод"
+   },
+   "workers": 400,
+   "professors": 50,
+   "production": [
+    {
+     "resource": "fuel",
+     "perWorkerDay": 0.18
+    },
+    {
+     "resource": "bitumen",
+     "perWorkerDay": 0.1
+    },
+    {
+     "resource": "kerosene",
+     "perWorkerDay": 0.15
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "oil",
+     "perWorkerDay": 0.57
+    }
+   ],
+   "electricity": {
+    "processMW": 0.23,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_OIL",
+     "capacity": 450
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OIL",
+     "capacity": 340,
+     "resource": "fuel"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OIL",
+     "capacity": 250,
+     "resource": "bitumen"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OIL",
+     "capacity": 150,
+     "resource": "kerosene"
+    }
+   ],
+   "icon": "icons/buildings/dlc5-refinery.webp"
+  },
+  "dlc5:udmh_plant": {
+   "id": "dlc5:udmh_plant",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc5",
+    "path": "media_soviet/dlc5/buildings/udmh_plant/building.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 68425,
+   "names": {
+    "en": "UDMH plant",
+    "ru": "Производство НДМГ"
+   },
+   "workers": 250,
+   "production": [
+    {
+     "resource": "udmh",
+     "perWorkerDay": 0.015
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "chemicals",
+     "perWorkerDay": 0.012
+    },
+    {
+     "resource": "fuel",
+     "perWorkerDay": 0.012
+    }
+   ],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 50
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OIL",
+     "capacity": 100
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_HYPERGOLIC",
+     "capacity": 50
+    }
+   ],
+   "icon": "icons/buildings/dlc5-udmh_plant.webp"
   },
   "vanilla:alumina_plant": {
    "id": "vanilla:alumina_plant",
@@ -4149,6 +4400,7 @@
     "ru": "Завод ядерного топлива"
    },
    "workers": 50,
+   "professors": 70,
    "production": [
     {
      "resource": "nuclearfuel",
@@ -4800,6 +5052,7 @@
     "ru": "Уранообогатительный комбинат"
    },
    "workers": 80,
+   "professors": 40,
    "production": [
     {
      "resource": "uf6",
@@ -4900,6 +5153,7 @@
     "ru": "Завод очистки урановой руды"
    },
    "workers": 60,
+   "professors": 15,
    "production": [
     {
      "resource": "yellowcake",

@@ -40,6 +40,18 @@ interface Props {
   onOpenChange?: (open: boolean) => void;
   /** Без браузерной подсказки на кнопке: рядом своя карточка (HoverCard). */
   noTitle?: boolean;
+  /**
+   * Поиск над списком (длинные списки, например «Добавить шахту…»): фокус — в поле поиска, ↑/↓/Enter/Esc/Tab работают из него;
+   * фильтр — по названию и id без учёта регистра. Подпись поля и текст «ничего не найдено».
+   */
+  search?: { label: string; empty: string };
+}
+
+/** Пункты, подходящие под запрос: название или id содержат его (без учёта регистра). Пустой запрос — все. */
+export function filterOptions(options: SelectOption[], query: string): SelectOption[] {
+  const q = query.trim().toLocaleLowerCase();
+  if (q === "") return options;
+  return options.filter((o) => o.name.toLocaleLowerCase().includes(q) || o.id.toLocaleLowerCase().includes(q));
 }
 
 /** Отступ списка от краёв окна и от кнопки, px. */
@@ -73,9 +85,12 @@ export function placeDetail(list: Box, card: { width: number; height: number }, 
   return { left: clampX(list.left), top: list.top - GAP - height, maxHeight: Math.max(0, above) };
 }
 
-export function Select({ options, value, label, onPick, children, class: cls, onOpenChange, noTitle }: Props) {
+export function Select({ options: all, value, label, onPick, children, class: cls, onOpenChange, noTitle, search }: Props) {
   const uid = useId();
   const [open, setOpenState] = useState(false);
+  const [query, setQuery] = useState("");
+  const options = search ? filterOptions(all, query) : all;
+  const searchRef = useRef<HTMLInputElement>(null);
   const [active, setActive] = useState(value);
   // Пункт, чья карточка показана: меняется сразу, а пропадает с задержкой (переход на пункт без карточки).
   const [shown, setShown] = useState<string | null>(null);
@@ -100,6 +115,7 @@ export function Select({ options, value, label, onPick, children, class: cls, on
     setOpen(false);
     setPos(null);
     setShown(null);
+    setQuery("");
     if (focus) btn.current?.focus();
   };
   const show = () => {
@@ -197,7 +213,7 @@ export function Select({ options, value, label, onPick, children, class: cls, on
   // Фокус — на список, как только он виден (скрытый элемент фокус не берёт).
   const placed = pos !== null;
   useEffect(() => {
-    if (open && placed) list.current?.focus({ preventScroll: true });
+    if (open && placed) (search ? searchRef.current : list.current)?.focus({ preventScroll: true });
   }, [open, placed]);
 
   useEffect(() => {
@@ -205,11 +221,14 @@ export function Select({ options, value, label, onPick, children, class: cls, on
   }, [open, active, pos !== null]);
 
   const pick = (id: string) => {
+    if (!options.some((o) => o.id === id)) return;
     close(true);
     if (id !== value) onPick(id);
   };
 
   const onListKey = (e: KeyboardEvent) => {
+    // В поле поиска Home/End и пробел — для текста.
+    if (e.target === searchRef.current && (e.key === "Home" || e.key === "End" || e.key === " ")) return;
     const i = options.findIndex((o) => o.id === active);
     let next: number | undefined;
     if (e.key === "ArrowDown") next = Math.min(options.length - 1, i + 1);
@@ -226,7 +245,14 @@ export function Select({ options, value, label, onPick, children, class: cls, on
       return;
     } else return;
     e.preventDefault();
-    setActive(options[next]!.id);
+    const o = options[Math.max(0, next)];
+    if (o) setActive(o.id);
+  };
+
+  const onSearch = (q: string) => {
+    setQuery(q);
+    const first = filterOptions(all, q)[0];
+    setActive(first?.id ?? "");
   };
 
   return (
@@ -265,6 +291,22 @@ export function Select({ options, value, label, onPick, children, class: cls, on
             class="sel-pop"
             style={pos ? { left: `${pos.left}px`, ...(pos.top !== undefined ? { top: `${pos.top}px` } : { bottom: `${pos.bottom}px` }), "--sel-max": `${pos.maxHeight}px` } : { left: "0px", top: "0px", visibility: "hidden", "--sel-max": `${LIST_MAX_HEIGHT}px` }}
           >
+            {search && (
+              <div class="sel-search">
+                <input
+                  ref={searchRef}
+                  type="search"
+                  value={query}
+                  aria-label={search.label}
+                  placeholder={search.label}
+                  aria-controls={`${uid}-list`}
+                  aria-activedescendant={options.some((o) => o.id === active) ? `${uid}-${active}` : undefined}
+                  autoComplete="off"
+                  onInput={(e) => onSearch((e.currentTarget as HTMLInputElement).value)}
+                  onKeyDown={onListKey}
+                />
+              </div>
+            )}
             <ul
               ref={list}
               id={`${uid}-list`}
@@ -298,6 +340,7 @@ export function Select({ options, value, label, onPick, children, class: cls, on
                   <span class="sel-check" aria-hidden="true">{o.id === value ? "✓" : ""}</span>
                 </li>
               ))}
+              {search && options.length === 0 && <li class="sel-empty" role="presentation">{search.empty}</li>}
             </ul>
           </div>,
           document.body,

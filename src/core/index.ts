@@ -12,9 +12,15 @@ export { fCons, fProd } from "./yearFactors";
 export type { ConsumptionYearFactor, ProductionYearFactor } from "./yearFactors";
 export { buildingFlows, buildingOutput, clampQuality } from "./flows";
 export type { BuildingFlows, FlowOptions } from "./flows";
+export { outputWorkers, professorsOf, staff, withoutStaff } from "./staff";
 export { buildingPower, BASE_MW_PER_WORKER, MWH_PER_MW_DAY, WATER_PER_WORKER_DAY } from "./power";
 export type { Accuracy, BuildingPower } from "./power";
-export { isBaseGame, calculateChain, NO_PURIFIED_WATER, defaultProducer, emptyChainResult, mergeTargets, produces, producersOf, rankCandidates, WATER_MAX_ITERATIONS } from "./chain";
+export { hasDepositGroups, isWaterMine, normalizeDeposits, restQuality, usesDepositQuality } from "./deposits";
+export type { BuildingDeposits, DepositGroup, Deposits } from "./deposits";
+export { autoOf, isWorkshopBuilding, takenInAuto } from "./chain";
+export { applyHorseConfig, horseByPrefix, type HorseConfig } from "./horse";
+export type { AutoOptions } from "./chain";
+export { isBaseGame, calculateChain, NO_PURIFIED_WATER, defaultProducer, depositProducer, emptyChainResult, mergeTargets, produces, producersOf, rankCandidates, WATER_MAX_ITERATIONS } from "./chain";
 export {
   addSewage,
   CHEMICALS,
@@ -46,6 +52,8 @@ export type {
   ChainInput,
   ChainMachines,
   ChainNode,
+  NodeDepositGroup,
+  NodeDeposits,
   ChainResult,
   ChainResultTarget,
   ChainTarget,
@@ -59,4 +67,16 @@ export type {
 } from "./chain";
 export { outputPerBuilding, selectedProducer } from "./output";
 export { isRecycling, markRecycling } from "./recycling";
+export {
+  BUILDING_INI,
+  MOD_BUILDING_ICON,
+  MOD_PREVIEW_IMAGE,
+  nameIndex,
+  parseWorkshopMod,
+  WORKSHOP_BUILDING_TYPE,
+  WORKSHOP_CONFIG,
+  WORKSHOP_PREFIX,
+  workshopItemId,
+} from "./workshop";
+export type { ModBuilding, ModFiles, ModReport, ModSkip, ModSkipReason, ParsedMod, WorkshopContext } from "./workshop";
 export type { OutputOptions } from "./output";

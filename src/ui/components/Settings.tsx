@@ -1,14 +1,14 @@
 // Раздел «Настройки»: вода, техника карьеров и производитель по умолчанию.
 import { useEffect, useId, useState } from "preact/hooks";
 import type { MachineChoice, ProducerMode } from "../../core";
-import { dlcName } from "../names";
 import { fill, type Dict } from "../../i18n";
 import { AUTO_PRODUCER, BUILDING_NAME_MODES, isWaterQuality, PRODUCER_MODES, type BuildingNameMode, type FlowChip, type ProducerChoice, type TableSettings, type WaterSettings } from "../settings";
 import type { MachineRow } from "../viewModel";
 import { Icon, WorkerIcon } from "./Icon";
 import { Select } from "./Select";
 import { MachineCardView } from "./Cards";
-import { RecycleBadge } from "./Badges";
+import { RecycleBadge, SourceBadges } from "./Badges";
+import { Mods, type ModsProps } from "./Mods";
 
 export const MACHINES_ANCHOR = "settings-machines";
 
@@ -27,7 +27,11 @@ interface Props {
   changed: boolean;
   onMachine: (buildingId: string, choice: MachineChoice) => void;
   onProducer: (resource: string, buildingId: string) => void;
+  /** «Снять выбор»: убрать запись «в ожидании» у ресурса. */
+  onClearProducer: (resource: string) => void;
   onReset: () => void;
+  /** Раздел «Моды» (сразу под «Техникой карьеров»). */
+  mods: Omit<ModsProps, "t">;
 }
 
 /**
@@ -79,7 +83,7 @@ function Machine({ t, row, onMachine }: { t: Dict; row: MachineRow; onMachine: P
       <span class="named has-tip" title={row.title}>
         <Icon icon={row.icon} alt={row.buildingName} size={32} />
         <span>{row.buildingName}</span>
-        {row.dlc && <span class="badge">{dlcName(t, row.dlc)}</span>}
+        <SourceBadges t={t} dlc={row.dlc} horse={row.horse} />
       </span>
       <div class="field">
         <span class="field-label" id={`${id}-slots`}>{t.machineSlots}</span>
@@ -152,7 +156,7 @@ function Chips({ chips, empty }: { chips: FlowChip[]; empty?: string }) {
   );
 }
 
-function Producer({ t, choice, onProducer }: { t: Dict; choice: ProducerChoice; onProducer: Props["onProducer"] }) {
+export function Producer({ t, choice, onProducer, onClearProducer }: { t: Dict; choice: ProducerChoice; onProducer: Props["onProducer"]; onClearProducer: Props["onClearProducer"] }) {
   const name = useId();
   return (
     <fieldset class="producer">
@@ -160,6 +164,12 @@ function Producer({ t, choice, onProducer }: { t: Dict; choice: ProducerChoice; 
         <Icon icon={choice.icon} alt="" size={24} />
         <span>{choice.name}</span>
       </legend>
+      {choice.pending && (
+        <p class="producer-pending">
+          <span>{choice.pending}</span>
+          <button type="button" class="btn btn-sm" onClick={() => onClearProducer(choice.resource)}>{t.pendingClear}</button>
+        </p>
+      )}
       <div class="producer-cards">
         {choice.auto && (
           <label class="pcard">
@@ -180,10 +190,11 @@ function Producer({ t, choice, onProducer }: { t: Dict; choice: ProducerChoice; 
               <span class="pcard-name">
                 <span>{o.name}</span>
                 {o.recycling && <RecycleBadge t={t} />}
-                {o.dlc && <span class="badge">{dlcName(t, o.dlc)}</span>}
+                <SourceBadges t={t} dlc={o.dlc} horse={o.horse} />
                 {o.isDefault && <span class="badge badge-muted">{t.producerDefault}</span>}
               </span>
             </span>
+            {o.modLine && <span class="pcard-row muted">{o.modLine}</span>}
             <span class="pcard-row">
               <span class="pcard-workers" title={t.colWorkers}>
                 <WorkerIcon />
@@ -247,7 +258,7 @@ function ProducerModeField({ t, mode, onMode }: { t: Dict; mode: ProducerMode; o
   );
 }
 
-export function Settings({ t, year, water, onWater, table, onTable, machineRows, producers, producerMode, onProducerMode, changed, onMachine, onProducer, onReset }: Props) {
+export function Settings({ t, year, water, onWater, table, onTable, machineRows, producers, producerMode, onProducerMode, changed, onMachine, onProducer, onClearProducer, onReset, mods }: Props) {
   const [done, setDone] = useState(false);
   useEffect(() => {
     if (changed) setDone(false);
@@ -287,12 +298,14 @@ export function Settings({ t, year, water, onWater, table, onTable, machineRows,
         </div>
       </section>
 
+      <Mods t={t} {...mods} />
+
       <section class="box" aria-labelledby="settings-producers-h">
         <h2 id="settings-producers-h">{t.settingsProducersTitle}</h2>
         <p class="muted">{fill(t.settingsProducersHint, { year })}</p>
         <ProducerModeField t={t} mode={producerMode} onMode={onProducerMode} />
         {producers.map((c) => (
-          <Producer key={c.resource} t={t} choice={c} onProducer={onProducer} />
+          <Producer key={c.resource} t={t} choice={c} onProducer={onProducer} onClearProducer={onClearProducer} />
         ))}
       </section>
     </div>

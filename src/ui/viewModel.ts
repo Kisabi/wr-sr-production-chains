@@ -3,8 +3,12 @@ import {
   buildingFlows,
   DRINKING_WATER,
   isWaterTreatment,
+  outputWorkers,
+  professorsOf,
+  workshopItemId,
   resolveMachines,
   producersOf,
+  restQuality,
   SEWAGE,
   TECH_WATER,
   vehiclesFor,
@@ -14,6 +18,7 @@ import {
   type ChainBuildingTotals,
   type ChainResult,
   type ChainWarning,
+  type Deposits,
   type GameData,
   type MachineChoice,
   type ResourcePerDay,
@@ -22,6 +27,7 @@ import { dicts, fill, type DictKey, type Lang } from "../i18n";
 import { DASH, formatInt, formatMW, formatMWh, formatNumber, formatPercent, formatTons, formatTonsCompact, formatWater, formatWaterOrDash } from "./format";
 import { buildingLabels, type Dlc, isSelectable, perDayUnit, resourceName, shortUnit, vehicleName } from "./names";
 import { buildingLevels } from "./levels";
+import { depositBreakdown, depositLines, type DepositLine } from "./deposits";
 
 export interface Cell {
   text: string;
@@ -45,6 +51,7 @@ export interface BuildingRow {
   name: string;
   /** DLC здания: метка рядом с названием. */
   dlc?: Dlc;
+  horse?: boolean;
   /** Здание переработки отходов: значок «♻». */
   recycling?: boolean;
   /** Подсказка к названию: id здания. */
@@ -64,7 +71,13 @@ export interface BuildingRow {
   auto?: string;
   /** «Без излишков» для ресурса строки (переключатель в строке); нет у водоочистной (она всегда по загрузке) и у «Итого». */
   exactLoad?: boolean;
+  /** Работники: у здания — без людей с высшим образованием (они — в `professors`), у «Итого» — все люди. */
   workers: string;
+  /**
+   * Работники с высшим образованием ($PROFESORS_NEEDED), мелкой второй строкой в ячейке: у здания «+ 250», у «Итого» «в т. ч. 250»;
+   * title — полной фразой («400 + 250 с высшим образованием», «из них с высшим образованием 250»). Нет таких людей — нет поля.
+   */
+  professors?: Cell;
   /** Питьевая вода (вода рабочим), м³/день; ноль — «—». */
   water: string;
   /** Техническая вода (вход water), м³/день; ноль — «—». */
@@ -84,6 +97,8 @@ export interface BuildingRow {
   treatment?: boolean;
   /** Химикаты станции не учтены в цепочке (S-35); учтены — нет поля. */
   skipped?: SkipInfo;
+  /** Залежи шахты: «2 × 80 % · 1 × 40 % · +1 × 60 %» мелкой строкой под названием; нет залежей — нет поля. */
+  deposits?: string;
   /** Карточка при наведении; есть, если в toViewModel передан ViewOptions.flow. */
   card?: BuildingCard;
 }
@@ -110,8 +125,11 @@ export interface BuildingCard {
   name: string;
   icon?: string;
   dlc?: Dlc;
+  horse?: boolean;
   recycling: boolean;
-  /** Рабочих в одном здании (из ini). */
+  /** Здание мода: «Мод: <ITEM_NAME> (<ITEM_ID>)»; не мод — нет поля. */
+  mod?: string;
+  /** Люди одного здания (из ini): «400» или «400 + 250 с высшим образованием». */
   workers: string;
   /** На одно здание в день при годе, качестве и технике расчёта. */
   outputs: CardFlow[];
@@ -124,6 +142,8 @@ export interface BuildingCard {
   machines?: CardMachine;
   /** Не учтённые химикаты станций этого id в цепочке (как BuildingRow.skipped); нет — учтены. */
   skipped?: SkipInfo;
+  /** Залежи шахты в цепочке: группы и дополнительные шахты с выпуском в день; нет — залежи не заданы. */
+  deposits?: DepositLine[];
 }
 
 /** Карточка машины. */
@@ -162,13 +182,14 @@ export interface ProducerPick {
   /** Название без различителя « · N раб.»: рабочие показаны рядом. */
   name: string;
   dlc?: Dlc;
+  horse?: boolean;
   /** Переработка отходов: значок «♻». */
   recycling: boolean;
   /** id здания — подсказка. */
   title: string;
   icon?: string;
-  /** Рабочих в одном здании. */
-  workers: number;
+  /** Люди одного здания: «400» или «400 + 250 с высшим образованием». */
+  workers: string;
   /** Карьер с «Без рабочих»: вместо рабочих — техника одного здания (число машин и модели, S-21). */
   machines?: { count: number; name: string; icon?: string };
   /** Характеристики здания для карточки рядом со списком (нет данных расчёта — нет карточки). */
@@ -228,8 +249,9 @@ export interface ViewModel {
 }
 
 /** Итог электричества — всегда нижняя граница (погрузка, освещение и прочее в игре сверху; S-46). */
-const LOWER_BOUND_PREFIX = "≥ ";
-/** Пометка итога электричества без сырья (S-31); расшифровка — rawPowerLegend под таблицей. */
+/** Узкий неразрывный пробел (U+202F): «≥» не отрывается от числа и не растягивает колонку. */
+const LOWER_BOUND_PREFIX = "≥ ";
+/** Маркер сноски в подписи «Итого *» при исключённом сырье (S-31); расшифровка — rawPowerLegend под таблицей. */
 export const RAW_POWER_MARK = " *";
 
 const WARNING_KEY: Record<string, DictKey> = {
@@ -253,6 +275,11 @@ export interface ViewOptions {
   overrides?: Record<string, string>;
   /** Год, качество месторождения, техника и качество воды расчёта — для карточек зданий; нет — карточек нет. */
   flow?: CardFlowOptions;
+  /**
+   * Выбор на зданиях модов, которых нет в данных («в ожидании»): ресурс → id здания (переопределение цепочки важнее
+   * настроек); name — название здания мода (из хранилища модов, иначе id). Пометка — в предупреждениях у ресурсов цепочки.
+   */
+  pending?: { recipe: Record<string, string>; name: (id: string) => string };
 }
 
 export interface CardFlowOptions {
@@ -262,6 +289,8 @@ export interface CardFlowOptions {
   machines?: Record<string, MachineChoice>;
   /** Качество воды скважин 0–1. */
   wellQuality?: number;
+  /** Залежи по шахтам: выпуск одного здания типа с rest — по rest. */
+  deposits?: Deposits;
 }
 
 /** Карточка машины: название, навык (по навыку здания или gravelMining), годы, страна. */
@@ -296,13 +325,24 @@ export function machineGroups(data: GameData, slots: string[], lang: Lang): { ca
   return groups;
 }
 
+/** Люди одного здания: «400» или «400 + 250 с высшим образованием» ($PROFESORS_NEEDED, core/staff.ts). */
+export function staffText(b: Pick<Building, "workers" | "professors">, lang: Lang): string {
+  const prof = professorsOf(b);
+  return prof > 0 ? fill(dicts[lang].staffProfessors, { workers: formatInt(outputWorkers(b), lang), professors: formatInt(prof, lang) }) : formatInt(b.workers, lang);
+}
+
+/** Строка карточки здания мода: «Мод: <ITEM_NAME> (<ITEM_ID>)»; не мод — undefined. */
+export function modLine(b: Pick<Building, "source">, lang: Lang): string | undefined {
+  return b.source.kind === "workshop" ? fill(dicts[lang].cardMod, { name: b.source.itemName ?? "", id: b.source.workshopId ?? "" }) : undefined;
+}
+
 /** Карточка здания: выпуск и входы одного здания в день при опциях расчёта. */
 export function buildingCard(data: GameData, id: string, _result: ChainResult | undefined, opts: CardFlowOptions, lang: Lang): BuildingCard | undefined {
   const b = data.buildings[id];
   if (!b) return undefined;
   const l = buildingLabels(data, lang)[id];
   const m = resolveMachines(data, id, opts.machines?.[id]);
-  const flows = buildingFlows(b, { year: opts.year, quality: opts.quality, machineSkill: m?.skillTotal ?? 0, noWorkers: m?.noWorkers ?? false, wellQuality: opts.wellQuality });
+  const flows = buildingFlows(b, { year: opts.year, quality: restQuality(b, opts.quality, opts.deposits), machineSkill: m?.skillTotal ?? 0, noWorkers: m?.noWorkers ?? false, wellQuality: opts.wellQuality });
   const flow = ([resource, perDay]: [string, number]): CardFlow => ({
     resource, name: resourceName(data, resource, lang), icon: data.resources[resource]?.icon, text: `${formatTons(perDay, lang)} ${shortUnit(data, resource, lang)}`,
   });
@@ -311,9 +351,10 @@ export function buildingCard(data: GameData, id: string, _result: ChainResult | 
     id,
     name: l?.short ?? id,
     ...(b.icon ? { icon: b.icon } : {}),
-    dlc: l?.dlc,
+    dlc: l?.dlc, horse: l?.horse,
     recycling: b.recycling === true,
-    workers: formatInt(b.workers, lang),
+    ...(modLine(b, lang) ? { mod: modLine(b, lang) } : {}),
+    workers: staffText(b, lang),
     outputs: [...flows.outputs].filter(([, v]) => v > 0).map(flow),
     inputs: [...flows.inputs].filter(([, v]) => v > 0).map(flow),
     processMW: formatMW(b.electricity.processMW, lang),
@@ -328,11 +369,21 @@ function rawOrder(data: GameData, rows: { resource: string; perDay: number }[]) 
   return [...rows].sort((a, b) => m3(a.resource) - m3(b.resource) || b.perDay - a.perDay);
 }
 
-function row(label: RowLabel, t: ChainBuildingTotals, lang: Lang): BuildingRow {
+function row(label: RowLabel, t: ChainBuildingTotals, lang: Lang, isTotal = false): BuildingRow {
+  const d = dicts[lang];
+  const prof = t.professors;
+  const professors: Cell | undefined =
+    prof > 0
+      ? isTotal
+        ? { text: fill(d.totalProfessorsShort, { n: formatInt(prof, lang) }), title: fill(d.totalProfessors, { n: formatInt(prof, lang) }) }
+        : { text: fill(d.staffProfessorsShort, { professors: formatInt(prof, lang) }), title: fill(d.staffProfessors, { workers: formatInt(t.workers - prof, lang), professors: formatInt(prof, lang) }) }
+      : undefined;
   return {
     ...label,
     count: formatInt(t.count, lang),
-    workers: formatInt(t.workers, lang),
+    // У здания — работники без людей с высшим образованием («400 + 250»), у «Итого» — все люди и «в т. ч. N».
+    workers: formatInt(isTotal ? t.workers : t.workers - prof, lang),
+    ...(professors ? { professors } : {}),
     water: formatWaterOrDash(t.waterPerDay, lang),
     techWater: formatWaterOrDash(t.techWaterPerDay, lang),
     sewage: formatWater(t.sewagePerDay, lang),
@@ -361,9 +412,11 @@ function outputCell(id: string, b: ChainBuildingRow, result: ChainResult, data: 
     const value = formatTons(made(r), lang);
     const node = result.nodes[r]!;
     if (!node.exactLoad) return item(r, value);
-    const of = formatTons(node.built * node.outPerBuilding, lang);
+    // Залежи: у шахт разное богатство — выпуск всех шахт узла, а не ⌈n⌉ × выпуск одной.
+    const capacity = node.deposits ? node.deposits.capacity : node.built * node.outPerBuilding;
+    const of = formatTons(capacity, lang);
     // Колонка рассчитана на «9 999,99 из 9 999,99 т»; длиннее — «375 / 480 т» без хвостовых нулей, но не обрезка многоточием.
-    if (value.length + of.length > OUTPUT_FULL_CHARS) return item(r, `${formatTonsCompact(made(r), lang)} / ${formatTonsCompact(node.built * node.outPerBuilding, lang)}`);
+    if (value.length + of.length > OUTPUT_FULL_CHARS) return item(r, `${formatTonsCompact(made(r), lang)} / ${formatTonsCompact(capacity, lang)}`);
     return item(r, fill(t.outputOf, { value, of }));
   });
   const side = b.produced.filter((p) => !mainIds.includes(p.resource)).map((p) => item(p.resource, formatTons(p.perDay, lang)));
@@ -407,13 +460,13 @@ function producerPicks(
       const groups = m?.noWorkers ? machineGroups(data, m.slots, lang) : [];
       const icon = groups[0]?.card.icon;
       return {
-        id: b.id, name: l.short, dlc: l.dlc, recycling: b.recycling === true, title: l.title, icon: b.icon, workers: b.workers,
+        id: b.id, name: l.short, dlc: l.dlc, horse: l.horse, recycling: b.recycling === true, title: l.title, icon: b.icon, workers: staffText(b, lang),
         ...(m?.noWorkers ? { machines: { count: m.count, name: groups.map((g) => (groups.length > 1 ? `${g.card.name} ×${g.count}` : g.card.name)).join(", "), ...(icon ? { icon } : {}) } } : {}),
         ...(flow ? { card: buildingCard(data, b.id, undefined, flow, lang) } : {}),
       };
     })
-    // Переработка отходов — в конце списка, внутри групп по названию.
-    .sort((x, y) => Number(x.recycling) - Number(y.recycling) || x.name.localeCompare(y.name, lang) || (x.id < y.id ? -1 : 1));
+    // Переработка отходов, затем здания модов — в конце списка, внутри групп по названию.
+    .sort((x, y) => Number(x.dlc === "mod") - Number(y.dlc === "mod") || Number(x.recycling) - Number(y.recycling) || x.name.localeCompare(y.name, lang) || (x.id < y.id ? -1 : 1));
 }
 
 /** Здание, по которому посчитана цель «N зданий» (панель целей, S-30), и варианты выбора (меньше двух — нет). */
@@ -422,6 +475,7 @@ export interface TargetProducerView {
   name: string;
   title: string;
   dlc?: Dlc;
+  horse?: boolean;
   recycling: boolean;
   icon?: string;
   producers?: ProducerPick[];
@@ -439,7 +493,7 @@ export function targetProducerView(
   const b = data.buildings[producerId];
   const l = labels[producerId] ?? { short: producerId, title: producerId };
   const producers = producerPicks(data, resource, producerId, labels, lang, machines, flow);
-  return { id: producerId, name: l.short, title: l.title, ...(l.dlc ? { dlc: l.dlc } : {}), recycling: b?.recycling === true, icon: b?.icon, ...(producers ? { producers } : {}) };
+  return { id: producerId, name: l.short, title: l.title, ...(l.dlc ? { dlc: l.dlc } : {}), ...(l.horse ? { horse: true } : {}), recycling: b?.recycling === true, icon: b?.icon, ...(producers ? { producers } : {}) };
 }
 
 export function toViewModel(result: ChainResult, data: GameData, lang: Lang, opts: ViewOptions = {}): ViewModel {
@@ -453,7 +507,7 @@ export function toViewModel(result: ChainResult, data: GameData, lang: Lang, opt
   const unsorted = Object.entries(result.buildings).map(([id, totals]): BuildingRow => {
     // В таблице — название без « · N раб.»: рабочие есть в колонке.
     const l = labels[id];
-    const label = l ? { name: l.short, dlc: l.dlc, title: l.title } : { name: id, title: id };
+    const label = l ? { name: l.short, dlc: l.dlc, horse: l.horse, title: l.title } : { name: id, title: id };
     const r = row({ id, ...label, icon: data.buildings[id]?.icon }, totals, lang);
     const resource = totals.demand.find((d) => result.nodes[d.resource]?.producerId === id)?.resource;
     const producers = resource !== undefined ? producerPicks(data, resource, id, labels, lang, opts.flow?.machines, opts.flow) : undefined;
@@ -461,7 +515,10 @@ export function toViewModel(result: ChainResult, data: GameData, lang: Lang, opt
     const node = resource !== undefined ? result.nodes[resource] : undefined;
     const b = data.buildings[id];
     const skipped = skippedInfo(totals.skipped, data, lang);
-    const card = opts.flow ? buildingCard(data, id, result, opts.flow, lang) : undefined;
+    const card0 = opts.flow ? buildingCard(data, id, result, opts.flow, lang) : undefined;
+    // Залежи: разбивка узла, который это здание покрывает (тип шахты с заданными залежами).
+    const dep = node?.producerId === id ? node.deposits : undefined;
+    const card = card0 && dep && resource !== undefined ? { ...card0, deposits: depositLines(dep, data, resource, lang) } : card0;
     return {
       ...r,
       output: outputCell(id, totals, result, data, lang),
@@ -473,6 +530,7 @@ export function toViewModel(result: ChainResult, data: GameData, lang: Lang, opt
       level: levels[id]?.level ?? 0,
       ...(b && isWaterTreatment(b) ? { treatment: true } : {}),
       ...(skipped ? { skipped } : {}),
+      ...(dep ? { deposits: depositBreakdown(dep, lang) } : {}),
       ...(card ? { card: skipped ? { ...card, skipped } : card } : {}),
     };
   });
@@ -482,14 +540,17 @@ export function toViewModel(result: ChainResult, data: GameData, lang: Lang, opt
   const buildings = unsorted.sort(
     (a, b) => Number(a.treatment === true) - Number(b.treatment === true) || a.level! - b.level! || commonOf(a.id) - commonOf(b.id) || countOf(b.id) - countOf(a.id) || a.name.localeCompare(b.name, lang),
   );
-  const total00 = row({ id: null, name: t.totalRow }, result.totals, lang);
+  const total00 = row({ id: null, name: t.totalRow }, result.totals, lang, true);
   // Итог — всегда «≥»; ноль печатается числом («≥ 0,00»), а не «—».
   const lower = (text: string): Cell => ({ text: LOWER_BOUND_PREFIX + text });
   const total0: BuildingRow = { ...total00, totalMW: lower(formatNumber(result.totals.maxMW, 2, lang)), totalMWh: lower(formatNumber(result.totals.maxMWhPerDay, 1, lang)) };
-  // Сырьё исключено: здания сырья и их погрузка в итог электричества не входят — пометка «*» (S-31).
-  const rawNote = (c: Cell): Cell => ({ text: c.text + RAW_POWER_MARK, title: c.title ? `${c.title}
+  // Сырьё исключено: электричество сырья в итог не входит. Маркер сноски — в подписи строки «Итого *», не в числах
+  // (звёздочка в числовой ячейке не помещалась в колонку); сам «≥» от этого не зависит (S-46, S-31).
+  const rawNote = (c: Cell): Cell => ({ text: c.text, title: c.title ? `${c.title}
 ${t.rawPowerNote}` : t.rawPowerNote });
-  const total: BuildingRow = result.rawInputs.length > 0 ? { ...total0, totalMW: rawNote(total0.totalMW), totalMWh: rawNote(total0.totalMWh), rawPowerExcluded: true } : total0;
+  const total: BuildingRow = result.rawInputs.length > 0
+    ? { ...total0, name: t.totalRow + RAW_POWER_MARK, totalMW: rawNote(total0.totalMW), totalMWh: rawNote(total0.totalMWh), rawPowerExcluded: true }
+    : total0;
   const rIcon = (id: string) => data.resources[id]?.icon;
 
   const flow = (f: { resource: string; perDay: number }): FlowRow => ({
@@ -521,6 +582,14 @@ ${t.rawPowerNote}` : t.rawPowerNote });
     };
   };
   const warningItems = result.warnings.map(warningOf);
+  // Выбор на здании мода «в ожидании»: «Сталь: Выбрано: X (мод 123) — мод не загружен, используется Y».
+  for (const [resource, id] of Object.entries(opts.pending?.recipe ?? {})) {
+    const node = result.nodes[resource];
+    if (!node) continue;
+    const producer = node.producerId ? (labels[node.producerId]?.short ?? node.producerId) : t.pendingImport;
+    const text = fill(t.pendingChoice, { building: opts.pending!.name(id), id: workshopItemId(id) ?? id, producer });
+    warningItems.push({ resource, name: rName(resource), icon: rIcon(resource), text: `${rName(resource)}: ${text}` });
+  }
   // «Нет производителя» ядро отдельным предупреждением не выдаёт: это узел-импорт без предупреждений,
   // который не попал в импорт по желанию пользователя (в M4 импорт не выбирается).
   for (const node of Object.values(result.nodes)) {
@@ -632,6 +701,7 @@ export interface MachineRow {
   buildingId: string;
   buildingName: string;
   dlc?: Dlc;
+  horse?: boolean;
   /** id здания — подсказка. */
   title: string;
   icon?: string;
@@ -667,6 +737,6 @@ export function machinesViewModel(result: ChainResult, data: GameData, lang: Lan
     const b = data.buildings[buildingId]!;
     const options = machineOptions(data, b, lang);
     const l = labels[buildingId]!;
-    return { buildingId, buildingName: l.name, dlc: l.dlc, title: l.title, icon: b.icon, slots: m.slots, noWorkers: m.noWorkers, max: m.max, options };
+    return { buildingId, buildingName: l.name, dlc: l.dlc, horse: l.horse, title: l.title, icon: b.icon, slots: m.slots, noWorkers: m.noWorkers, max: m.max, options };
   });
 }

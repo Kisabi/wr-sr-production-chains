@@ -39,6 +39,49 @@ export interface Saved {
   schemePanelCollapsed?: boolean;
   /** Техника по id здания (до settings.v1): читается только для переноса в настройки. */
   machines?: Record<string, MachineChoice>;
+  /**
+   * Залежи по шахтам: id здания → группы «шахт × богатство, %» и богатство остальных, %. Нет поля → {}.
+   * id, которых нет в data.json, хранятся (моды, этап 4 v2), но не показываются и в расчёт не идут.
+   */
+  deposits?: SavedDeposits;
+  /** Текущая цепочка — id загруженного или последнего сохранённого снимка (wrsr-chains:saved.v1); нет — «Без названия». */
+  currentChainId?: string;
+}
+
+/** Одна залежь в хранилище: count — целое ≥ 1, quality — %, 0–100. */
+export interface SavedDepositGroup {
+  count: number;
+  quality: number;
+}
+
+/** Залежи одного типа шахты в хранилище; rest — богатство остальных шахт, % (нет — общее поле). */
+export interface SavedBuildingDeposits {
+  groups: SavedDepositGroup[];
+  rest?: number;
+}
+
+export type SavedDeposits = Record<string, SavedBuildingDeposits>;
+
+const isPct = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100;
+
+/**
+ * Залежи из хранилища: группы с нецелым или < 1 count и с богатством вне 0–100 отбрасываются, rest вне 0–100 — тоже;
+ * тип без групп и без rest удаляется. id зданий с данными игры не сверяются.
+ */
+export function parseSavedDeposits(v: unknown): SavedDeposits {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return {};
+  const out: SavedDeposits = {};
+  for (const [id, d] of Object.entries(v as Record<string, unknown>)) {
+    if (typeof d !== "object" || d === null || Array.isArray(d)) continue;
+    const o = d as Record<string, unknown>;
+    const groups = (Array.isArray(o.groups) ? o.groups : [])
+      .filter((g): g is SavedDepositGroup => typeof g === "object" && g !== null && Number.isInteger((g as SavedDepositGroup).count) && (g as SavedDepositGroup).count >= 1 && isPct((g as SavedDepositGroup).quality))
+      .map((g) => ({ count: g.count, quality: g.quality }));
+    const rest = isPct(o.rest) ? o.rest : undefined;
+    if (groups.length === 0 && rest === undefined) continue;
+    out[id] = rest === undefined ? { groups } : { groups, rest };
+  }
+  return out;
 }
 
 const isChoice = (v: unknown): v is MachineChoice =>
@@ -47,6 +90,9 @@ const isChoice = (v: unknown): v is MachineChoice =>
 const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
 const bool = (v: unknown): boolean | undefined => (typeof v === "boolean" ? v : undefined);
 
+/** Год и богатство залежей по умолчанию (строки поля ввода, богатство в %). */
+export const DEFAULT_YEAR = "1960";
+export const DEFAULT_QUALITY = "60";
 /** Переключатели над таблицей по умолчанию. */
 export const DEFAULT_EXCLUDE_RAW = true;
 export const DEFAULT_EXACT_LOAD = false;
@@ -86,6 +132,8 @@ export function parseSaved(raw: string | null): Saved {
     showWater: bool(o.showWater),
     schemePanelCollapsed: bool(o.schemePanelCollapsed),
     machines,
+    deposits: parseSavedDeposits(o.deposits),
+    currentChainId: typeof o.currentChainId === "string" && o.currentChainId !== "" ? o.currentChainId : undefined,
   };
 }
 

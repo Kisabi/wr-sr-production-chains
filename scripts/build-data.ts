@@ -1,8 +1,9 @@
-// Сборка public/data/data.json и reports/build-report.md из папки игры (vanilla + DLC dlc3 и cwc).
+// Сборка public/data/data.json и reports/build-report.md из папки игры (vanilla + DLC dlc3, cwc и dlc5).
 // Игру скрипт только читает. Использование: npm run build-data -- "<путь к игре>"
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import { buildBuilding, isKnownToken, NON_FLOW_RESOURCES, type BuildingSource } from "../src/core/buildBuilding";
+import { buildBuilding, isKnownToken, isProducingBuilding, NON_FLOW_RESOURCES, type BuildingSource } from "../src/core/buildBuilding";
+import { applyHorseConfig, type HorseConfig } from "../src/core/horse";
 import { buildVehicle, type VehicleSource } from "../src/core/buildVehicle";
 import { decodeIni } from "../src/core/decodeIni";
 import { parseIni } from "../src/core/parseIni";
@@ -21,6 +22,8 @@ const OUT_REPORT = "reports/build-report.md";
 const RESOURCE_TABLE = "scripts/data/resources.json";
 const VEHICLE_MINING = "scripts/config/vehicle-mining.json";
 const HIDDEN_BUILDINGS = "scripts/config/hidden-buildings.json";
+/** Гужевые здания: include / exclude поверх признака «префикс h_ или $HORSE_WORKPLACE» (core/horse.ts). */
+const HORSE_BUILDINGS = "scripts/config/horse-buildings.json";
 const WASTE_RESOURCES = "scripts/config/waste-resources.json";
 /** Здания, убранные из калькулятора совсем: нет в data.json и в интерфейсе, в data.raw.json остаются. */
 const EXCLUDED_BUILDINGS = "scripts/config/excluded-buildings.json";
@@ -40,19 +43,20 @@ const RESOURCE_ICON_ALIAS: Record<string, string> = {
 };
 
 /** names — название, заданное вручную (в .btf строки нет); берётся вместо .btf. */
-type ResourceEntry = { btf: number | null; names?: Resource["names"]; unit: Resource["unit"] };
+type ResourceEntry = { btf: number | null; names?: Resource["names"]; unit: Resource["unit"]; unitUnverified?: true };
 const resourceTable = (JSON.parse(readFileSync(RESOURCE_TABLE, "utf8")) as { resources: Record<string, ResourceEntry> }).resources;
 
 /** Техника в карьерах: какие здания считают навык машин и машина по умолчанию (SPEC, «Техника в карьерах»). */
 const vehicleMining = JSON.parse(readFileSync(VEHICLE_MINING, "utf8")) as { default: string; buildings: Record<string, VehicleSkill> };
 /** Дубли с одинаковыми нормами: попадают в data.json с hidden: true. */
 const hiddenBuildings = JSON.parse(readFileSync(HIDDEN_BUILDINGS, "utf8")) as string[];
+const horseConfig = JSON.parse(readFileSync(HORSE_BUILDINGS, "utf8")) as HorseConfig;
 /** Ресурсы-отходы: здание с таким входом — переработка отходов (recycling). */
 const wasteResources = JSON.parse(readFileSync(WASTE_RESOURCES, "utf8")) as string[];
 const excludedBuildings = new Set(JSON.parse(readFileSync(EXCLUDED_BUILDINGS, "utf8")) as string[]);
 
-/** Здание с $PRODUCTION вида factory, mine или водоочистная — кандидат в расчёт цепочек (SPEC, «Токены и поля»). */
-const isProducing = (b: Building) => (b.kind === "factory" || b.kind === "mine" || b.kind === "waterTreatment") && b.production.length > 0;
+/** Здание с $PRODUCTION вида factory, mine или водоочистная — кандидат в расчёт цепочек (общий фильтр с модами, core/buildBuilding.ts). */
+const isProducing = isProducingBuilding;
 /** В расчёт цепочек попадают производящие здания, кроме исключённых (scripts/config/excluded-buildings.json). */
 const isChainBuilding = (b: Building) => isProducing(b) && !excludedBuildings.has(b.id);
 
@@ -97,9 +101,10 @@ for (const f of readdirSync(vanillaDir).sort()) {
   if (f.toLowerCase().endsWith(".ini") && isFile(p)) candidates.push({ path: p, source: { kind: "vanilla", path: rel(p) } });
 }
 
-// DLC: dlc3 (Early Start) и cwc (название DLC в файлах игры не найдено). dlc2 не читается: в нём нет $PRODUCTION.
+// DLC: dlc3 (Early Start), cwc (название DLC в файлах игры не найдено) и dlc5 (Space Program: в данные идут только фабрики —
+// остальные здания, как у всех DLC, отсеивает общий фильтр isChainBuilding). dlc2 не читается: в нём нет $PRODUCTION.
 const dlcNoIni: string[] = [];
-for (const dlc of ["dlc3", "cwc"] as const) {
+for (const dlc of ["dlc3", "cwc", "dlc5"] as const) {
   const dlcDir = join(media, dlc, "buildings");
   if (!isDir(dlcDir)) {
     console.warn(`Нет папки DLC ${dlc}: ${dlcDir}`);
@@ -183,6 +188,7 @@ for (const id of hiddenBuildings) {
   if (b) b.hidden = true;
   else configWarnings.push(`${HIDDEN_BUILDINGS}: здания ${id} нет в игре`);
 }
+configWarnings.push(...applyHorseConfig(buildingMap, horseConfig, HORSE_BUILDINGS));
 
 // ---------- техника ----------
 // media_soviet/vehicles/*/script.ini и media_soviet/dlc3/vehicles/*/script.ini; только машины с $SKILL_GRAVELMINING.
@@ -241,7 +247,11 @@ for (const rid of [...new Set([...Object.keys(resourceTable), ...usedResources])
   if (!entry) {
     unnamed.push({ id: rid, why: `нет в ${RESOURCE_TABLE}` });
   } else if (entry.names) {
-    // Задано вручную в таблице (Q-13: у kerosene нет отдельной строки .btf).
+    // Задано вручную в таблице: вместо строки .btf или поверх неё (kerosene: в игре опечатка «Kerosen»).
+    const en = entry.btf !== null ? locEn.get(entry.btf)?.trim() : undefined;
+    const ru = entry.btf !== null ? locRu.get(entry.btf)?.trim() : undefined;
+    if (en) names.en = en;
+    if (ru) names.ru = ru;
     if (entry.names.en) names.en = entry.names.en;
     if (entry.names.ru) names.ru = entry.names.ru;
     manualNames.push(rid);
@@ -365,6 +375,7 @@ const sources = [
   { label: "vanilla", test: (b: Building) => b.source.kind === "vanilla" },
   { label: "dlc3", test: (b: Building) => b.source.dlc === "dlc3" },
   { label: "cwc", test: (b: Building) => b.source.dlc === "cwc" },
+  { label: "dlc5", test: (b: Building) => b.source.dlc === "dlc5" },
 ];
 const count = (pred: (b: Building) => boolean) => all.filter(pred).length;
 const withProd = (b: Building) => b.production.length > 0;
@@ -385,7 +396,7 @@ for (const k of kinds) {
   md.push(`| ${k} | ${sources.map((s) => count((b) => b.kind === k && s.test(b))).join(" | ")} | ${count((b) => b.kind === k)} | ${count((b) => b.kind === k && withProd(b))} |`);
 }
 md.push(`| **всего** | ${sources.map((s) => count(s.test)).join(" | ")} | ${all.length} | ${count(withProd)} |`, "");
-md.push(`Помечены $OBSOLETE: ${count((b) => b.obsolete)}; hidden (${HIDDEN_BUILDINGS}): ${count((b) => b.hidden === true)}.`, "");
+md.push(`Помечены $OBSOLETE: ${count((b) => b.obsolete)}; hidden (${HIDDEN_BUILDINGS}): ${count((b) => b.hidden === true)}; гужевых ($HORSE_WORKPLACE, префикс h_, ${HORSE_BUILDINGS}): ${count((b) => b.horse === true)}.`, "");
 
 md.push("## Исключённые здания", "");
 md.push(`Из ${EXCLUDED_BUILDINGS}: в ${OUT_JSON} и интерфейс не попадают, в ${OUT_RAW_JSON} остаются.`, "");
@@ -453,7 +464,8 @@ md.push("");
 md.push("## Ресурсы без названия", "");
 md.push(`Названия берутся по номеру строки .btf из ${RESOURCE_TABLE}.`, "");
 md.push(unnamed.length ? unnamed.map((r) => `- ${r.id}: ${r.why}`).join("\n") : "Нет.", "");
-md.push(`Название задано вручную в таблице (строки .btf нет): ${manualNames.join(", ") || "нет"}.`, "");
+md.push(`Название задано вручную в таблице (вместо строки .btf или поверх неё): ${manualNames.join(", ") || "нет"}.`);
+md.push(`Единица не проверена в игре (unitUnverified, QUESTIONS M-03): ${Object.entries(resourceTable).filter(([, e]) => e.unitUnverified).map(([id, e]) => `${id} (${e.unit})`).join(", ") || "нет"}.`, "");
 
 md.push("## Ресурсы из ini, которых нет в таблице", "");
 md.push(notInTable.length ? notInTable.map((r) => `- ${r}`).join("\n") : "Нет.", "");
@@ -482,7 +494,7 @@ writeFileSync(OUT_REPORT, md.join("\n"));
 
 // ---------- консоль ----------
 console.log(`buildid: ${build ?? "не найден"}`);
-console.log(`Здания: ${all.length} из ${candidates.length} файлов (vanilla ${count(sources[0].test)}, dlc3 ${count(sources[1].test)}, cwc ${count(sources[2].test)})`);
+console.log(`Здания: ${all.length} из ${candidates.length} файлов (vanilla ${count(sources[0].test)}, dlc3 ${count(sources[1].test)}, cwc ${count(sources[2].test)}, dlc5 ${count(sources[3].test)})`);
 console.log(`  ${kinds.map((k) => `${k} ${count((b) => b.kind === k)}`).join(", ")}; с $PRODUCTION: ${count(withProd)}`);
 console.log(`Ресурсы: ${resources.length}, без названия: ${unnamed.length}${unnamed.length ? ` (${unnamed.map((r) => r.id).join(", ")})` : ""}; нет в таблице: ${notInTable.length}`);
 console.log(`Неизвестных токенов: ${unknown.size}; $PRODUCTION при kind other: ${prodButOther.length}`);

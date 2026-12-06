@@ -54,15 +54,20 @@ a { color: var(--accent); }
   .layout-rail.panel-open .panel { display: block; position: absolute; top: 0; left: calc(100% + 8px); width: 300px; z-index: 30;
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28); }
   /* Базовая панель (липкая колонка): не выше окна за вычетом шапки и отступа (панель начинается на ≈ 82 px от верха окна; 96 = 82 + 14 снизу), иначе низ с датой и сборкой данных выходит за экран; длинный список целей прокручивается внутри неё.
-     Выбор ресурса — в потоке (раздвигает панель), а не всплывающим слоем: иначе панель обрезала бы его. */
-  .panel { max-height: calc(100vh - 96px); overflow-y: auto; overscroll-behavior: contain; }
-  .panel .target-pop { position: static; margin-top: 6px; max-height: none; }
+     Выбор ресурса (.target-pop) — не внутри панели: он в <body>, position: fixed, поэтому прокрутка панели его не обрезает. */
+  .panel { max-height: calc(100vh - 96px); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 }
 .panel-toggle svg { width: 16px; height: 16px; flex: none; }
 .panel-body { display: flex; flex-direction: column; gap: 14px; padding: 12px 16px 16px; }
 .field { display: flex; flex-direction: column; gap: 4px; }
 .field > label, .field-label { font-size: 13px; color: var(--text-muted); font-weight: 600; }
 .field small { font-size: 12px; color: var(--text-muted); }
+/* Единица справа внутри поля: «%» не в подписи. Стрелки number скрыты у суффикса, чтобы не налезали. */
+.input-suffix { position: relative; display: block; }
+.input-suffix > input[type="number"] { width: 100%; padding-right: 26px; appearance: textfield; -moz-appearance: textfield; }
+.input-suffix > input[type="number"]::-webkit-inner-spin-button, .input-suffix > input[type="number"]::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.input-suffix > .suffix { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); font-size: 13px; color: var(--text-muted); pointer-events: none; }
+.dep-rest .input-suffix { flex: none; width: 84px; }
 .field .seg + small { display: block; padding-bottom: 10px; }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 input[type="number"], input[type="text"], select {
@@ -118,9 +123,46 @@ fieldset { margin: 0; padding: 0; border: none; min-width: 0; }
   border: 1px solid transparent; border-radius: 6px; font: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
 .target-remove:hover:not(:disabled) { color: var(--danger); border-color: var(--border-strong); }
 .target-remove:disabled { opacity: 0.35; cursor: default; }
-.target-pop { position: absolute; top: 40px; left: 0; right: 0; z-index: 20; max-height: min(70vh, 520px); overflow: auto;
+/* Поповер выбора ресурса: слой в <body> (портал), как список производителей (.sel-pop). Положение и размер (left, top / bottom, width, max-height)
+   выставляет ResourcePopover по ui/popover.ts; до первого замера невидим в углу окна. */
+.target-pop { position: fixed; left: 0; top: 0; z-index: 1000; visibility: hidden; width: min(440px, calc(100vw - 16px)); max-height: min(70vh, 520px); overflow: auto;
   padding: 10px 12px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px; box-shadow: var(--shadow); }
 .target-add { align-self: flex-start; margin-top: 6px; }
+
+/* Залежи по шахтам: свёрнутый блок под «Богатством залежей»; строка на тип шахты раскрывается. */
+.deposits > summary { display: flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; list-style: none; }
+.deposits > summary::-webkit-details-marker { display: none; }
+.deposits[open] > summary .dep-chevron { transform: rotate(180deg); }
+.deposits > summary .field-label { flex: 1; }
+.dep-content { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.dep-hint, .dep-note { font-size: 12px; color: var(--text-muted); }
+.dep-note { padding: 2px 6px; color: var(--text); background: var(--warn-bg); border-radius: 4px; }
+.dep-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.dep-type { display: flex; flex-direction: column; gap: 4px; }
+.dep-type + .dep-type { padding-top: 4px; border-top: 1px solid var(--line); }
+.dep-outside .dep-head { opacity: 0.7; }
+.dep-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 2px 4px; margin: 0;
+  background: none; color: var(--text); border: 0; border-radius: 6px; font: inherit; text-align: left; cursor: pointer; }
+.dep-head:hover { background: var(--surface-2); }
+.dep-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.dep-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: 14px; }
+.dep-summary { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.dep-chevron { display: inline-flex; flex: none; width: 16px; height: 16px; color: var(--text-muted); }
+.dep-chevron svg { width: 16px; height: 16px; }
+.dep-head[aria-expanded="true"] .dep-chevron { transform: rotate(180deg); }
+.dep-body { display: flex; flex-direction: column; gap: 6px; padding: 0 0 6px 36px; }
+.dep-groups { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.dep-group { display: flex; align-items: center; gap: 4px; }
+.dep-group input[type="number"] { width: 64px; flex: none; }
+.dep-unit { font-size: 13px; color: var(--text-muted); white-space: nowrap; }
+.dep-group .dep-remove { margin-left: auto; font-size: 14px; }
+.dep-add { align-self: flex-start; }
+.dep-rest { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-muted); }
+.dep-add-mine .sel-trigger { flex: none; width: 100%; min-height: 36px; padding: 0 8px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.dep-add-face { flex: 1; color: var(--text-muted); }
+/* Разбивка по залежам под названием шахты в таблице. */
+.dep-breakdown { display: block; padding-left: 50px; font-size: 11px; line-height: 1.2; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+table.buildings.compact .dep-breakdown { padding-left: 0; }
 
 /* --- Шапка: разделы ---------------------------------------------------- */
 .sections { display: flex; gap: 2px; padding: 3px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; }
@@ -136,10 +178,68 @@ fieldset { margin: 0; padding: 0; border: none; min-width: 0; }
 .settings-head p { margin: 0; }
 .settings .box > p { margin: 0 0 12px; font-size: 13px; }
 .settings .box:focus { outline: none; }
-.btn { min-height: 36px; padding: 0 14px; background: var(--surface); color: var(--text); border: 1px solid var(--border-strong);
+.btn { display: inline-flex; align-items: center; justify-content: center; line-height: 1.2; min-height: 36px; padding: 0 14px; background: var(--surface); color: var(--text); border: 1px solid var(--border-strong);
   border-radius: 6px; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .btn:disabled { opacity: 0.55; cursor: default; }
+.btn-sm { min-height: 30px; padding: 0 10px; font-size: 13px; }
+.btn-danger { border-color: var(--danger); color: var(--danger); }
+.btn-danger:hover:not(:disabled) { border-color: var(--danger); color: var(--danger); background: var(--surface-2); }
+
+/* --- Сохранённые цепочки (v2, этап 2) ---------------------------------- */
+/* Строка текущей цепочки: под заголовком панели, вне свёртываемого тела. */
+.chain-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 16px 0; }
+.chain-label { display: inline-flex; align-items: center; gap: 6px; flex: 1 1 100%; min-width: 0; font-weight: 600; }
+.chain-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* Четыре кнопки — две колонки одинаковой ширины и высоты (в панели 300 px: два ряда по две, без «рваного» края). */
+.chain-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; flex: 1 1 100%; min-width: 0; }
+.chain-buttons > .btn { min-width: 0; justify-content: center; text-align: center; }
+.chain-confirm-text { flex-basis: 100%; }
+.chain-label > .chain-mod { flex: none; white-space: nowrap; }
+.chain-dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.chain-error { flex-basis: 100%; margin: 0; font-size: 13px; }
+.rail-chains { position: relative; }
+.rail-dot { position: absolute; top: 5px; right: 5px; }
+@media (max-width: 899px) {
+  .chain-bar { padding: 0 16px 10px; }
+}
+
+/* Диалог «Цепочки»: модальный, по центру окна. */
+.modal-backdrop { position: fixed; inset: 0; z-index: 100; display: flex; align-items: flex-start; justify-content: center;
+  padding: 6vh 12px 12px; background: rgb(0 0 0 / 0.45); overflow-y: auto; }
+.modal { width: min(640px, 100%); max-height: 88vh; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; display: flex; flex-direction: column; gap: 12px;
+  padding: 16px; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 12px 36px rgb(0 0 0 / 0.35); }
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.modal-head h2 { margin: 0; font-size: 17px; }
+.modal-close span { font-size: 22px; line-height: 1; }
+.chains-note, .chains-msg { margin: 0; padding: 8px 10px; border-radius: 6px; font-size: 13px; }
+.chains-note.warn, .chains-msg.warn { background: var(--warn-bg); border: 1px solid var(--warn-border); }
+.chains-msg.error { border: 1px solid var(--danger); color: var(--danger); }
+.chains-msg.ok { background: var(--surface-2); border: 1px solid var(--line); }
+.chains-msg p { margin: 0; }
+.chains-msg ul { margin: 4px 0 0; padding-left: 18px; }
+.chains-messages { display: flex; flex-direction: column; gap: 6px; }
+.chains-messages:empty { display: none; }
+.chains-empty { margin: 0; }
+.chain-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.chain-item { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; }
+.chain-item.is-current { border-color: var(--accent); }
+.chain-info { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.chain-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 100%; }
+.chain-mod { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--accent); }
+.chain-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-basis: 100%; font-size: 12px; }
+.chain-icons { display: inline-flex; flex-wrap: wrap; gap: 2px; }
+.chain-icons > span { display: inline-flex; }
+.chain-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.chain-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
+.chain-rename { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; }
+.chain-rename input { flex: 1 1 160px; min-width: 0; }
+.chains-saveas { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+.chains-saveas-row { display: flex; gap: 6px; }
+.chains-saveas-row input { flex: 1; min-width: 0; }
+.chains-foot { display: flex; flex-wrap: wrap; gap: 8px; }
+.chains-import { display: inline-flex; align-items: center; position: relative; cursor: pointer; }
+.chains-import:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .machines { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
 .machine { display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--surface-2); border-radius: 6px; }
 /* Слоты техники: по слоту на место, в каждый — своя модель или пусто. */
@@ -224,7 +324,9 @@ table { border-collapse: collapse; width: 100%; }
 th, td { padding: 8px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
 thead th { font-size: 12px; color: var(--text-muted); font-weight: 600; white-space: normal; vertical-align: bottom; }
 thead th:not(:first-child) { text-align: right; }
-td.num { text-align: right; font-variant-numeric: tabular-nums; }
+td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Работники с высшим образованием: мелкая вторая строка в ячейке «Работники» («+ 250», у «Итого» «в т. ч. 250»). */
+.num-sub { display: block; font-size: 11px; line-height: 13px; font-weight: 400; color: var(--text-muted); }
 td[title] { cursor: help; text-decoration: underline dotted var(--text-muted); text-underline-offset: 3px; }
 tfoot th, tfoot td { font-weight: 700; border-bottom: none; border-top: 2px solid var(--line); }
 /* Ячейка здания: [кнопка: иконка, название, метки, шеврон][слот «×» 20]; название обрезается многоточием. */
@@ -247,18 +349,18 @@ table.buildings tbody tr.lvl-start > * { border-top: 2px solid var(--line); bord
 
 /* Таблица зданий: table-layout: fixed, ширины колонок заданы явно — переключение «полная мощность / по потребности»
    не меняет ни одну колонку и строку. Название здания — гибкая колонка, остальные фиксированные. */
-table.buildings { --w-count: 34px; --w-output: 256px; --w-fixed: calc(var(--w-count) + var(--w-output) + var(--w-nums));
-  --w-nums: 372px; /* рабочие 54, вода ×3 52, процесс 48, МВт 54, МВт·ч 60 — см. col-num ниже */
-  table-layout: fixed; width: 100%; min-width: calc(var(--w-fixed) + 220px); }
+table.buildings { --w-count: 40px; --w-output: 256px; --w-fixed: calc(var(--w-count) + var(--w-output) + var(--w-nums));
+  --w-nums: 386px; /* рабочие 54, вода ×3 52, процесс 48, МВт 58, МВт·ч 70 — см. col-num ниже */
+  table-layout: fixed; width: 100%; min-width: calc(var(--w-fixed) + 214px); }
 table.buildings col.col-count { width: var(--w-count); }
 table.buildings col.col-output { width: var(--w-output); }
 table.buildings col.col-num { width: 52px; }
 table.buildings col.col-num:nth-of-type(4) { width: 54px; } /* рабочие */
 table.buildings col.col-num:nth-of-type(8) { width: 48px; } /* процесс, МВт */
-table.buildings col.col-num:nth-of-type(9) { width: 54px; } /* итого, МВт */
-table.buildings col.col-num:nth-of-type(10) { width: 60px; } /* итого, МВт·ч */
+table.buildings col.col-num:nth-of-type(9) { width: 58px; } /* итого, МВт: «≥ 99,99» жирным */
+table.buildings col.col-num:nth-of-type(10) { width: 70px; } /* итого, МВт·ч: «≥ 1 245,3» жирным (≈ 62 px + отступы) */
 /* Только иконки: название почти не занимает места — таблица по ширине содержимого. */
-table.buildings.compact { width: calc(var(--w-fixed) + 200px); min-width: 0; }
+table.buildings.compact { width: calc(var(--w-fixed) + 194px); min-width: 0; }
 /* Первая колонка закреплена при горизонтальной прокрутке. */
 table.buildings th.name, table.buildings thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface);
   box-shadow: inset -1px 0 0 var(--line); }
@@ -273,6 +375,12 @@ table.buildings th.th-output { cursor: help; }
 .th-head .icon { flex: none; }
 .th-stack { flex-direction: column; align-items: flex-end; gap: 0; }
 .th-stack .th-svg { height: 18px; }
+.th-stack { font-size: 11px; line-height: 13px; } /* подпись под иконкой: вода и электричество */
+/* «×» перед числом количества: приглушён, число выровнено как раньше. */
+.mul { color: var(--text-muted); font-weight: 400; margin-right: 1px; }
+/* Вертикальные линии только между группами колонок: «Кол.» + «Выпуск» | вода и стоки | электричество.
+   Линия — токен горизонтальных разделителей (--line), приглушённая; проходит через заголовок, строки и «Итого». */
+table.buildings .grp-end { border-right: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
 .th-svg { display: inline-flex; width: 20px; height: 20px; color: var(--accent); }
 .th-svg svg { width: 18px; height: 18px; }
 thead th.th-output { text-align: left; }
@@ -313,6 +421,10 @@ td.output { font-variant-numeric: tabular-nums; overflow: hidden; }
   background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px; box-shadow: var(--shadow); }
 .sel-probe { position: fixed; left: -10000px; top: 0; visibility: hidden; pointer-events: none; }
 .sel-probe .sel-detail { position: static; }
+/* Поиск над списком (Select с search): список ниже уменьшается на высоту поля. */
+.sel-search { min-width: 280px; padding: 4px; background: var(--surface); border: 1px solid var(--border-strong); border-bottom: 0; border-radius: 8px 8px 0 0; }
+.sel-search + .sel-list { border-radius: 0 0 8px 8px; max-height: calc(var(--sel-max, 400px) - 46px); }
+.sel-empty { padding: 8px; font-size: 13px; color: var(--text-muted); }
 .sel-list:focus { outline: none; }
 .sel-list:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .sel-opt { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
@@ -473,3 +585,27 @@ td.output { font-variant-numeric: tabular-nums; overflow: hidden; }
 .settings fieldset.field legend { padding: 0; margin-bottom: 4px; }
 .settings .seg { align-self: flex-start; }
 .settings .seg-item span { min-height: 34px; }
+
+/* Настройки → «Моды» (v2, этапы 3+4) */
+.producer-pending { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; padding: 4px 8px; font-size: 13px; background: var(--warn-bg); border-radius: 4px; }
+.mods-warn { padding: 6px 10px; background: var(--warn-bg); border-radius: 6px; }
+.mods-drop { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 12px 0; padding: 16px;
+  border: 2px dashed var(--border-strong); border-radius: 8px; }
+.mods-drop.over { border-color: var(--accent, var(--border-strong)); background: var(--surface-2); }
+.mods-drop p { margin: 0; font-weight: 600; }
+.mods-report { margin: 12px 0; padding: 10px 12px; background: var(--surface-2); border-radius: 8px; }
+.mods-report h3 { margin: 0 0 6px; font-size: 14px; }
+.mods-report p { margin: 4px 0; }
+.mods-report-part ul { margin: 4px 0; padding-left: 20px; font-size: 13px; max-height: 240px; overflow: auto; }
+.mods { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.mod { padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: 8px; }
+.mod-off { opacity: 0.65; }
+.mod-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.mod-name { display: flex; flex-direction: column; flex: 1; min-width: 160px; }
+.mod-confirm { display: inline-flex; align-items: center; gap: 6px; }
+.btn-danger { color: var(--danger); }
+.mod-buildings summary { cursor: pointer; font-size: 13px; color: var(--text-muted); margin-top: 6px; }
+.mod-buildings ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.mod-buildings li { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.chains-msg-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; }
+.chain-based { flex: none; font-size: 12px; font-weight: 400; white-space: nowrap; max-width: 50%; overflow: hidden; text-overflow: ellipsis; }

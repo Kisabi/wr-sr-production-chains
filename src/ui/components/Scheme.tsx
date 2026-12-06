@@ -3,7 +3,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "pr
 import type { ChainResult, GameData } from "../../core";
 import { fill, type Dict, type Lang } from "../../i18n";
 import { formatBuildings, formatPercent, formatSignificant, formatTons } from "../format";
-import { buildingLabels, dlcName, perDayUnit, resourceName, type BuildingLabel } from "../names";
+import { badgeTexts, buildingLabels, perDayUnit, resourceName, type BuildingLabel } from "../names";
 import { resourceGroups, type ResourceGroup } from "../resourceGroups";
 import { connected, sankeyModel, type SankeyModel } from "../sankey";
 import { LABEL_GAP, labelLimits, layoutSankey, MIN_SCHEME_HEIGHT, NARROW_WIDTH, NODE_WIDTH, type LabelNode, type LaidLink, type LaidNode } from "../sankeyLayout";
@@ -104,7 +104,7 @@ export function nodeLines(c: LineCtx, n: LabelNode): NodeLines {
       return {
         name: l?.short ?? id,
         sub: c.expanded ? loadText(c, n.load) : undefined,
-        badges: { recycling: c.data.buildings[id]?.recycling === true, dlc: l?.dlc ? dlcName(c.t, l.dlc) : undefined },
+        badges: { recycling: c.data.buildings[id]?.recycling === true, dlc: l ? badgeTexts(c.t, l).join(" · ") || undefined : undefined },
       };
     }
     case "raw":

@@ -101,7 +101,9 @@ describe("автовыбор: правила", () => {
   });
 
   it("равенство рабочих, зданий и машин → vanilla, затем id", () => {
-    expect(run("T", 1, {}, G).autoProducers.X!.candidates.map((c) => c.buildingId)).toEqual(["vanilla:a", "mod:a2", "vanilla:b"]);
+    // Здание мода — только с настройкой «Здания модов в автовыборе» (modsInAuto); по умолчанию его среди кандидатов нет.
+    expect(run("T", 1, {}, G).autoProducers.X!.candidates.map((c) => c.buildingId)).toEqual(["vanilla:a", "vanilla:b"]);
+    expect(run("T", 1, { modsInAuto: true }, G).autoProducers.X!.candidates.map((c) => c.buildingId)).toEqual(["vanilla:a", "mod:a2", "vanilla:b"]);
   });
 
   it("спрос берётся после выбора выше по цепочке", () => {

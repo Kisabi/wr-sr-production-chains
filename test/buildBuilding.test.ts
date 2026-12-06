@@ -149,7 +149,7 @@ describe("buildBuilding: прочее", () => {
 
   it("id по источнику", () => {
     expect(buildingId({ kind: "dlc", dlc: "dlc3", path: "media_soviet/dlc3/buildings/K100/building.ini" })).toBe("dlc3:K100");
-    expect(buildingId({ kind: "workshop", path: "x/building.ini", workshopId: "123" })).toBe("workshop:123");
+    expect(buildingId({ kind: "workshop", path: "123/x/building.ini", workshopId: "123", folder: "x" })).toBe("workshop:123/x");
   });
 
   it("у мода $NAME игнорируется", () => {

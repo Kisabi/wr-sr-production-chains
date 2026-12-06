@@ -5,7 +5,7 @@ import { DASH, formatWater } from "../src/ui/format";
 import { toViewModel } from "../src/ui/viewModel";
 
 const totals = (p: Partial<ChainBuildingTotals>): ChainBuildingTotals => ({
-  count: 0, workers: 0, waterPerDay: 0, techWaterPerDay: 0, sewagePerDay: 0, sewagePollution: null, processMW: 0, maxMW: 0, processMWhPerDay: 0, maxMWhPerDay: 0, accuracy: "exact", ...p,
+  count: 0, workers: 0, professors: 0, waterPerDay: 0, techWaterPerDay: 0, sewagePerDay: 0, sewagePollution: null, processMW: 0, maxMW: 0, processMWhPerDay: 0, maxMWhPerDay: 0, accuracy: "exact", ...p,
 });
 
 const data = {
@@ -58,7 +58,7 @@ describe("toViewModel", () => {
       id: "vanilla:mill", name: "Steel mill", count: "3", workers: "1,500", water: "30.00", processMW: "1.65",
       totalMW: { text: "2.40" }, totalMWh: { text: "144.0" },
     });
-    expect(vm.total).toMatchObject({ id: null, name: "Total", count: "3", workers: "1,500", totalMW: { text: "≥ 2.40" } });
+    expect(vm.total).toMatchObject({ id: null, name: "Total", count: "3", workers: "1,500", totalMW: { text: "≥ 2.40" } });
     expect(vm.total.totalMW.title).toBeUndefined();
   });
 
@@ -71,14 +71,14 @@ describe("toViewModel", () => {
     expect(c!.totalMW.text).toBe("0,11");
     expect(c!.totalMWh.text).toBe("6,6");
     expect(vm.total.count).toBe("4");
-    expect(vm.total.totalMW.text).toBe("≥ 2,51");
-    expect(vm.total.totalMWh.text).toBe("≥ 150,6");
+    expect(vm.total.totalMW.text).toBe("≥ 2,51");
+    expect(vm.total.totalMWh.text).toBe("≥ 150,6");
     expect(vm.total.processMW).toBe("1,65");
   });
 
   it("итог с нулём — «≥ 0», а не «—»", () => {
     const vm = toViewModel(result({ "vanilla:mine": totals({ count: 1 }) }), data, "en");
-    expect(vm.total.totalMW.text).toBe("≥ 0.00");
+    expect(vm.total.totalMW.text).toBe("≥ 0.00");
     expect(vm.buildings[0]!.processMW).toBe(DASH);
   });
 
@@ -110,7 +110,7 @@ describe("toViewModel", () => {
     const vm = toViewModel({ ...result({}), imports: [], surplus: [], warnings: [] }, data, "en");
     expect(vm.buildings).toEqual([]);
     expect(vm.total.count).toBe("0");
-    expect(vm.total.totalMW.text).toBe("≥ 0.00");
+    expect(vm.total.totalMW.text).toBe("≥ 0.00");
   });
 });
 
@@ -218,7 +218,7 @@ describe("toViewModel: смена производителя в таблице",
     expect(mill.resource).toBe("steel");
     expect(mill.overridden).toBe(false);
     expect(mill.producers!.map((p) => p.id).sort()).toEqual(["vanilla:steel_mill_v2", "vanilla:waste_steelrecycling"]);
-    expect(mill.producers!.find((p) => p.id === "vanilla:steel_mill_v2")!.workers).toBe(real.buildings["vanilla:steel_mill_v2"]!.workers);
+    expect(mill.producers!.find((p) => p.id === "vanilla:steel_mill_v2")!.workers).toBe(String(real.buildings["vanilla:steel_mill_v2"]!.workers));
     // По названию, переработка отходов — в конце.
     const normal = mill.producers!.filter((p) => !p.recycling).map((p) => p.name);
     expect(normal).toEqual([...normal].sort((a, b) => a.localeCompare(b, "ru")));
@@ -250,8 +250,8 @@ describe("toViewModel: смена производителя в таблице",
   });
 
   it("у здания с одним производителем выбора нет", () => {
-    const vm = toViewModel(chain({ targets: [{ resource: "fuel", perDay: 10 }] }), real, "ru");
-    expect(rowOf(vm, "vanilla:oil_rafinery_v2").producers).toBeUndefined();
+    const vm = toViewModel(chain({ targets: [{ resource: "boards", perDay: 10 }] }), real, "ru");
+    expect(rowOf(vm, "vanilla:sawmill").producers).toBeUndefined();
   });
 });
 
@@ -259,8 +259,8 @@ describe("toViewModel: «≥» только в итоге (S-46)", () => {
   const vm = toViewModel(chain({ targets: [{ resource: "boards", perDay: 50 }], excludeRaw: false }), real, "ru");
 
   it("«Итого» и сводка (те же ячейки vm.total) — «≥»", () => {
-    expect(vm.total.totalMW.text).toMatch(/^≥ \d/);
-    expect(vm.total.totalMWh.text).toMatch(/^≥ \d/);
+    expect(vm.total.totalMW.text).toMatch(/^≥ \d/);
+    expect(vm.total.totalMWh.text).toMatch(/^≥ \d/);
   });
 
   it("строки зданий — без «≥» и без подсказки", () => {

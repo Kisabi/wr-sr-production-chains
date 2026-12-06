@@ -1,5 +1,5 @@
 {
- "comment": "Игровой id ресурса -> номер строки в sovietEnglish.btf / sovietRussian.btf и единица измерения. Порядок как в struct Resources (media_soviet/scripts/SOVIETInstructions.txt) плюс waste из ini. btf: null — отдельной строки с названием в игре нет. names — название, заданное вручную (en, ru), если строки в .btf нет (kerosene); при сборке берётся вместо .btf. Таблица общая для проектов WR:SR (калькулятор цепочек, вагоны).",
+ "comment": "Игровой id ресурса -> номер строки в sovietEnglish.btf / sovietRussian.btf и единица измерения. Порядок как в struct Resources (media_soviet/scripts/SOVIETInstructions.txt) плюс waste из ini. btf: null — отдельной строки с названием в игре нет. names — название, заданное вручную (en, ru): поверх строки .btf (kerosene: в игре опечатка «Kerosen», en задан вручную) или вместо неё, если строки нет. Единицы n2o4 и udmh («t») подтверждены замером карточек зданий (2026-12-06). Таблица общая для проектов WR:SR (калькулятор цепочек, вагоны).",
  "resources": {
   "eletric": { "btf": 529, "unit": "MWh" },
   "vehicles": { "btf": 532, "unit": "other" },
@@ -59,8 +59,10 @@
   "waste_ash": { "btf": 562, "unit": "t" },
   "waste_mixed": { "btf": 4110, "unit": "t" },
   "service_material": { "btf": 4246, "unit": "t" },
-  "kerosene": { "btf": null, "names": { "en": "Kerosene", "ru": "Керосин" }, "unit": "t" },
   "lox": { "btf": 13856, "unit": "t" },
+  "kerosene": { "btf": 13857, "names": { "en": "Kerosene" }, "unit": "t" },
+  "udmh": { "btf": 13858, "unit": "t" },
+  "n2o4": { "btf": 13859, "unit": "t" },
   "waste": { "btf": 4109, "unit": "t" }
  }
 }

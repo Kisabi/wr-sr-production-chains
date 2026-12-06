@@ -1,12 +1,28 @@
-import type { Building, GameData } from "../core";
+import { staff, type Building, type GameData } from "../core";
 import { dicts, fill, type Dict, type Lang } from "../i18n";
 
-/** DLC с меткой в интерфейсе. cwc — не DLC, а здания с бесплатными обновлениями: метки нет. */
-export type Dlc = "dlc3";
+/**
+ * Метка источника здания рядом с названием: dlc3 — DLC Early Start, dlc5 — Space Program, mod — мод Workshop (метка «мод», как метка DLC).
+ * cwc — не DLC, а здания с бесплатными обновлениями: метки нет.
+ */
+export type Dlc = "dlc3" | "dlc5" | "mod";
 
-/** Метка DLC: dlc3 — «Early Start». */
-export function dlcName(t: Pick<Dict, "dlcEarlyStart">, _dlc: Dlc): string {
-  return t.dlcEarlyStart;
+/** Текст метки: dlc3 — «Early Start», dlc5 — «Space Program», mod — «мод». */
+export function dlcName(t: Pick<Dict, "dlcEarlyStart" | "dlcSpaceProgram" | "modBadge">, dlc: Dlc): string {
+  return dlc === "mod" ? t.modBadge : dlc === "dlc5" ? t.dlcSpaceProgram : t.dlcEarlyStart;
+}
+
+/** Тексты меток здания по порядку: источник (DLC / мод), затем «Гужевой транспорт». */
+export function badgeTexts(t: Pick<Dict, "dlcEarlyStart" | "dlcSpaceProgram" | "modBadge" | "horseBadge">, b: { dlc?: Dlc; horse?: boolean }): string[] {
+  return [...(b.dlc ? [dlcName(t, b.dlc)] : []), ...(b.horse ? [t.horseBadge] : [])];
+}
+
+/** Метка источника здания (см. Dlc). */
+export function labelOf(source: Building["source"] | undefined): Dlc | undefined {
+  if (!source) return undefined;
+  if (source.kind === "workshop") return "mod";
+  if (source.kind !== "dlc") return undefined;
+  return source.dlc === "dlc5" ? "dlc5" : source.dlc === "cwc" ? undefined : "dlc3";
 }
 
 const other = (lang: Lang): Lang => (lang === "ru" ? "en" : "ru");
@@ -50,7 +66,7 @@ export function defaultLang(navigatorLanguage: string | undefined): Lang {
 // ---------------------------------------------------------------------------
 
 /** Минимум полей здания, нужный для подписи; тестовые данные могут быть неполными. */
-type LabelBuilding = Pick<Building, "id" | "names" | "nameRaw" | "workers" | "obsolete" | "hidden"> & { source?: Building["source"] };
+type LabelBuilding = Pick<Building, "id" | "names" | "nameRaw" | "workers" | "obsolete" | "hidden"> & Partial<Pick<Building, "horse">> & Partial<Pick<Building, "professors">> & { source?: Building["source"] };
 
 /** obsolete и hidden (дубли из hidden-buildings.json) в выборе не показываются. */
 export function isSelectable(b: { obsolete?: boolean; hidden?: boolean }): boolean {
@@ -62,8 +78,10 @@ export interface BuildingLabel {
   name: string;
   /** Название без различителя « · N раб.» — для таблицы, где рабочие есть в своей колонке. */
   short: string;
-  /** Здание DLC Early Start (dlc3): рядом с названием показывается метка; у cwc метки нет. */
+  /** Метка рядом с названием: DLC Early Start (dlc3) или «мод» (Workshop); у cwc метки нет. */
   dlc?: Dlc;
+  /** Гужевое здание: метка «Гужевой транспорт» рядом с меткой DLC. */
+  horse?: true;
   /** Подсказка (title): id здания. В видимый текст id не попадает. */
   title: string;
 }
@@ -91,13 +109,14 @@ export function buildingLabels(data: { buildings: Record<string, LabelBuilding> 
   for (const [id, b] of Object.entries(data.buildings)) {
     // Скрытое здание всё же может попасть в расчёт: тогда оно сравнивается с видимыми.
     const same = (counts.get(key(b)) ?? 0) + (isSelectable(b) ? 0 : 1);
-    const name = same > 1 ? `${base(b)} · ${fill(dicts[lang].workersShort, { n: b.workers })}` : base(b);
-    out[id] = { name, short: base(b), dlc: b.source?.kind === "dlc" && b.source.dlc !== "cwc" ? "dlc3" : undefined, title: id };
+    const name = same > 1 ? `${base(b)} · ${fill(dicts[lang].workersShort, { n: staff(b) })}` : base(b);
+    out[id] = { name, short: base(b), dlc: labelOf(b.source), ...(b.horse ? { horse: true as const } : {}), title: id };
   }
   return out;
 }
 
 /** Подпись одним текстом — для мест, где метку нельзя показать отдельно (option, aria-label, CLI). */
-export function labelText(l: Pick<BuildingLabel, "name" | "dlc">, lang: Lang): string {
-  return l.dlc ? `${l.name} (${dlcName(dicts[lang], l.dlc)})` : l.name;
+export function labelText(l: Pick<BuildingLabel, "name" | "dlc"> & { horse?: boolean }, lang: Lang): string {
+  const tags = badgeTexts(dicts[lang], l);
+  return tags.length > 0 ? `${l.name} (${tags.join(", ")})` : l.name;
 }

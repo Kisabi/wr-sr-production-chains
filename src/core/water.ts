@@ -2,6 +2,7 @@
 // water — техническая вода из скважин и водозаборов ($CONSUMPTION water у заводов);
 // drinking_water — очищенная вода: работникам (workers × 0.02) и заводам, которым мало качества скважин;
 // sewage — сточные воды, только выход (по гайду, не проверено в игре).
+import { outputWorkers, staff } from "./staff";
 import type { Building } from "./types";
 
 export const TECH_WATER = "water";
@@ -28,9 +29,9 @@ export const WORKERS_SEWAGE_POLLUTION = 0.52;
 
 export const isWaterTreatment = (b: Building): boolean => b.kind === "waterTreatment";
 
-/** Вода работникам одного здания, м³/день: workers × 0.02; у зданий с $WATERSEWAGE_DISABLE — 0. */
+/** Вода работникам одного здания, м³/день: люди (workers + professors) × 0.02; у зданий с $WATERSEWAGE_DISABLE — 0. */
 export function workersWaterPerDay(b: Building): number {
-  return b.water?.disabled ? 0 : b.workers * WATER_PER_WORKER_DAY;
+  return b.water?.disabled ? 0 : staff(b) * WATER_PER_WORKER_DAY;
 }
 
 /** Нужна ли заводу доочистка технической воды при качестве скважин wellQuality (0–1). */
@@ -73,9 +74,10 @@ export const treatmentOutQuality = (b: Building | undefined): number => b?.water
  * F = min(Fmax, Pmax / ΔQ), химикаты на м³ = ΔQ × Cmax / Pmax.
  */
 export function treatmentCapacity(b: Building, wellQuality: number): TreatmentCapacity {
-  const maxFlow = flowOf(b.production, TECH_WATER) * b.workers;
-  const maxPollution = flowOf(b.consumption, TREATMENT_POLLUTION_LIMIT) * b.workers;
-  const maxChemicals = flowOf(b.consumption, CHEMICALS) * b.workers;
+  const k = outputWorkers(b);
+  const maxFlow = flowOf(b.production, TECH_WATER) * k;
+  const maxPollution = flowOf(b.consumption, TREATMENT_POLLUTION_LIMIT) * k;
+  const maxChemicals = flowOf(b.consumption, CHEMICALS) * k;
   const outQuality = treatmentOutQuality(b);
   const deltaQ = outQuality - wellQuality;
   if (!(deltaQ > 0)) {

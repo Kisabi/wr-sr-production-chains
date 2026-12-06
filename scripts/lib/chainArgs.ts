@@ -1,7 +1,8 @@
 // Разбор позиционных аргументов `npm run chain`. Чистая функция: без fs и process.
 //   новый формат: <res>:<значение>[b] [<res>:<значение>[b] ...] [год] [качество%]   (b — зданий, без суффикса — т/день)
 //   старый формат: <res> <т/день> [год] [качество%]
-import type { TargetMode } from "../../src/ui/storage";
+//   залежи (в любом месте): dep:<buildingId>=<N>x<%>[,<N>x<%>...]  rest:<buildingId>=<%>
+import type { SavedDeposits, TargetMode } from "../../src/ui/storage";
 
 export interface CliTarget {
   resource: string;
@@ -15,6 +16,8 @@ export interface ChainArgs {
   year: number;
   /** Качество месторождения, % (0–100). */
   quality: number;
+  /** Залежи по шахтам, богатство в % (как в хранилище сайта); нет аргументов dep:/rest: — {}. */
+  deposits: SavedDeposits;
 }
 
 export type ChainArgsResult = { ok: true; args: ChainArgs } | { ok: false; error: string };
@@ -41,8 +44,46 @@ export function parseTargetArg(arg: string): CliTarget | string {
   return { resource, mode: "perDay", value };
 }
 
-export function parseChainArgs(positional: readonly string[]): ChainArgsResult {
+const isDepositArg = (a: string) => a.startsWith("dep:") || a.startsWith("rest:");
+
+/**
+ * Аргументы залежей: «dep:vanilla:bauxite_mine=2x80,1x40» — группы (шахт — целое ≥ 1, богатство 0–100 %),
+ * «rest:vanilla:bauxite_mine=60» — богатство остальных шахт. Повтор dep: для одного здания добавляет группы, rest: — заменяет.
+ * Существование здания не проверяется (это делает scripts/chain.ts по data.json).
+ */
+export function parseDepositArgs(args: readonly string[]): SavedDeposits | string {
+  const out: SavedDeposits = {};
+  for (const arg of args) {
+    const isDep = arg.startsWith("dep:");
+    const body = arg.slice(isDep ? 4 : 5);
+    const eq = body.indexOf("=");
+    const id = body.slice(0, eq);
+    const value = body.slice(eq + 1);
+    if (eq <= 0 || value === "") return `«${arg}»: ожидается ${isDep ? "dep:<здание>=<N>x<%>[,<N>x<%>...]" : "rest:<здание>=<%>"}`;
+    const entry = (out[id] ??= { groups: [] });
+    if (!isDep) {
+      const rest = Number(value);
+      if (!(rest >= 0 && rest <= 100)) return `«${arg}»: богатство 0–100 %, получено «${value}»`;
+      entry.rest = rest;
+      continue;
+    }
+    for (const part of value.split(",")) {
+      const m = /^(\d+)x(\d+(?:\.\d+)?)%?$/i.exec(part.trim());
+      const count = m ? Number(m[1]) : NaN;
+      const quality = m ? Number(m[2]) : NaN;
+      if (!m || !Number.isInteger(count) || count < 1) return `«${arg}»: залежь «${part}» — ожидается <шахт>x<%>, шахт — целое ≥ 1`;
+      if (!(quality <= 100)) return `«${arg}»: залежь «${part}» — богатство 0–100 %`;
+      entry.groups.push({ count, quality });
+    }
+  }
+  return out;
+}
+
+export function parseChainArgs(all: readonly string[]): ChainArgsResult {
   const fail = (error: string): ChainArgsResult => ({ ok: false, error });
+  const deposits = parseDepositArgs(all.filter(isDepositArg));
+  if (typeof deposits === "string") return fail(deposits);
+  const positional = all.filter((a) => !isDepositArg(a));
   if (positional.length === 0) return fail("не указана цель");
 
   let targets: CliTarget[];
@@ -72,5 +113,5 @@ export function parseChainArgs(positional: readonly string[]): ChainArgsResult {
   const quality = qualityArg === undefined ? DEFAULT_CLI_QUALITY : Number(qualityArg);
   if (!Number.isInteger(year)) return fail(`год должен быть целым, получено «${yearArg}»`);
   if (!(quality >= 0 && quality <= 100)) return fail(`качество 0–100 %, получено «${qualityArg}»`);
-  return { ok: true, args: { targets, year, quality } };
+  return { ok: true, args: { targets, year, quality, deposits } };
 }

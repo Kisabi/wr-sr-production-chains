@@ -7,6 +7,7 @@
 // Вода — как на сайте по умолчанию: станции очистки в цепочке, их химикаты не учитываются (--chemicals — учитываются,
 // как при выключенном «Исключить потребление ресурсов очистки»), качество скважин 90 %.
 // Здание для ресурса — как на сайте по умолчанию: «меньше всего рабочих»; --fixed — фиксированное умолчание.
+// Залежи по шахтам: dep:<здание>=<N>x<%>[,<N>x<%>...] и rest:<здание>=<%> (как на панели сайта).
 import { readFileSync } from "node:fs";
 import {
   calculateChain,
@@ -14,7 +15,9 @@ import {
   outputPerBuilding,
   producersOf,
   selectedProducer,
+  usesDepositQuality,
   usesMachines,
+  type Deposits,
   type GameData,
   type MachineChoice,
 } from "../src/core";
@@ -34,7 +37,8 @@ function fail(message: string): never {
 
 const usage =
   "Использование: npm run chain -- <res>:<значение>[b] [<res>:<значение>[b] ...] [год] [качество%] [--en] [--machines <vehicleId>:<count>] [--water-quality <%>] [--chemicals] [--fixed]\n" +
-  "  b — зданий, без суффикса — т/день. Старый формат: <res> <тонн/день> [год] [качество%].";
+  "  b — зданий, без суффикса — т/день. Старый формат: <res> <тонн/день> [год] [качество%].\n" +
+  "  Залежи: dep:<здание>=<N>x<%>[,<N>x<%>...] rest:<здание>=<%>, например dep:vanilla:bauxite_mine=2x80,1x40 rest:vanilla:bauxite_mine=60.";
 const args = process.argv.slice(2);
 const lang: Lang = args.includes("--en") ? "en" : "ru";
 let machinesArg: string | undefined;
@@ -65,6 +69,16 @@ const producible = Object.keys(data.resources)
 const parsed = parseChainArgs(positional);
 if (!parsed.ok) fail(`${parsed.error}.\n${usage}\nРесурсы: ${producible.join(", ")}`);
 const { year, quality } = parsed.args;
+// Залежи: только шахты (не водозаборы) из data.json; % → 0–1.
+const deposits: Deposits = {};
+for (const [id, d] of Object.entries(parsed.args.deposits)) {
+  const b = data.buildings[id];
+  if (!b || !usesDepositQuality(b)) {
+    const mines = Object.values(data.buildings).filter(usesDepositQuality).map((x) => x.id).sort();
+    fail(`залежи: «${id}» — не шахта или нет в data.json.\nШахты:${mines.join(", ")}`);
+  }
+  deposits[id] = { groups: d.groups.map((g) => ({ count: g.count, quality: g.quality / 100 })), ...(d.rest !== undefined ? { rest: d.rest / 100 } : {}) };
+}
 for (const tg of parsed.args.targets) {
   if (!producible.includes(tg.resource)) fail(`у ресурса «${tg.resource}» нет производителя.\nРесурсы: ${producible.join(", ")}`);
 }
@@ -84,7 +98,7 @@ if (machinesArg !== undefined) {
 }
 
 // Цель «N зданий» → N × выпуск одного здания производителя по умолчанию (как на сайте); это здание и строится.
-const outOpts = { year, quality: quality / 100, machines };
+const outOpts = { year, quality: quality / 100, machines, deposits };
 const recipe: Record<string, string> = {};
 const targets = parsed.args.targets.map((tg) => {
   if (tg.mode === "perDay") return { resource: tg.resource, perDay: tg.value };
@@ -95,7 +109,7 @@ const targets = parsed.args.targets.map((tg) => {
   return { resource: tg.resource, perDay: tg.value * out };
 });
 
-const result = calculateChain(data, { targets, year, quality: quality / 100, recipe, imports: [], machines, water: { treat: true, quality: waterQuality / 100, skipTreatmentConsumables: !chemicals }, producerMode });
+const result = calculateChain(data, { targets, year, quality: quality / 100, recipe, imports: [], machines, water: { treat: true, quality: waterQuality / 100, skipTreatmentConsumables: !chemicals }, producerMode, deposits });
 const vm = toViewModel(result, data, lang);
 const t = dicts[lang];
 
@@ -106,7 +120,7 @@ function table(head: string[], rows: string[][]): string {
   const sep = w.map((n) => "─".repeat(n)).join("  ");
   return [line(head), sep, ...rows.slice(0, -1).map(line), sep, line(rows[rows.length - 1]!)].join("\n");
 }
-const bRow = (r: BuildingRow) => [r.id ? `${labelText(r, lang)} [${r.id}]${r.auto ? ` (${t.autoBadge})` : ""}` : r.name, r.count, r.workers, r.water, r.techWater, r.processMW, text(r.totalMW), text(r.totalMWh)];
+const bRow = (r: BuildingRow) => [r.id ? `${labelText(r, lang)} [${r.id}]${r.auto ? ` (${t.autoBadge})` : ""}${r.deposits ? ` {${r.deposits}}` : ""}` : r.name, r.count, r.professors ? `${r.workers} ${r.professors.text}` : r.workers, r.water, r.techWater, r.processMW, text(r.totalMW), text(r.totalMWh)];
 
 for (const tg of result.targets) {
   const n = tg.outPerBuilding > 0 ? ` (${formatBuildings(tg.perDay / tg.outPerBuilding, lang, 2)})` : "";
@@ -125,7 +139,7 @@ const machineLines = Object.entries(result.machines).map(
 if (machineLines.length > 0) console.log(`${t.machinesTitle}\n${machineLines.join("\n")}\n`);
 
 if (vm.warnings.length > 0) console.log(vm.warnings.map((w) => `! ${w}`).join("\n") + "\n");
-if (vm.skippedChemicals) console.log(`! ${vm.skippedChemicals}\n`);
+if (vm.skippedChemicals) console.log(`! ${vm.skippedChemicals.label}\n`);
 
 console.log(`${t.buildingsTitle}`);
 console.log(

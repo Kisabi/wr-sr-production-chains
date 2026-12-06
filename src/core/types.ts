@@ -40,7 +40,8 @@ export interface Resource {
 
 export interface Building {
   id: string;
-  source: { kind: "vanilla" | "dlc" | "workshop"; path: string; dlc?: "dlc3" | "cwc"; workshopId?: string };
+  /** workshop: path = "<ITEM_ID>/<папка>/building.ini", folder — папка из $OBJECT_BUILDING, itemName — $ITEM_NAME. */
+  source: { kind: "vanilla" | "dlc" | "workshop"; path: string; dlc?: "dlc3" | "cwc" | "dlc5"; workshopId?: string; folder?: string; itemName?: string };
   /** waterTreatment — станция водоподготовки ($TYPE_WATER_TREATMENT): в цепочке производит drinking_water (core/water.ts). */
   kind: "factory" | "mine" | "waterTreatment" | "storage" | "station" | "other";
   typeToken: string;            // "TYPE_FACTORY", "TYPE_MINE_COAL", ...
@@ -50,6 +51,8 @@ export interface Building {
   names: { en?: string; ru?: string };
   icon?: string;
   workers: number;
+  /** $PROFESORS_NEEDED: работники с высшим образованием — часть полного штата, в выпуске не участвуют (core/staff.ts). Нет токена → нет поля. */
+  professors?: number;
   production: Flow[];
   consumption: Flow[];
   yearFactors?: {
@@ -64,6 +67,8 @@ export interface Building {
   };
   /** Скрыто как дубль (scripts/config/hidden-buildings.json): в выборе ведёт себя как obsolete. */
   hidden?: boolean;
+  /** Гужевое здание ($HORSE_WORKPLACE или префикс h_, scripts/config/horse-buildings.json): в автовыбор не берётся, пока не включена настройка. */
+  horse?: true;
   /** Переработка отходов: хоть один вход из scripts/config/waste-resources.json. В выборе по умолчанию — последним. */
   recycling?: true;
   /** workingNeeded — $WORKING_VEHICLES_NEEDED; miningSkill — навык машин, который добавляется к выпуску. */

@@ -1,5 +1,5 @@
 // Содержимое карточек при наведении: здание и машина.
-import { dlcName } from "../names";
+import { SourceBadges } from "./Badges";
 import { fill, type Dict } from "../../i18n";
 import type { BuildingCard, CardFlow, MachineCard, SkipInfo } from "../viewModel";
 import { HoverCard } from "./HoverCard";
@@ -66,16 +66,30 @@ export function BuildingCardView({ t, c, load }: { t: Dict; c: BuildingCard; loa
         <span class="hcard-title">
           <strong>{c.name}</strong>
           <span class="hcard-badges">
-            {c.dlc && <span class="badge">{dlcName(t, c.dlc)}</span>}
+            <SourceBadges t={t} dlc={c.dlc} horse={c.horse} />
             {c.recycling && <span class="recycle" aria-label={t.recycling}>♻</span>}
           </span>
         </span>
       </div>
+      {c.mod && <p class="hcard-row muted">{c.mod}</p>}
       <p class="hcard-row">
         <span class="hcard-svg"><WorkerIcon /></span>
         {t.cardWorkers}: <span class="num">{c.workers}</span>
       </p>
       {load && <p class="hcard-row">{load}</p>}
+      {c.deposits && c.deposits.length > 0 && (
+        <>
+          <p class="hcard-label">{t.cardDeposits}</p>
+          <ul class="hcard-flows hcard-deposits">
+            {c.deposits.map((d) => (
+              <li key={d.text}>
+                <span class="hcard-flow-name">{d.text}</span>
+                <span class="num">{d.output}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <p class="hcard-sub">{t.cardPerBuilding}</p>
       {c.outputs.length > 0 && (
         <>

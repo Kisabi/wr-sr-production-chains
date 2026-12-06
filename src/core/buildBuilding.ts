@@ -1,4 +1,5 @@
 import type { Token } from "./parseIni";
+import { horseByPrefix } from "./horse";
 import type { Building, BuildingWater, Flow } from "./types";
 
 export type BuildingSource = Building["source"];
@@ -42,6 +43,7 @@ const KNOWN_KEYS = new Set<string>([
   "NAME",
   "NAME_STR",
   "WORKERS_NEEDED",
+  "PROFESORS_NEEDED",
   "PRODUCTION",
   "CONSUMPTION",
   "CONSUMPTION_PER_SECOND",
@@ -53,6 +55,7 @@ const KNOWN_KEYS = new Set<string>([
   "PRODUCTION_SEWAGE_POLLUTION",
   "WATER_NOT_PRODUCE_SEWAGE_FROM_PRODUCTION",
   "WATERSEWAGE_DISABLE",
+  "HORSE_WORKPLACE",
   ...Object.keys(WORKER_FACTORS),
   ...Object.keys(LOADING_FIELDS),
 ]);
@@ -74,12 +77,20 @@ export function kindOf(typeToken: string): Building["kind"] {
   return "other";
 }
 
-/** id здания по источнику: vanilla:<файл без .ini>, dlc3:<папка>, workshop:<$ITEM_ID>. */
+/** id здания по источнику: vanilla:<файл без .ini>, dlc3:<папка>, workshop:<$ITEM_ID>/<папка> (в моде бывает несколько зданий). */
 export function buildingId(source: BuildingSource): string {
-  if (source.kind === "workshop") return `workshop:${source.workshopId ?? ""}`;
+  if (source.kind === "workshop") return `workshop:${source.workshopId ?? ""}/${source.folder ?? ""}`;
   const parts = source.path.split(/[\\/]/).filter(Boolean);
   if (source.kind === "dlc") return `${source.dlc ?? "dlc"}:${parts[parts.length - 2] ?? ""}`;
   return `vanilla:${(parts[parts.length - 1] ?? "").replace(/\.ini$/i, "")}`;
+}
+
+/**
+ * Здание с $PRODUCTION вида factory, mine или станция водоподготовки — кандидат в расчёт цепочек (SPEC, «Токены и поля»).
+ * Общий фильтр сборки данных (scripts/build-data.ts) и модов из браузера (core/workshop.ts).
+ */
+export function isProducingBuilding(b: Pick<Building, "kind" | "production">): boolean {
+  return (b.kind === "factory" || b.kind === "mine" || b.kind === "waterTreatment") && b.production.length > 0;
 }
 
 function fail(t: Token, what: string): never {
@@ -112,6 +123,7 @@ export function buildBuilding(tokens: Token[], source: BuildingSource): Building
   let nameId: number | undefined;
   let nameRaw: string | undefined;
   let workers = 0;
+  let professors: number | undefined;
   const production: Flow[] = [];
   const consumption: Flow[] = [];
   const yearFactors: NonNullable<Building["yearFactors"]> = {};
@@ -122,6 +134,7 @@ export function buildBuilding(tokens: Token[], source: BuildingSource): Building
   let workingNeeded: number | undefined;
   const storage: NonNullable<Building["storage"]> = [];
   const water: BuildingWater = {};
+  let horseToken = false;
 
   for (const t of tokens) {
     const k = t.key;
@@ -146,6 +159,9 @@ export function buildBuilding(tokens: Token[], source: BuildingSource): Building
         continue;
       case "WORKERS_NEEDED":
         workers = num(t, 0);
+        continue;
+      case "PROFESORS_NEEDED":
+        professors = num(t, 0);
         continue;
       case "PRODUCTION":
       case "CONSUMPTION": {
@@ -185,6 +201,9 @@ export function buildBuilding(tokens: Token[], source: BuildingSource): Building
       case "WATERSEWAGE_DISABLE":
         water.disabled = true;
         continue;
+      case "HORSE_WORKPLACE":
+        horseToken = true;
+        continue;
     }
 
     if (k in WORKER_FACTORS) {
@@ -211,8 +230,11 @@ export function buildBuilding(tokens: Token[], source: BuildingSource): Building
   }
 
   // Ключи в порядке интерфейса Building (SPEC), необязательные — только если есть.
+  const id = buildingId(source);
+  // Гужевое: $HORSE_WORKPLACE или префикс h_ (у модов только токен). Конфиг include/exclude — в сборке данных (core/horse.ts).
+  const horse = horseToken || horseByPrefix({ id, source });
   return {
-    id: buildingId(source),
+    id,
     source,
     kind: kindOf(typeToken),
     typeToken,
@@ -221,6 +243,7 @@ export function buildBuilding(tokens: Token[], source: BuildingSource): Building
     ...(nameRaw !== undefined && { nameRaw }),
     names: {},
     workers,
+    ...(professors !== undefined && { professors }),
     production,
     consumption,
     ...((yearFactors.production || yearFactors.consumption) && {
@@ -241,6 +264,7 @@ export function buildBuilding(tokens: Token[], source: BuildingSource): Building
       ...(Object.keys(loading).length > 0 && { loading: orderLoading(loading) }),
       totalAccuracy: hasLoading ? "estimate" : "exact",
     },
+    ...(horse && { horse: true as const }),
     ...(workingNeeded !== undefined && { vehicles: { workingNeeded } }),
     ...(storage.length > 0 && { storage }),
     ...(Object.keys(water).length > 0 && { water: orderWater(water) }),

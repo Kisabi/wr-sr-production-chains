@@ -1,14 +1,12 @@
 import type { ComponentChildren } from "preact";
 import { useId, useRef } from "preact/hooks";
-import { dlcName } from "../names";
 import { fill, type Dict } from "../../i18n";
 import type { BuildingNameMode } from "../settings";
 import type { Tab } from "../storage";
-import { RAW_POWER_MARK } from "../viewModel";
 import type { BuildingRow, Cell, FlowRow, SkipInfo, ViewModel, WarningItem } from "../viewModel";
 import { BuildingCardView, SkipCardView } from "./Cards";
 import { HoverCard } from "./HoverCard";
-import { RecycleBadge } from "./Badges";
+import { RecycleBadge, SourceBadges } from "./Badges";
 import { ProducerSelect } from "./ProducerSelect";
 import { BoltIcon, DropIcon, FactoryIcon, GaugeDemandIcon, GaugeFullIcon, Icon, WarnIcon, WorkerIcon } from "./Icon";
 
@@ -46,8 +44,8 @@ export function Summary({ t, vm }: { t: Dict; vm: ViewModel }) {
   return (
     <section aria-label={t.summaryTitle}>
       <div class="summary">
-        <Card icon={WorkerIcon} value={total.workers} label={t.summaryWorkers} />
-        <Card icon={BoltIcon} value={total.totalMW.text} unit={t.summaryPowerUnit} note={`${total.totalMWh.text.replace(RAW_POWER_MARK, "")} ${t.summaryPowerMWhUnit}`} label={t.summaryPower} hint={t.summaryPowerHint} />
+        <Card icon={WorkerIcon} value={total.workers} label={t.summaryWorkers} note={total.professors?.title} />
+        <Card icon={BoltIcon} value={total.totalMW.text} unit={t.summaryPowerUnit} note={`${total.totalMWh.text} ${t.summaryPowerMWhUnit}`} label={t.summaryPower} hint={t.summaryPowerHint} />
         <Card icon={DropIcon} value={vm.purified.total} unit={m3} label={t.summaryPurified} note={vm.purified.production} hint={vm.purified.hint} />
         <Card icon={DropIcon} value={total.sewage} unit={m3} label={t.summarySewage} note={fill(t.summarySewagePollution, { value: total.sewagePollution })} hint={t.summarySewageHint} />
         <Card icon={FactoryIcon} value={total.count} label={t.summaryBuildings} />
@@ -105,22 +103,51 @@ export function Tabs({ t, tab, onTab, children }: { t: Dict; tab: Tab; onTab: (t
 
 // --- Таблица ---------------------------------------------------------------
 
-const Num = ({ c }: { c: string | Cell }) =>
-  typeof c === "string" ? <td class="num">{c}</td> : <td class="num" title={c.title}>{c.text}</td>;
+/** grp — последняя колонка группы: справа тонкая вертикальная линия (`grp-end`, app.css). */
+const Num = ({ c, grp }: { c: string | Cell; grp?: boolean }) => {
+  const cls = grp ? "num grp-end" : "num";
+  return typeof c === "string" ? <td class={cls}>{c}</td> : <td class={cls} title={c.title}>{c.text}</td>;
+};
+
+/** Количество зданий: «×5» — знак умножения перед числом (для скринридера скрыт), чтобы читалось «×5 → выпуск …». «Итого» — сумма, без «×». */
+const CountCell = ({ c }: { c: string }) => (
+  <td class="num">
+    <span class="mul" aria-hidden="true">×</span>
+    {c}
+  </td>
+);
+
+/**
+ * Работники: число и, если есть люди с высшим образованием, мелкая вторая строка «+ 250» (у «Итого» — «в т. ч. 250»);
+ * полная фраза — в title и для скринридера (колонка узкая, фраза в неё не помещается).
+ */
+function WorkersCell({ r }: { r: BuildingRow }) {
+  const p = r.professors;
+  if (!p) return <Num c={r.workers} />;
+  return (
+    <td class="num" title={p.title}>
+      <span aria-hidden="true">{r.workers}<span class="num-sub">{p.text}</span></span>
+      <span class="sr-only">{r.id === null ? `${r.workers}, ${p.title}` : p.title}</span>
+    </td>
+  );
+}
 
 /**
  * Заголовок колонки: иконка (если есть) или короткое сокращение; полная подпись — в title и для скринридера.
  * num — колонка с числами: ширина по содержимому.
  */
-function Head({ label, hint, icon, svg, above, num = true }: { label: string; hint: string; icon?: string; svg?: () => preact.JSX.Element; above?: string; num?: boolean }) {
+function Head({ label, hint, icon, svg, above, stack, grp, num = true }: { label: string; hint: string; icon?: string; svg?: () => preact.JSX.Element; above?: string; stack?: boolean; grp?: boolean; num?: boolean }) {
   const S = svg;
   const pic = icon ? <Icon icon={icon} alt="" size={20} /> : S ? <span class="th-svg"><S /></span> : null;
-  // above: иконка над короткой подписью (электричество) — подпись различает колонки, иконка называет группу; ширина колонки не меняется.
+  // above: иконка над короткой подписью (электричество); stack: иконка (icon или svg) над подписью label (вода) — подпись
+  // различает колонки, иконка называет группу; ширина колонки не меняется.
+  const stacked = above !== undefined || stack === true;
+  const cls = [num ? "th-num" : "", grp ? "grp-end" : ""].filter(Boolean).join(" ") || undefined;
   return (
-    <th scope="col" title={hint} class={num ? "th-num" : undefined}>
-      <span class={above ? "th-head th-stack" : "th-head"} aria-hidden="true">
+    <th scope="col" title={hint} class={cls}>
+      <span class={stacked ? "th-head th-stack" : "th-head"} aria-hidden="true">
         {above && <Icon icon={above} alt="" size={18} />}
-        {pic ?? label}
+        {stack ? <>{pic}{label}</> : (pic ?? label)}
       </span>
       <span class="sr-only">{hint}</span>
     </th>
@@ -147,10 +174,10 @@ function ExactToggle({ t, r, resourceName, onExactRow }: { t: Dict; r: BuildingR
 
 function OutputCell({ t, r, resourceName, onExactRow }: { t: Dict; r: BuildingRow; resourceName: string; onExactRow: TableActions["onExactRow"] }) {
   const o = r.output;
-  if (!o) return <td />;
+  if (!o) return <td class="grp-end" />;
   const toggle = r.exactLoad !== undefined && r.resource !== undefined;
   return (
-    <td class="output">
+    <td class="output grp-end">
       {o.main.map((m, i) => (
         <span key={m.resource} class="out-main">
           <Icon icon={m.icon} alt={m.name} size={20} />
@@ -230,7 +257,7 @@ function BuildingName({ t, r, resourceName, iconOnly, onProducer, onResetProduce
               <span class="nc-name" title={r.name}>{r.name}</span>
             )}
             {r.recycling && <RecycleBadge t={t} />}
-            {r.dlc && <span class="badge">{dlcName(t, r.dlc)}</span>}
+            <SourceBadges t={t} dlc={r.dlc} horse={r.horse} />
             {auto && (
               <span class="badge badge-muted has-tip" title={auto.hint}>
                 {auto.badge}
@@ -267,10 +294,10 @@ export function BuildingsTable({ t, vm, nameMode, onProducer, onResetProducer, o
   const ic = vm.icons;
   const cells = (r: BuildingRow) => (
     <>
-      <Num c={r.workers} />
+      <WorkersCell r={r} />
       <Num c={r.water} />
       <Num c={r.techWater} />
-      <Num c={r.sewage} />
+      <Num c={r.sewage} grp />
       <Num c={r.processMW} />
       <Num c={r.totalMW} />
       <Num c={r.totalMWh} />
@@ -292,14 +319,15 @@ export function BuildingsTable({ t, vm, nameMode, onProducer, onResetProducer, o
           <tr>
             <th scope="col" class={iconOnly ? "th-name th-name-icon" : "th-name"}>{t.colBuilding}</th>
             <Head label={t.colCountShort} hint={t.colCountHint} />
-            <th scope="col" class="th-output" title={t.colOutput}>
+            <th scope="col" class="th-output grp-end" title={t.colOutput}>
               <span aria-hidden="true">{t.colOutputShort}</span>
               <span class="sr-only">{t.colOutput}</span>
             </th>
             <Head label={t.colWorkers} hint={t.colWorkersHint} icon={ic.workers} svg={WorkerIcon} />
-            <Head label={t.colDrinking} hint={t.colDrinkingHint} icon={ic.drinking} svg={DropIcon} />
-            <Head label={t.colTechnical} hint={t.colTechnicalHint} icon={ic.technical} svg={DropIcon} />
-            <Head label={t.colSewage} hint={t.colSewageHint} icon={ic.sewage} svg={DropIcon} />
+            {/* Вода — тот же формат, что у электричества: иконка сверху, короткая подпись под ней. */}
+            <Head label={t.colDrinkingShort} hint={t.colDrinkingHint} icon={ic.drinking} svg={DropIcon} stack />
+            <Head label={t.colTechnicalShort} hint={t.colTechnicalHint} icon={ic.technical} svg={DropIcon} stack />
+            <Head label={t.colSewageShort} hint={t.colSewageHint} icon={ic.sewage} svg={DropIcon} stack grp />
             {/* Три колонки электричества: иконка электричества из игры над короткой подписью единицы. */}
             <Head label={t.colProcessMWShort} hint={t.colProcessMWHint} above={ic.power} />
             <Head label={t.colTotalMWShort} hint={t.colTotalMWHint} above={ic.power} />
@@ -312,8 +340,14 @@ export function BuildingsTable({ t, vm, nameMode, onProducer, onResetProducer, o
             <tr key={r.id} class={i > 0 && (vm.buildings[i - 1]!.level !== r.level || vm.buildings[i - 1]!.treatment !== r.treatment) ? "lvl-start" : undefined}>
               <th scope="row" class={iconOnly ? "name name-icon" : "name"}>
                 <BuildingName t={t} r={r} resourceName={resName(r)} iconOnly={iconOnly} onProducer={onProducer} onResetProducer={onResetProducer} />
+                {r.deposits && (
+                  <small class="dep-breakdown" title={`${t.cardDeposits}: ${r.deposits}`}>
+                    <span class="sr-only">{t.cardDeposits}: </span>
+                    {r.deposits}
+                  </small>
+                )}
               </th>
-              <Num c={r.count} />
+              <CountCell c={r.count} />
               <OutputCell t={t} r={r} resourceName={resName(r)} onExactRow={onExactRow} />
               {cells(r)}
             </tr>
@@ -323,7 +357,7 @@ export function BuildingsTable({ t, vm, nameMode, onProducer, onResetProducer, o
           <tr>
             <th scope="row" class={iconOnly ? "name name-icon" : "name"}>{vm.total.name}</th>
             <Num c={vm.total.count} />
-            <td />
+            <td class="grp-end" />
             {cells(vm.total)}
           </tr>
         </tfoot>

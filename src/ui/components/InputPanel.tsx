@@ -2,12 +2,15 @@ import { useEffect, useId, useRef, useState } from "preact/hooks";
 import { fill, type Dict } from "../../i18n";
 import type { TargetMode } from "../storage";
 import { MAX_TARGETS, MIN_TARGETS, targetRaw, type TargetInput } from "../targets";
-import { dlcName } from "../names";
 import type { TargetProducerView } from "../viewModel";
-import { ChevronIcon, CollapseLeftIcon, Icon, PinIcon, SlidersIcon } from "./Icon";
-import { ResourcePicker, type ResourceGroupView } from "./ResourcePicker";
-import { RecycleBadge } from "./Badges";
+import { ChevronIcon, CollapseLeftIcon, FolderIcon, Icon, PinIcon, SlidersIcon } from "./Icon";
+import { chainSlotModel, slotTitleText, type ChainSlot } from "../chainsView";
+import { ChainBar, type ChainBarProps } from "./Chains";
+import type { ResourceGroupView } from "./ResourcePicker";
+import { ResourcePopover } from "./ResourcePopover";
+import { RecycleBadge, SourceBadges } from "./Badges";
 import { ProducerSelect } from "./ProducerSelect";
+import { DepositsBlock, type DepositsBlockProps } from "./Deposits";
 
 /** Общие поля панели (цели — отдельным списком). */
 export interface Inputs {
@@ -66,13 +69,17 @@ interface Props {
   id?: string;
   /** Кнопка «Свернуть»: фокус при открытии поверх схемы. */
   collapseRef?: { current: HTMLButtonElement | null };
+  /** Блок «Залежи по шахтам» под полем «Богатство залежей»; нет — блока нет (данные не загружены). */
+  deposits?: Omit<DepositsBlockProps, "t">;
+  /** Строка текущей цепочки под заголовком (v2, этап 2); нет — строки нет. */
+  chain?: Omit<ChainBarProps, "t">;
 }
 
 /**
  * Узкая полоса вместо панели на вкладке «Схема» (M6.3): кнопка «Параметры» и иконки целей (каждая тоже открывает панель).
  * Схема не меняет ширину при открытии: панель встаёт поверх неё.
  */
-export function PanelRail({ t, rows, labels, open, controls, onOpen, openRef }: {
+export function PanelRail({ t, rows, labels, open, controls, onOpen, openRef, chains }: {
   t: Dict;
   rows: TargetRowView[];
   /** Подписи целей по порядку rows: «Сталь 43,20 т/день». */
@@ -82,13 +89,23 @@ export function PanelRail({ t, rows, labels, open, controls, onOpen, openRef }: 
   controls: string;
   onOpen: () => void;
   openRef?: { current: HTMLButtonElement | null };
+  /** «Цепочки» — то же действие, что кнопка в строке текущей цепочки; точка — «изменено». */
+  chains?: { slot: ChainSlot; onOpen: () => void; openRef?: { current: HTMLButtonElement | null } };
 }) {
+  const chainSlot = chains ? chainSlotModel(chains.slot) : undefined;
+  const chainsLabel = chainSlot ? `${t.chainsOpen}: ${slotTitleText(chainSlot, t.chainUntitled)}` : "";
   return (
     <nav class="panel-rail" aria-label={t.panelTitle}>
       <button ref={openRef} type="button" class="rail-btn rail-open" aria-expanded={open} aria-controls={controls} title={t.panelOpen} onClick={onOpen}>
         <SlidersIcon />
         <span class="sr-only">{t.panelOpen}</span>
       </button>
+      {chains && (
+        <button ref={chains.openRef} type="button" class="rail-btn rail-chains" aria-haspopup="dialog" title={chainsLabel} aria-label={chainsLabel} onClick={chains.onOpen}>
+          <FolderIcon />
+          {chainSlot?.modified && <span class="chain-dot rail-dot" aria-hidden="true" />}
+        </button>
+      )}
       <ul class="rail-targets">
         {rows.map((row, i) => (
           <li key={row.key}>
@@ -106,7 +123,7 @@ const MODES: TargetMode[] = ["buildings", "perDay"];
 
 /**
  * Строка цели: иконка ресурса (кнопка, открывает выбор ресурса поповером), поле, переключатель «зданий | т/день»,
- * кнопка удаления; под ней — серая подсказка. Поповер закрывается выбором, Esc и щелчком мимо; фокус возвращается на кнопку.
+ * кнопка удаления; под ней — серая подсказка. Поповер — слой в <body> (ResourcePopover), закрывается выбором, Esc и щелчком мимо; фокус возвращается на кнопку.
  */
 function TargetRow(p: {
   t: Dict;
@@ -124,7 +141,6 @@ function TargetRow(p: {
   const { t, row } = p;
   const id = useId();
   const [open, setOpen] = useState(false);
-  const wrap = useRef<HTMLLIElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const byBuildings = row.input.targetMode === "buildings";
   const modeLabel = { buildings: t.modeBuildings, perDay: row.unitPerDay };
@@ -132,22 +148,14 @@ function TargetRow(p: {
   useEffect(() => {
     if (p.focusOnMount) btn.current?.focus();
   }, []);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => {
-      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", onDown);
-    return () => document.removeEventListener("pointerdown", onDown);
-  }, [open]);
-
-  const close = () => {
+  /** Закрыть поповер (он рисуется в <body>, слушатели — в нём); focusAnchor — вернуть фокус на кнопку-иконку. */
+  const close = (focusAnchor: boolean) => {
     setOpen(false);
-    btn.current?.focus();
+    if (focusAnchor) btn.current?.focus();
   };
 
   return (
-    <li ref={wrap} class="target-item">
+    <li class="target-item">
       <div class="target-row" role="group" aria-label={row.name}>
         <button
           ref={btn}
@@ -199,7 +207,7 @@ function TargetRow(p: {
                 <Icon icon={row.producer.icon} alt="" size={24} />
                 <span class="tp-name">{row.producer.name}</span>
                 {row.producer.recycling && <RecycleBadge t={t} />}
-                {row.producer.dlc && <span class="badge">{dlcName(t, row.producer.dlc)}</span>}
+                <SourceBadges t={t} dlc={row.producer.dlc} horse={row.producer.horse} />
               </span>
             )}
             {row.overridden && (
@@ -217,31 +225,18 @@ function TargetRow(p: {
         </div>
       )}
       {open && (
-        <div
+        <ResourcePopover
+          t={t}
           id={`${id}-pop`}
-          class="target-pop"
-          role="dialog"
-          aria-label={t.inputResource}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              e.preventDefault();
-              e.stopPropagation();
-              close();
-            }
+          anchor={btn}
+          groups={p.groups}
+          value={row.input.resource}
+          onPick={(r) => {
+            p.onResource(r);
+            close(true);
           }}
-        >
-          <ResourcePicker
-            t={t}
-            label={t.inputResource}
-            groups={p.groups}
-            value={row.input.resource}
-            autoFocus
-            onChange={(r) => {
-              p.onResource(r);
-              close();
-            }}
-          />
-        </div>
+          onClose={close}
+        />
       )}
     </li>
   );
@@ -253,12 +248,15 @@ function NumberField(p: {
   invalid?: boolean;
   hint?: string;
   attrs: { min?: string; max?: string; step: string; inputMode: "decimal" | "numeric" };
+  /** Единица справа внутри поля («%»). */
+  suffix?: string;
   onInput: (v: string) => void;
 }) {
   const id = useId();
   return (
     <div class="field">
       <label for={id}>{p.label}</label>
+      <span class={p.suffix ? "input-suffix" : undefined}>
       <input
         id={id}
         type="number"
@@ -271,6 +269,8 @@ function NumberField(p: {
         aria-describedby={p.hint ? `${id}-hint` : undefined}
         onInput={(e) => p.onInput((e.currentTarget as HTMLInputElement).value)}
       />
+      {p.suffix && <span class="suffix" aria-hidden="true">{p.suffix}</span>}
+      </span>
       {p.hint && <small id={`${id}-hint`}>{p.hint}</small>}
     </div>
   );
@@ -316,6 +316,8 @@ export function InputPanel(p: Props) {
           <ChevronIcon />
         </button>
       </div>
+      {/* Вне свёртываемого тела: на узком экране строка видна и у свёрнутой панели. */}
+      {p.chain && <ChainBar t={t} {...p.chain} />}
       <form id={bodyId} class="panel-body" noValidate onSubmit={(e) => e.preventDefault()}>
         <fieldset class="field targets">
           <legend class="field-label">{t.targetsTitle}</legend>
@@ -355,9 +357,10 @@ export function InputPanel(p: Props) {
         <div class="field-row">
           <NumberField label={t.inputYear} value={inputs.year} invalid={invalid.year}
             attrs={{ step: "1", inputMode: "numeric" }} onInput={(year) => p.onInputs({ year })} />
-          <NumberField label={t.inputQuality} value={inputs.quality} invalid={invalid.quality} hint={t.inputQualityHint}
+          <NumberField label={t.inputQuality} suffix="%" value={inputs.quality} invalid={invalid.quality} hint={t.inputQualityHint}
             attrs={{ min: "0", max: "100", step: "any", inputMode: "decimal" }} onInput={(quality) => p.onInputs({ quality })} />
         </div>
+        {p.deposits && <DepositsBlock t={t} {...p.deposits} />}
         {status && <p class="status muted">{status}</p>}
       </form>
     </aside>

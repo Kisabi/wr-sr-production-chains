@@ -1,4 +1,5 @@
 import type { Building } from "./types";
+import { staff } from "./staff";
 import { WATER_PER_WORKER_DAY, workersWaterPerDay } from "./water";
 
 export { WATER_PER_WORKER_DAY };
@@ -29,7 +30,8 @@ export interface BuildingPower {
  */
 export function buildingPower(b: Building): BuildingPower {
   const processMW = b.electricity.processMW;
-  const baseMW = b.workers * BASE_MW_PER_WORKER * b.electricity.workerFactors.living;
+  // Базовая мощность — от всех людей здания (работники + с высшим образованием).
+  const baseMW = staff(b) * BASE_MW_PER_WORKER * b.electricity.workerFactors.living;
   const loadingMW = 0;
   const maxMW = processMW + baseMW + loadingMW;
   return {
