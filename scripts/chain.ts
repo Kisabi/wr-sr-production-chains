@@ -1,17 +1,21 @@
 // Консольная сверка с игрой: то же, что таблица «Здания» + импорт + излишки на сайте.
 // Использование: npm run chain -- <res>:<значение>[b] [<res>:<значение>[b] ...] [год=1960] [качество%=100] [--en]
-//   [--machines <vehicleId>:<count>] [--water-quality <%>] [--chemicals] [--fixed]
+//   [--machines <vehicleId>:<count>] [--water-quality <%>] [--chemicals] [--fixed] [--raw|--exclude-raw] [--exact-load]
+// Умолчания — те же, что на сайте (одно место: ui/storage.ts, ui/settings.ts, ui/chainInput.ts): год 1960, богатство залежей 60 %,
+// «Исключить сырьё» вкл. (--raw — строить и сырьё), «Без излишков» выкл. (--exact-load), качество скважин 90 %, выбор «меньше всего работников».
 // Суффикс b — зданий, без суффикса — т/день; все цели считаются одной цепочкой (общий спрос, одно округление).
 // Старый формат «<resourceId> <тонн/день> [год] [качество%]» тоже работает.
 // --machines задаёт технику всем карьерам цепочки (без него — по умолчанию: все слоты Э-10011Д).
 // Вода — как на сайте по умолчанию: станции очистки в цепочке, их химикаты не учитываются (--chemicals — учитываются,
 // как при выключенном «Исключить потребление ресурсов очистки»), качество скважин 90 %.
-// Здание для ресурса — как на сайте по умолчанию: «меньше всего рабочих»; --fixed — фиксированное умолчание.
+// Здание для ресурса — как на сайте по умолчанию: «меньше всего работников»; --fixed — фиксированное умолчание.
 // Залежи по шахтам: dep:<здание>=<N>x<%>[,<N>x<%>...] и rest:<здание>=<%> (как на панели сайта).
-import { readFileSync } from "node:fs";
+// Режим ресурса: have:<ресурс>=<N|all> — «Уже есть» (т/день, м³/сут.), import:<ресурс> — «Импорт».
+// Статистика сохранения: --stats <путь к stats.ini> — как включённое «Уже есть» из статистики на сайте (остаток P − S − E за 365 дней
+// у всех ресурсов; --stats-export-free — P − S); have:/import: из строки — ручные записи, они главнее.
+import { openAsBlob, readFileSync } from "node:fs";
 import {
   calculateChain,
-  DEFAULT_WELL_QUALITY,
   outputPerBuilding,
   producersOf,
   selectedProducer,
@@ -22,6 +26,13 @@ import {
   type MachineChoice,
 } from "../src/core";
 import { dicts, fill, type Lang } from "../src/i18n";
+import { baselineInput, buildChainInput } from "../src/ui/chainInput";
+import { emptySettings } from "../src/ui/settings";
+import type { ResourceModes } from "../src/ui/targets";
+import { statsLayer } from "../src/ui/stats/fill";
+import { readStatsBlob } from "../src/ui/stats/load";
+import { statsDateText } from "../src/ui/stats/view";
+import { DEFAULT_EXACT_LOAD, DEFAULT_EXCLUDE_RAW, DEFAULT_EXCLUDE_TREATMENT_CHEMICALS } from "../src/ui/storage";
 import { checkSchema } from "../src/ui/data";
 import { formatBuildings, formatTons } from "../src/ui/format";
 import { parseChainArgs } from "./lib/chainArgs";
@@ -38,16 +49,29 @@ function fail(message: string): never {
 const usage =
   "Использование: npm run chain -- <res>:<значение>[b] [<res>:<значение>[b] ...] [год] [качество%] [--en] [--machines <vehicleId>:<count>] [--water-quality <%>] [--chemicals] [--fixed]\n" +
   "  b — зданий, без суффикса — т/день. Старый формат: <res> <тонн/день> [год] [качество%].\n" +
-  "  Залежи: dep:<здание>=<N>x<%>[,<N>x<%>...] rest:<здание>=<%>, например dep:vanilla:bauxite_mine=2x80,1x40 rest:vanilla:bauxite_mine=60.";
+  "  Залежи: dep:<здание>=<N>x<%>[,<N>x<%>...] rest:<здание>=<%>, например dep:vanilla:bauxite_mine=2x80,1x40 rest:vanilla:bauxite_mine=60.\n" +
+  "  Режим ресурса: have:<ресурс>=<N|all> («Уже есть», т/день), import:<ресурс> («Импорт»), например have:bauxite=50 import:chemicals.\n" +
+  "  Статистика сохранения: --stats <путь к stats.ini> [--stats-export-free] — «Уже есть» из остатка за 365 дней.";
 const args = process.argv.slice(2);
 const lang: Lang = args.includes("--en") ? "en" : "ru";
 let machinesArg: string | undefined;
 let waterQualityArg: string | undefined;
-const chemicals = args.includes("--chemicals");
-const producerMode = args.includes("--fixed") ? "fixed" : "minWorkers";
+let statsArg: string | undefined;
+const statsExportFree = args.includes("--stats-export-free");
+const defaults = emptySettings();
+const excludeTreatmentChemicals = args.includes("--chemicals") ? false : DEFAULT_EXCLUDE_TREATMENT_CHEMICALS;
+const chemicals = !excludeTreatmentChemicals;
+const producerMode = args.includes("--fixed") ? "fixed" : defaults.producerMode;
+const excludeRaw = args.includes("--raw") ? false : args.includes("--exclude-raw") ? true : DEFAULT_EXCLUDE_RAW;
+const exactLoad = args.includes("--exact-load") ? true : DEFAULT_EXACT_LOAD;
 const positional: string[] = [];
 for (let i = 0; i < args.length; i++) {
-  if (args[i] === "--en" || args[i] === "--chemicals" || args[i] === "--fixed") continue;
+  if (["--en", "--chemicals", "--fixed", "--raw", "--exclude-raw", "--exact-load", "--stats-export-free"].includes(args[i]!)) continue;
+  if (args[i] === "--stats") {
+    statsArg = args[++i];
+    if (statsArg === undefined) fail(`после --stats нужен путь к stats.ini.\n${usage}`);
+    continue;
+  }
   if (args[i] === "--water-quality") {
     waterQualityArg = args[++i];
     if (waterQualityArg === undefined) fail(`после --water-quality нужно число 0–100.\n${usage}`);
@@ -79,10 +103,20 @@ for (const [id, d] of Object.entries(parsed.args.deposits)) {
   }
   deposits[id] = { groups: d.groups.map((g) => ({ count: g.count, quality: g.quality / 100 })), ...(d.rest !== undefined ? { rest: d.rest / 100 } : {}) };
 }
+// Режимы ресурсов: ресурс должен быть в data.json; в UI-форме — строки полей, как в хранилище сайта.
+const modes: ResourceModes = {};
+for (const [r, v] of Object.entries(parsed.args.existing)) {
+  if (!data.resources[r]) fail(`have:${r}: такого ресурса нет в data.json.\nРесурсы: ${Object.keys(data.resources).sort().join(", ")}`);
+  modes[r] = { mode: "existing", amount: v === "all" ? "" : String(v), all: v === "all" };
+}
+for (const r of parsed.args.imports) {
+  if (!data.resources[r]) fail(`import:${r}: такого ресурса нет в data.json.\nРесурсы: ${Object.keys(data.resources).sort().join(", ")}`);
+  modes[r] = { mode: "import" };
+}
 for (const tg of parsed.args.targets) {
   if (!producible.includes(tg.resource)) fail(`у ресурса «${tg.resource}» нет производителя.\nРесурсы: ${producible.join(", ")}`);
 }
-const waterQuality = waterQualityArg === undefined ? DEFAULT_WELL_QUALITY * 100 : Number(waterQualityArg);
+const waterQuality = waterQualityArg === undefined ? defaults.water.quality : Number(waterQualityArg);
 if (!(waterQuality >= 0 && waterQuality <= 100)) fail(`--water-quality: 0–100 %, получено «${waterQualityArg}»`);
 
 // --machines vanilla:service_caterpilar_big:3 — id машины сам содержит «:», поэтому делим по последнему.
@@ -109,8 +143,35 @@ const targets = parsed.args.targets.map((tg) => {
   return { resource: tg.resource, perDay: tg.value * out };
 });
 
-const result = calculateChain(data, { targets, year, quality: quality / 100, recipe, imports: [], machines, water: { treat: true, quality: waterQuality / 100, skipTreatmentConsumables: !chemicals }, producerMode, deposits });
-const vm = toViewModel(result, data, lang);
+const settings = { ...defaults, machines: machines ?? defaults.machines, water: { ...defaults.water, quality: waterQuality }, producerMode };
+const chainState = { targets, year, quality: quality / 100, settings, recipe, excludeRaw, exactLoad, excludeTreatmentChemicals, deposits };
+const run = (m: ResourceModes, layer?: Record<string, number>) => calculateChain(data, buildChainInput({ ...chainState, modes: m, stats: layer }));
+// --stats: слой «Уже есть» из статистики под ручными записями (как на сайте при включённом автозаполнении).
+let stats: Record<string, number> | undefined;
+let statsLines: string[] = [];
+if (statsArg !== undefined) {
+  let blob: Blob;
+  try {
+    blob = await openAsBlob(statsArg);
+  } catch {
+    fail(`--stats: не удалось открыть «${statsArg}»`);
+  }
+  const st = await readStatsBlob(blob, new Set(Object.keys(data.resources)));
+  if (st.kind === "notStats") fail(`--stats: ${dicts[lang].statsErrNotStats}`);
+  if (st.kind === "empty") fail(`--stats: ${dicts[lang].statsErrEmpty}`);
+  const s = st.summary;
+  stats = statsLayer(s, statsExportFree);
+  const tt = dicts[lang];
+  statsLines = [
+    `${fill(tt.statsAsOf, { date: statsDateText(s.last, lang), file: statsArg })}; ${fill(tt.statsPeriod, { days: s.days, records: s.records })}${statsExportFree ? `; ${tt.statsExportFree}` : ""}`,
+    ...(s.short ? [fill(tt.statsShort, { days: s.days })] : []),
+    ...[...s.unknownBlocks.map((b) => fill(tt.statsUnknownBlock, { name: b })), ...s.unknownResources.map((r) => fill(tt.statsUnknownResource, { id: r }))],
+  ];
+}
+const result = run(modes, stats);
+// «Не учтено × N»: тот же расчёт с «Производить» у всех ресурсов.
+const baseline = Object.keys(modes).length > 0 || Object.keys(stats ?? {}).length > 0 ? calculateChain(data, baselineInput(chainState, result)) : undefined;
+const vm = toViewModel(result, data, lang, { modes, ...(stats ? { stats } : {}), ...(baseline ? { baseline } : {}) });
 const t = dicts[lang];
 
 const text = (c: string | Cell) => (typeof c === "string" ? c : c.text);
@@ -128,7 +189,9 @@ for (const tg of result.targets) {
 }
 console.log(`Год ${year}, качество ${quality} %`);
 console.log(`Вода: качество скважин ${waterQuality} %, химикаты очистки ${chemicals ? "учтены" : "не учтены"}`);
-console.log(`Выбор здания: ${producerMode === "fixed" ? "фиксированный" : "меньше всего рабочих"}`);
+console.log(`Исключить сырьё: ${excludeRaw ? "да" : "нет"}, без излишков: ${exactLoad ? "да" : "нет"}`);
+console.log(`Выбор здания: ${producerMode === "fixed" ? "фиксированный" : "меньше всего работников"}`);
+for (const l of statsLines) console.log(l);
 console.log(`data.json: сборка ${data.gameBuild || "?"}, ${data.generatedAt}\n`);
 
 const machineLines = Object.entries(result.machines).map(
@@ -145,18 +208,31 @@ console.log(`${t.buildingsTitle}`);
 console.log(
   table([t.colBuilding, t.colCount, t.colWorkers, t.colDrinking, t.colTechnical, t.colProcessMW, t.colTotalMW, t.colTotalMWh], [...vm.buildings.map(bRow), bRow(vm.total)]),
 );
+if (vm.notCounted) console.log(`${fill(t.notCountedRow, { n: vm.notCounted.count })}: ${vm.notCounted.items.map((x) => `${x.name} [${x.id}] × ${x.count}`).join(", ")}`);
 console.log(`≥ — ${t.summaryPowerHint}`);
 
 for (const [title, rows] of [
+  ...(excludeRaw ? ([[t.rawInputsTitle, vm.rawInputs]] as const) : []),
   [t.importsTitle, vm.imports],
   [t.surplusTitle, vm.surplus],
 ] as const) {
   console.log(`\n${title}`);
   if (rows.length === 0) console.log(`  ${t.none}`);
   const w = Math.max(...rows.map((r) => `${r.name} [${r.resource}]`.length), 0);
-  for (const r of rows) console.log(`  ${`${r.name} [${r.resource}]`.padEnd(w)}  ${r.perDay.padStart(10)} ${r.unit}`);
+  for (const r of rows) console.log(`  ${`${r.name} [${r.resource}]`.padEnd(w)}  ${r.perDay.padStart(10)} ${r.unit}${r.reasonText ? `  (${r.reasonText})` : ""}`);
+}
+// «Уже есть» с источником: вручную (have:) или из статистики (--stats).
+const existingRows = vm.resources.filter((r) => r.existing);
+if (existingRows.length > 0) {
+  console.log(`\n${t.existingTitle}`);
+  const w = Math.max(...existingRows.map((r) => `${r.name} [${r.resource}]`.length));
+  for (const r of existingRows) {
+    const e = r.existing!;
+    const value = e.all ? t.resAllLabel : `${e.used} ${r.unit}`;
+    console.log(`  ${`${r.name} [${r.resource}]`.padEnd(w)}  ${value}  (${e.src === "stats" ? t.resSrcStats : t.resSrcManual}${e.sub ? `; ${e.sub}` : ""})`);
+  }
 }
 
 console.log(`
-${t.waterTitle}`);
+${t.howGroupWater}`);
 for (const line of vm.water.lines) console.log(`  ${line}`);

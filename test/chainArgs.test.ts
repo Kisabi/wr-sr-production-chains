@@ -17,16 +17,16 @@ describe("parseChainArgs", () => {
   it("несколько целей, год и качество", () => {
     expect(parseChainArgs(["steel:2b", "ecomponents:1b", "2053"])).toEqual({
       ok: true,
-      args: { targets: [{ resource: "steel", mode: "buildings", value: 2 }, { resource: "ecomponents", mode: "buildings", value: 1 }], year: 2053, quality: 100, deposits: {} },
+      args: { targets: [{ resource: "steel", mode: "buildings", value: 2 }, { resource: "ecomponents", mode: "buildings", value: 1 }], year: 2053, quality: 60, deposits: {}, existing: {}, imports: [] },
     });
     expect(parseChainArgs(["steel:10", "2053", "80"])).toMatchObject({ ok: true, args: { year: 2053, quality: 80 } });
   });
   it("старый формат «<res> <т/день> [год] [качество]» работает", () => {
     expect(parseChainArgs(["steel", "43.2", "1970", "90"])).toEqual({
       ok: true,
-      args: { targets: [{ resource: "steel", mode: "perDay", value: 43.2 }], year: 1970, quality: 90, deposits: {} },
+      args: { targets: [{ resource: "steel", mode: "perDay", value: 43.2 }], year: 1970, quality: 90, deposits: {}, existing: {}, imports: [] },
     });
-    expect(parseChainArgs(["steel", "5"])).toMatchObject({ ok: true, args: { year: 1960, quality: 100 } });
+    expect(parseChainArgs(["steel", "5"])).toMatchObject({ ok: true, args: { year: 1960, quality: 60 } });
   });
   it("ошибки", () => {
     expect(parseChainArgs([])).toMatchObject({ ok: false });
@@ -45,7 +45,7 @@ describe("залежи: dep: и rest:", () => {
       ok: true,
       args: {
         targets: [{ resource: "rawbauxite", mode: "perDay", value: 100 }], year: 1960, quality: 50,
-        deposits: { "vanilla:bauxite_mine": { groups: [{ count: 2, quality: 80 }, { count: 1, quality: 40 }], rest: 60 } },
+        deposits: { "vanilla:bauxite_mine": { groups: [{ count: 2, quality: 80 }, { count: 1, quality: 40 }], rest: 60 } }, existing: {}, imports: [],
       },
     });
   });

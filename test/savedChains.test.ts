@@ -49,6 +49,7 @@ const state = (patch: Partial<ChainSnapshotState> = {}): ChainSnapshotState => (
   ],
   recipe: { steel: "vanilla:steel_mill_v2" },
   exactLoadByResource: { steel: true },
+  modeByResource: {},
   excludeRaw: false,
   exactLoad: false,
   excludeTreatmentChemicals: true,
@@ -84,7 +85,7 @@ describe("снимок", () => {
   it("состояние разбирается существующими парсерами хранилища: те же формы, что в targets.v2 и wrsr-chains:v1", () => {
     const st = state();
     const chain = parseChain(JSON.stringify({ targets: st.targets, recipe: st.recipe, exactLoad: st.exactLoadByResource }));
-    expect(chain).toEqual({ targets: st.targets, recipe: st.recipe, exactLoad: st.exactLoadByResource });
+    expect(chain).toEqual({ targets: st.targets, recipe: st.recipe, exactLoad: st.exactLoadByResource, modes: st.modeByResource });
     const v1 = parseSaved(JSON.stringify({ year: st.year, quality: st.quality, excludeRaw: st.excludeRaw, exactLoad: st.exactLoad, excludeTreatmentChemicals: st.excludeTreatmentChemicals, deposits: st.deposits }));
     expect(chainStateOf(v1, chain)).toEqual(st);
   });
@@ -295,7 +296,7 @@ describe("действия", () => {
 });
 
 describe("«изменено»", () => {
-  const v1: Saved = { lang: "ru", theme: "dark", tab: "table", showWater: false, year: "1975", quality: "70", excludeRaw: false, exactLoad: false, excludeTreatmentChemicals: true, deposits: state().deposits };
+  const v1: Saved = { lang: "ru", theme: "dark", tab: "buildings", showWater: false, year: "1975", quality: "70", excludeRaw: false, exactLoad: false, excludeTreatmentChemicals: true, deposits: state().deposits };
   const chain = { targets: state().targets, recipe: state().recipe, exactLoad: state().exactLoadByResource };
   const saved = makeSnapshot(chainStateOf(v1, chain), "A", ctx()).state;
 
@@ -338,7 +339,7 @@ describe("загрузка в хранилище", () => {
       lang: "en", theme: "dark", tab: "scheme", showWater: true, schemePanelCollapsed: false, machines: { m: { vehicleId: "v", count: 2 } },
       year: "1975", quality: "70", excludeRaw: false, exactLoad: false, excludeTreatmentChemicals: true, deposits: s.state.deposits, currentChainId: s.id,
     });
-    expect(parseChain(targetsV2)).toEqual({ targets: s.state.targets, recipe: s.state.recipe, exactLoad: s.state.exactLoadByResource });
+    expect(parseChain(targetsV2)).toEqual({ targets: s.state.targets, recipe: s.state.recipe, exactLoad: s.state.exactLoadByResource, modes: s.state.modeByResource });
     // и обратно: v1 + targets.v2 → то же состояние, что в снимке
     expect(chainStateOf(parseSaved(JSON.stringify(next)), parseChain(targetsV2))).toEqual(s.state);
     expect(parseSaved(JSON.stringify(next)).currentChainId).toBe(s.id);

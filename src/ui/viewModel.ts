@@ -1,6 +1,7 @@
 // ChainResult → готовые к показу строки. Без DOM: используется сайтом и scripts/chain.ts.
 import {
   buildingFlows,
+  buildingPower,
   DRINKING_WATER,
   isWaterTreatment,
   outputWorkers,
@@ -12,20 +13,32 @@ import {
   SEWAGE,
   TECH_WATER,
   vehiclesFor,
+  WASTE_KIND_RESOURCE,
+  WASTE_KINDS,
+  WASTE_MIXED,
+  WASTE_TOXIC,
+  WASTE_UNKNOWN,
+  type AutoCandidate,
   type AutoPick,
+  AUTO_PEOPLE_TOLERANCE,
   type Building,
   type ChainBuildingRow,
   type ChainBuildingTotals,
   type ChainResult,
   type ChainWarning,
   type Deposits,
+  type ImportReason,
   type GameData,
   type MachineChoice,
   type ResourcePerDay,
+  type WasteAmounts,
+  type WasteComposition,
+  type WasteShareKey,
 } from "../core";
 import { dicts, fill, type DictKey, type Lang } from "../i18n";
-import { DASH, formatInt, formatMW, formatMWh, formatNumber, formatPercent, formatTons, formatTonsCompact, formatWater, formatWaterOrDash } from "./format";
+import { DASH, formatBuildings, formatInt, formatMW, formatMWh, formatNumber, formatPercent, formatTons, formatTonsCompact, formatWasteTons, formatWastePercent, formatWater, formatWaterOrDash } from "./format";
 import { buildingLabels, type Dlc, isSelectable, perDayUnit, resourceName, shortUnit, vehicleName } from "./names";
+import type { ResourceModes } from "./targets";
 import { buildingLevels } from "./levels";
 import { depositBreakdown, depositLines, type DepositLine } from "./deposits";
 
@@ -82,8 +95,14 @@ export interface BuildingRow {
   water: string;
   /** Техническая вода (вход water), м³/день; ноль — «—». */
   techWater: string;
+  /** Вода всего (питьевая + техническая), м³/день; ноль — «—». Колонка таблицы «Кратко». */
+  waterTotal: string;
+  /** Подсказка ячейки «вода» («Кратко»): «питьевая X + техн. Y м³/сут.»; воды нет — нет поля (2.2c, итерация 4). */
+  waterTotalTitle?: string;
   /** Стоки, м³/день (по гайду, не проверено в игре). */
   sewage: string;
+  /** Подсказка ячейки стоков: загрязнённость; стоков нет — нет поля (2.2c, итерация 4). */
+  sewageTitle?: string;
   /** Загрязнённость стоков, «74 %»; нет — «—». */
   sewagePollution: string;
   processMW: string;
@@ -101,6 +120,84 @@ export interface BuildingRow {
   deposits?: string;
   /** Карточка при наведении; есть, если в toViewModel передан ViewOptions.flow. */
   card?: BuildingCard;
+  /** Ресурс строки частично покрыт «Уже есть»: сколько и откуда (метка в ячейке «Выпуск»). */
+  existingTag?: { value: string; src: "stats" | "manual" };
+}
+
+/** Строка состава контейнера: вид мусора (название и иконка — ресурса игры) или «не определён». */
+export interface WasteKindRow {
+  kind: WasteShareKey;
+  name: string;
+  icon?: string;
+  /** т/день; < 0,005 — «< 0,01». */
+  text: string;
+  /** Доля в этом контейнере, «50 %». */
+  share: string;
+}
+
+/** Мусор одного контейнера (смешанный или опасный): т/день и состав только этого контейнера (сумма = значение). */
+export interface WasteAmountView {
+  /** т/день; ноль — «—». */
+  text: string;
+  value: number;
+  /** Пусто — мусора нет. */
+  composition: WasteKindRow[];
+}
+
+/** Строка таблицы панели «Мусор»: здание цепочки (метки — как в основной таблице). */
+export interface WasteRow {
+  id: string;
+  name: string;
+  title?: string;
+  icon?: string;
+  dlc?: Dlc;
+  horse?: boolean;
+  recycling?: boolean;
+  count: string;
+  mixed: WasteAmountView;
+  hazardous: WasteAmountView;
+  /** Смешанные + опасные, т/день. */
+  total: string;
+  totalValue: number;
+  /** Доля здания в мусоре цепочки (смешанные + опасные), «45,5 %»; мусора в цепочке нет — «—». */
+  share: string;
+  /** Полоса «Доля» (2.2c, итерация 4): длина √(итого здания / максимум таблицы), поделена на смешанные и опасные. */
+  bar: WasteBar;
+}
+
+/**
+ * Полоса «Доля» во вкладке «Мусор»: части длины полосы (0–1) — смешанные и опасные. У здания длина = √(значение / максимум
+ * таблицы), как толщина лент схемы; у «Итого» — состав во всю ширину (сумма 1). Процент рядом — линейная доля от итога.
+ */
+export interface WasteBar {
+  mixed: number;
+  hazardous: number;
+}
+
+/** Строка группы «Хранение скота»: ресурс и максимум в день («до 0,11»). */
+export interface LivestockRow {
+  resource: string;
+  name: string;
+  icon?: string;
+  text: string;
+}
+
+/** Панель «Мусор»: две итоговые карточки (по всей цепочке) и таблица по зданиям. */
+export interface WasteView {
+  unit: string;
+  mixedName: string;
+  mixedIcon?: string;
+  hazardousName: string;
+  hazardousIcon?: string;
+  /** Итог цепочки по контейнерам (состав — по всей цепочке). */
+  mixed: WasteAmountView;
+  hazardous: WasteAmountView;
+  /** Здания по убыванию «Итого»; нулевые — тоже (скрываются в интерфейсе, visibleWasteRows). */
+  rows: WasteRow[];
+  /** Строка «Итого»: полоса итога — части смешанных и опасных, вместе 100 %. */
+  total: { count: string; mixed: string; hazardous: string; total: string; bar: WasteBar };
+  /** От хранения скота (максимум при полном складе, в итоги не входит); нет скота в цепочке — нет поля. */
+  livestock?: { bio: string; bioName: string; bioIcon?: string; fertiliser: string; fertiliserName: string; fertiliserIcon?: string; rows: LivestockRow[] };
 }
 
 /** Ресурс в карточке здания: «12,00 т» на одно здание в день. */
@@ -131,6 +228,14 @@ export interface BuildingCard {
   mod?: string;
   /** Люди одного здания (из ini): «400» или «400 + 250 с высшим образованием». */
   workers: string;
+  /** Работники без людей с высшим образованием, «400» (2.2c: высшее образование — отдельной строкой). */
+  workersPlain: string;
+  /** Люди с высшим образованием, «250»; нет — нет поля. */
+  professors?: string;
+  /** Вода работникам одного здания, «1,60 м³/сут.»; 0 — нет поля. */
+  workersWater?: string;
+  /** Электричество всего (процесс + базовое) одного здания, «0,75 МВт». */
+  totalMW: string;
   /** На одно здание в день при годе, качестве и технике расчёта. */
   outputs: CardFlow[];
   inputs: CardFlow[];
@@ -194,6 +299,33 @@ export interface ProducerPick {
   machines?: { count: number; name: string; icon?: string };
   /** Характеристики здания для карточки рядом со списком (нет данных расчёта — нет карточки). */
   card?: BuildingCard;
+  /** Справа в пункте (2.2c): работники числом, «+ 250» с высшим образованием, выпуск ресурса одним зданием в день. */
+  side?: PickSide;
+}
+
+/** Правая часть пункта списка зданий: работники и выпуск в день (2.2c). */
+export interface PickSide {
+  workers: string;
+  professors?: string;
+  output?: { resource: string; name: string; icon?: string; text: string };
+}
+
+/**
+ * Работники и выпуск ресурса одним зданием в день — для любого списка выбора здания (производитель, «Добавить шахту…»).
+ * resource — какой выход показывать (нет — первый выход здания); flow нет (год не введён) — без выпуска.
+ */
+export function pickSide(data: GameData, id: string, resource: string | undefined, flow: CardFlowOptions | undefined, lang: Lang): PickSide | undefined {
+  const b = data.buildings[id];
+  if (!b) return undefined;
+  const prof = professorsOf(b);
+  const r = resource ?? b.production[0]?.resource;
+  let output: PickSide["output"];
+  if (flow && r !== undefined) {
+    const m = resolveMachines(data, id, flow.machines?.[id]);
+    const v = buildingFlows(b, { year: flow.year, quality: restQuality(b, flow.quality, flow.deposits), machineSkill: m?.skillTotal ?? 0, noWorkers: m?.noWorkers ?? false, wellQuality: flow.wellQuality }).outputs.get(r) ?? 0;
+    if (v > 0) output = { resource: r, name: resourceName(data, r, lang), icon: data.resources[r]?.icon, text: `${formatTons(v, lang)} ${shortUnit(data, r, lang)}` };
+  }
+  return { workers: formatInt(outputWorkers(b), lang), ...(prof > 0 ? { professors: formatInt(prof, lang) } : {}), ...(output ? { output } : {}) };
 }
 
 /** Иконки заголовков колонок (пути относительно public); нет — пиктограмма SVG. */
@@ -212,6 +344,95 @@ export interface FlowRow {
   /** «т/день» или «м³/день» — по unit ресурса. */
   unit: string;
   icon?: string;
+  /** Импорт: причина и её текст («выбрано», «нет производителя», …). */
+  reason?: ImportReason;
+  reasonText?: string;
+}
+
+/** Строка блока «Уже есть»: сколько в наличии и сколько использовано (для «весь спрос» available = used). */
+export interface ExistingFlowRow {
+  resource: string;
+  name: string;
+  icon?: string;
+  unit: string;
+  available: string;
+  used: string;
+  /** «в наличии 50, использовано 30» / «использовано 30»; all — режим «весь спрос». */
+  text: string;
+  all: boolean;
+}
+
+/**
+ * «Уже есть» в строке ресурса (вкладка «Ресурсы»): источник, число и вторая строка.
+ * src "stats" — остаток из статистики (автозаполнение), "manual" — запись пользователя.
+ */
+export interface ExistingCell {
+  src: "stats" | "manual";
+  /** Покрыто запасом («взято»); при all — пусто, показывается метка «своё, ветка не строится». */
+  used: string;
+  /** Режим «Всё: ветка не строится». */
+  all: boolean;
+  /** «свободно 5,81, взято 1,50» / «есть 3,00, взято 1,50»; при all — нет. */
+  sub?: string;
+}
+
+/** Строка вкладки «Ресурсы»: один ресурс цепочки (SPEC, «Вкладка «Ресурсы»»). */
+export interface ResourceRow {
+  resource: string;
+  name: string;
+  icon?: string;
+  /** «т/день» или «м³/сут.». */
+  unit: string;
+  /** chain — ресурсы цепочки (т), water — ресурсы в м³, outside — ручная запись режима, а ресурса в цепочке сейчас нет. */
+  group: "chain" | "water" | "outside";
+  /** Ресурс цели: режим к нему не применяется. */
+  goal: boolean;
+  /** Спрос цепочки вместе с целью; 0 — «—». */
+  need: string;
+  /** Выпуск построенных зданий (все выходы, с загрузкой при «Без излишков»); 0 — «—». */
+  produced: string;
+  /** Сырьё исключено («Исключить сырьё»): ресурс на входе, здания не строятся. */
+  rawInput: boolean;
+  existing?: ExistingCell;
+  /** Ввоз; 0 — «—». */
+  importText: string;
+  /** Причины ввоза через запятую («выбрано», «нет производителя», …). */
+  importReason?: string;
+  /** Излишек; 0 — «—». */
+  surplus: string;
+  /** Весь спрос покрыт запасом: ресурс и ветка его входов не строятся. */
+  branchOff: boolean;
+  /** У ресурса ручная запись, а в статистике есть остаток: значение для «↺ из статистики». */
+  statsValue?: string;
+  /** Полоса баланса (2.2c): «нужно», разбитое на уже есть / сырьё / производим / импорт, и излишек сверх «нужно». */
+  bar: ResourceBar;
+}
+
+/** Числа полосы баланса, в единицах ресурса в день; produced — производство под спрос (без излишка). */
+export interface ResourceBar {
+  need: number;
+  existing: number;
+  raw: number;
+  produced: number;
+  imported: number;
+  surplus: number;
+  /** «Сырьё на входе», т/день текстом; 0 — нет поля. */
+  rawText?: string;
+}
+
+/** Здание, которое выпало из цепочки из-за режимов «Уже есть» / «Импорт» (строка «Не учтено × N»). */
+export interface NotCountedItem {
+  id: string;
+  name: string;
+  icon?: string;
+  /** Сколько зданий не учтено: разница с расчётом, где у всех ресурсов «Производить». */
+  count: string;
+}
+
+export interface NotCounted {
+  /** Всего зданий с формой слова: «12 зданий» / «12 buildings». */
+  count: string;
+  items: NotCountedItem[];
 }
 
 export interface WarningItem {
@@ -236,8 +457,18 @@ export interface ViewModel {
   icons: ColumnIcons;
   /** Сырьё на входе (исключённое из цепочки). */
   rawInputs: FlowRow[];
+  /** «Уже есть»: в наличии / использовано (result.existing). */
+  existing: ExistingFlowRow[];
+  /** Ресурсы целей: режим «Уже есть» / «Импорт» к ним не применяется. */
+  goals: string[];
+  /** Единица ресурсов цепочки («т/день», «м³/сут.») — для поля «Сколько есть». */
+  units: Record<string, string>;
   imports: FlowRow[];
   surplus: FlowRow[];
+  /** Вкладка «Ресурсы»: цели, ресурсы цепочки по уровню, побочные выходы, вода, записи вне цепочки. */
+  resources: ResourceRow[];
+  /** Здания, не учтённые из-за режимов ресурсов; нет — режимы ничего не убрали (или нет ViewOptions.baseline). */
+  notCounted?: NotCounted;
   /** Тексты предупреждений; те же предупреждения с ресурсом — в warningItems. */
   warnings: string[];
   warningItems: WarningItem[];
@@ -246,6 +477,8 @@ export interface ViewModel {
   purified: { total: string; production?: string; hint: string };
   /** Химикаты очистки, не учтённые в цепочке (result.skippedConsumption): текст для «!» у переключателя; нет — всё учтено. */
   skippedChemicals?: SkipInfo;
+  /** Мусор цепочки (только показ); нет модели мусора в данных — нет поля. */
+  waste?: WasteView;
 }
 
 /** Итог электричества — всегда нижняя граница (погрузка, освещение и прочее в игре сверху; S-46). */
@@ -253,6 +486,13 @@ export interface ViewModel {
 const LOWER_BOUND_PREFIX = "≥ ";
 /** Маркер сноски в подписи «Итого *» при исключённом сырье (S-31); расшифровка — rawPowerLegend под таблицей. */
 export const RAW_POWER_MARK = " *";
+
+const IMPORT_REASON_KEY: Record<ImportReason, DictKey> = {
+  user: "importReasonUser",
+  noProducer: "importReasonNoProducer",
+  cycle: "importReasonCycle",
+  deposits: "importReasonDeposits",
+};
 
 const WARNING_KEY: Record<string, DictKey> = {
   cycle: "warnCycle",
@@ -271,6 +511,12 @@ const pollutionText = (p: number | null, lang: Lang) => (p === null ? DASH : for
 
 /** Опции показа. */
 export interface ViewOptions {
+  /** Ручные записи режима ресурсов (источник «вручную», режим «Всё»). */
+  modes?: ResourceModes;
+  /** «Уже есть» из статистики (statsLayer), если автозаполнение включено: источник «стат.» и «свободно X». */
+  stats?: Readonly<Record<string, number>>;
+  /** Расчёт с «Производить» у всех ресурсов (без режимов и статистики): разница — строка «Не учтено × N». */
+  baseline?: ChainResult;
   /** Переопределения производителя для этой цепочки: ресурс → id здания. */
   overrides?: Record<string, string>;
   /** Год, качество месторождения, техника и качество воды расчёта — для карточек зданий; нет — карточек нет. */
@@ -355,6 +601,10 @@ export function buildingCard(data: GameData, id: string, _result: ChainResult | 
     recycling: b.recycling === true,
     ...(modLine(b, lang) ? { mod: modLine(b, lang) } : {}),
     workers: staffText(b, lang),
+    workersPlain: formatInt(outputWorkers(b), lang),
+    ...(professorsOf(b) > 0 ? { professors: formatInt(professorsOf(b), lang) } : {}),
+    ...(buildingPower(b).waterPerDay > 0 ? { workersWater: `${formatWater(buildingPower(b).waterPerDay, lang)} ${dicts[lang].colPerDayM3}` } : {}),
+    totalMW: `${formatMW(buildingPower(b).maxMW, lang)} ${dicts[lang].unitMW}`,
     outputs: [...flows.outputs].filter(([, v]) => v > 0).map(flow),
     inputs: [...flows.inputs].filter(([, v]) => v > 0).map(flow),
     processMW: formatMW(b.electricity.processMW, lang),
@@ -386,7 +636,12 @@ function row(label: RowLabel, t: ChainBuildingTotals, lang: Lang, isTotal = fals
     ...(professors ? { professors } : {}),
     water: formatWaterOrDash(t.waterPerDay, lang),
     techWater: formatWaterOrDash(t.techWaterPerDay, lang),
+    waterTotal: formatWaterOrDash(t.waterPerDay + t.techWaterPerDay, lang),
+    ...(t.waterPerDay + t.techWaterPerDay > 0
+      ? { waterTotalTitle: fill(d.cellWaterTotalHint, { drinking: formatWater(t.waterPerDay, lang), technical: formatWater(t.techWaterPerDay, lang) }) }
+      : {}),
     sewage: formatWater(t.sewagePerDay, lang),
+    ...(t.sewagePerDay > 0 && t.sewagePollution !== null && t.sewagePollution > 0 ? { sewageTitle: fill(d.cellSewageHint, { value: pollutionText(t.sewagePollution, lang) }) } : {}),
     sewagePollution: pollutionText(t.sewagePollution, lang),
     processMW: formatMW(t.processMW, lang),
     totalMW: { text: formatMW(t.maxMW, lang) },
@@ -424,19 +679,25 @@ function outputCell(id: string, b: ChainBuildingRow, result: ChainResult, data: 
 }
 
 /**
- * Подсказка к пометке «авто»: первый признак, по которому выбранное здание лучше следующего кандидата
- * (рабочие → машины → здания), или «равенство».
+ * Подсказка к пометке «авто»: по какому правилу выбрано здание и чем лучше следующего кандидата.
+ * Шахта-залежь — «основная шахта по умолчанию»; иначе первый различающий признак: люди (вне окна допуска ε), машины, здания,
+ * или «равенство». Люди — вместе с теми, у кого высшее образование («в т. ч.», как в таблице).
  */
 export function autoReason(pick: AutoPick, data: GameData, lang: Lang): string {
   const t = dicts[lang];
   const [best, next] = pick.candidates;
   const other = buildingLabels(data, lang)[next!.buildingId]?.name ?? next!.buildingId;
-  const vs = (key: "autoWorkers" | "autoMachines" | "autoBuildings", a: number, b: number) =>
-    fill(t[key], { a: formatInt(a, lang), b: formatInt(b, lang), other });
+  const people = (c: AutoCandidate) =>
+    c.professors > 0 ? `${formatInt(c.workers, lang)} (${fill(t.totalProfessors, { n: formatInt(c.professors, lang) })})` : formatInt(c.workers, lang);
+  const vs = (key: "autoWorkers" | "autoWorkersMine" | "autoWorkersWindow" | "autoMachines" | "autoBuildings", a: string, b: string) => fill(t[key], { a, b, other });
+  const num = (a: number, b: number) => [formatInt(a, lang), formatInt(b, lang)] as const;
+  const outside = next!.workers > best!.workers * (1 + AUTO_PEOPLE_TOLERANCE) + 1e-9;
   const reason =
-    best!.workers !== next!.workers ? vs("autoWorkers", best!.workers, next!.workers)
-    : best!.machines !== next!.machines ? vs("autoMachines", best!.machines, next!.machines)
-    : best!.buildings !== next!.buildings ? vs("autoBuildings", best!.buildings, next!.buildings)
+    pick.rule === "mine" ? vs("autoWorkersMine", people(best!), people(next!))
+    : outside ? vs("autoWorkers", people(best!), people(next!))
+    : best!.machines !== next!.machines ? vs("autoMachines", ...num(best!.machines, next!.machines))
+    : best!.buildings !== next!.buildings ? vs("autoBuildings", ...num(best!.buildings, next!.buildings))
+    : best!.workers !== next!.workers ? vs("autoWorkersWindow", people(best!), people(next!))
     : fill(t.autoTie, { other });
   return fill(t.autoTitle, { demand: formatTons(pick.demand, lang), reason });
 }
@@ -463,6 +724,7 @@ function producerPicks(
         id: b.id, name: l.short, dlc: l.dlc, horse: l.horse, recycling: b.recycling === true, title: l.title, icon: b.icon, workers: staffText(b, lang),
         ...(m?.noWorkers ? { machines: { count: m.count, name: groups.map((g) => (groups.length > 1 ? `${g.card.name} ×${g.count}` : g.card.name)).join(", "), ...(icon ? { icon } : {}) } } : {}),
         ...(flow ? { card: buildingCard(data, b.id, undefined, flow, lang) } : {}),
+        side: pickSide(data, b.id, resource, flow, lang),
       };
     })
     // Переработка отходов, затем здания модов — в конце списка, внутри групп по названию.
@@ -532,6 +794,9 @@ export function toViewModel(result: ChainResult, data: GameData, lang: Lang, opt
       ...(skipped ? { skipped } : {}),
       ...(dep ? { deposits: depositBreakdown(dep, lang) } : {}),
       ...(card ? { card: skipped ? { ...card, skipped } : card } : {}),
+      ...(node && node.producerId === id && node.existing > 1e-9 && !node.isStock
+        ? { existingTag: { value: formatTons(node.existing, lang), src: opts.modes?.[node.resource] ? ("manual" as const) : ("stats" as const) } }
+        : {}),
     };
   });
   const countOf = (id: string | null) => (id ? (result.buildings[id]?.count ?? 0) : 0);
@@ -548,9 +813,10 @@ export function toViewModel(result: ChainResult, data: GameData, lang: Lang, opt
   // (звёздочка в числовой ячейке не помещалась в колонку); сам «≥» от этого не зависит (S-46, S-31).
   const rawNote = (c: Cell): Cell => ({ text: c.text, title: c.title ? `${c.title}
 ${t.rawPowerNote}` : t.rawPowerNote });
-  const total: BuildingRow = result.rawInputs.length > 0
+  const total1: BuildingRow = result.rawInputs.length > 0
     ? { ...total0, name: t.totalRow + RAW_POWER_MARK, totalMW: rawNote(total0.totalMW), totalMWh: rawNote(total0.totalMWh), rawPowerExcluded: true }
     : total0;
+  const total: BuildingRow = total1;
   const rIcon = (id: string) => data.resources[id]?.icon;
 
   const flow = (f: { resource: string; perDay: number }): FlowRow => ({
@@ -590,13 +856,8 @@ ${t.rawPowerNote}` : t.rawPowerNote });
     const text = fill(t.pendingChoice, { building: opts.pending!.name(id), id: workshopItemId(id) ?? id, producer });
     warningItems.push({ resource, name: rName(resource), icon: rIcon(resource), text: `${rName(resource)}: ${text}` });
   }
-  // «Нет производителя» ядро отдельным предупреждением не выдаёт: это узел-импорт без предупреждений,
-  // который не попал в импорт по желанию пользователя (в M4 импорт не выбирается).
-  for (const node of Object.values(result.nodes)) {
-    if (node.isImport && node.producerId === null && node.warnings.length === 0 && node.importPerDay > 0) {
-      warningItems.push(item(node.resource, "warnNoProducer"));
-    }
-  }
+  // «Нет производителя» — не предупреждение (2.2c, итерация 3): у такого ресурса режим по умолчанию «Импорт», во вкладке
+  // «Ресурсы» — причина ввоза «нет производителя в игре» как справка.
 
   const water = waterLines(result, data, lang);
   return {
@@ -610,15 +871,253 @@ ${t.rawPowerNote}` : t.rawPowerNote });
       power: rIcon("eletric"),
     },
     rawInputs: rawOrder(data, result.rawInputs).map(flow),
-    imports: result.imports.map(flow),
+    goals: result.targets.map((g) => g.resource),
+    units: Object.fromEntries(Object.keys(result.nodes).map((r) => [r, perDayUnit(data, r, lang)])),
+    existing: result.existing.map((e): ExistingFlowRow => {
+      const m = opts.modes?.[e.resource];
+      const all = m?.mode === "existing" && m.all;
+      const vals = { available: formatTons(e.available, lang), used: formatTons(e.used, lang) };
+      return {
+        resource: e.resource,
+        name: rName(e.resource),
+        icon: rIcon(e.resource),
+        unit: perDayUnit(data, e.resource, lang),
+        ...vals,
+        text: fill(all ? t.existingRowAll : t.existingRow, vals),
+        all,
+      };
+    }),
+    imports: result.imports.map((i) => ({ ...flow(i), reason: i.reason, reasonText: t[IMPORT_REASON_KEY[i.reason]] })),
     surplus: result.surplus.map(flow),
+    resources: resourceRows(result, data, lang, opts),
+    ...notCountedOf(result, opts.baseline, labels, data, lang),
     warnings: warningItems.map((w) => w.text),
     warningItems,
     water: { lines: water.map((l) => l.text), items: water },
     purified: purifiedCard(result, lang),
     ...(result.skippedConsumption.length > 0 ? { skippedChemicals: skippedInfo(result.skippedConsumption, data, lang) } : {}),
+    ...(result.waste ? { waste: wasteView(result, buildings, total.count, data, lang) } : {}),
   };
 }
+
+// ---------------------------------------------------------------------------
+// Вкладка «Ресурсы» и «Не учтено × N» (2.2c)
+// ---------------------------------------------------------------------------
+
+const EPS = 1e-9;
+
+/**
+ * Глубина ресурса от целей по входам узлов (цели — 0): порядок строк «Ресурсов», как уровни зданий. Ресурсы вне дерева
+ * (побочные выходы без спроса) — Infinity.
+ */
+function resourceDepth(result: ChainResult): Map<string, number> {
+  const depth = new Map<string, number>();
+  const queue: string[] = [];
+  for (const g of result.targets) if (!depth.has(g.resource)) (depth.set(g.resource, 0), queue.push(g.resource));
+  while (queue.length > 0) {
+    const r = queue.shift()!;
+    for (const e of result.nodes[r]?.inputs ?? []) {
+      if (depth.has(e.resource)) continue;
+      depth.set(e.resource, depth.get(r)! + 1);
+      queue.push(e.resource);
+    }
+  }
+  return depth;
+}
+
+export function resourceRows(result: ChainResult, data: GameData, lang: Lang, opts: ViewOptions = {}): ResourceRow[] {
+  const t = dicts[lang];
+  const modes = opts.modes ?? {};
+  const stats = opts.stats ?? {};
+  const num = (v: number) => (v > EPS ? formatTons(v, lang) : DASH);
+  const sum = (rows: readonly ResourcePerDay[], r: string) => rows.reduce((a, x) => a + (x.resource === r ? x.perDay : 0), 0);
+  const produced = new Map<string, number>();
+  for (const b of Object.values(result.buildings)) for (const p of b.produced) produced.set(p.resource, (produced.get(p.resource) ?? 0) + p.perDay);
+  const goals = new Set(result.targets.map((g) => g.resource));
+  const ids = new Set<string>([...Object.keys(result.nodes), ...result.rawInputs.map((x) => x.resource), ...result.imports.map((x) => x.resource), ...result.surplus.map((x) => x.resource)]);
+  const depth = resourceDepth(result);
+
+  const row = (r: string, group: ResourceRow["group"]): ResourceRow => {
+    const node = result.nodes[r];
+    const m = modes[r];
+    const ex = result.existing.find((x) => x.resource === r);
+    const imp = result.imports.filter((x) => x.resource === r);
+    const all = m?.mode === "existing" && m.all;
+    let existing: ExistingCell | undefined;
+    if (ex && ex.used > EPS) {
+      const used = formatTons(ex.used, lang);
+      if (m?.mode === "existing") existing = { src: "manual", used: all ? "" : used, all, ...(all ? {} : { sub: fill(t.resHaveTaken, { have: formatTons(ex.available, lang), used }) }) };
+      else if (m === undefined && stats[r] !== undefined) existing = { src: "stats", used, all: false, sub: fill(t.resFreeTaken, { free: formatTons(stats[r]!, lang), used }) };
+    } else if (m?.mode === "existing" && group === "outside") {
+      existing = { src: "manual", used: all ? "" : m.amount, all };
+    }
+    const reasons = [...new Set(imp.map((x) => t[IMPORT_REASON_KEY[x.reason]]))];
+    const surplus = sum(result.surplus, r);
+    const raw = sum(result.rawInputs, r);
+    const bar: ResourceBar = {
+      need: node?.demand ?? 0,
+      existing: ex?.used ?? 0,
+      raw,
+      produced: Math.max(0, (produced.get(r) ?? 0) - surplus),
+      imported: sum(imp, r),
+      surplus,
+      ...(raw > EPS ? { rawText: formatTons(raw, lang) } : {}),
+    };
+    return {
+      resource: r,
+      name: resourceName(data, r, lang),
+      icon: data.resources[r]?.icon,
+      unit: perDayUnit(data, r, lang),
+      group,
+      goal: goals.has(r),
+      need: num(node?.demand ?? 0),
+      produced: num(produced.get(r) ?? 0),
+      rawInput: node?.isRaw === true || result.rawInputs.some((x) => x.resource === r),
+      ...(existing ? { existing } : {}),
+      importText: num(sum(imp, r)),
+      ...(reasons.length > 0 ? { importReason: reasons.join(", ") } : {}),
+      surplus: num(sum(result.surplus, r)),
+      branchOff: node?.isStock === true,
+      ...(m !== undefined && stats[r] !== undefined ? { statsValue: formatTons(stats[r]!, lang) } : {}),
+      bar,
+    };
+  };
+
+  const isWater = (r: string) => data.resources[r]?.unit === "m3";
+  const order = (a: string, b: string) =>
+    Number(!goals.has(a)) - Number(!goals.has(b)) || (depth.get(a) ?? Infinity) - (depth.get(b) ?? Infinity) || resourceName(data, a, lang).localeCompare(resourceName(data, b, lang), lang);
+  const chain = [...ids].filter((r) => !isWater(r)).sort(order).map((r) => row(r, "chain"));
+  const water = [...ids].filter(isWater).sort(order).map((r) => row(r, "water"));
+  const outside = Object.keys(modes).filter((r) => !ids.has(r) && data.resources[r]).sort((a, b) => resourceName(data, a, lang).localeCompare(resourceName(data, b, lang), lang)).map((r) => row(r, "outside"));
+  return [...chain, ...water, ...outside];
+}
+
+/** «Не строятся (своё или импорт): N зданий»: здания расчёта baseline (у всех ресурсов «Производить»), которых в текущем расчёте меньше. */
+function notCountedOf(result: ChainResult, baseline: ChainResult | undefined, labels: ReturnType<typeof buildingLabels>, data: GameData, lang: Lang): { notCounted?: NotCounted } {
+  if (!baseline) return {};
+  const items: (NotCountedItem & { n: number })[] = [];
+  for (const [id, b] of Object.entries(baseline.buildings)) {
+    const n = b.count - (result.buildings[id]?.count ?? 0);
+    if (n <= EPS) continue;
+    items.push({ id, name: labels[id]?.short ?? id, icon: data.buildings[id]?.icon, count: formatInt(n, lang), n });
+  }
+  if (items.length === 0) return {};
+  items.sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, lang));
+  const total = items.reduce((a, x) => a + x.n, 0);
+  return { notCounted: { count: formatBuildings(total, lang), items: items.map(({ n: _n, ...x }) => x) } };
+}
+
+// ---------------------------------------------------------------------------
+// Мусор (только показ; SPEC, «Мусор»)
+// ---------------------------------------------------------------------------
+
+/**
+ * Состав одного контейнера: виды по порядку WASTE_KINDS, затем «не определён»; только ненулевые; доля — от суммы
+ * контейнера. Мусор работников уже разложен по видам в comp (core: splitWaste).
+ */
+export function wasteComposition(comp: WasteComposition, data: GameData, lang: Lang): WasteKindRow[] {
+  const t = dicts[lang];
+  const keys: WasteShareKey[] = [...WASTE_KINDS, WASTE_UNKNOWN];
+  const total = keys.reduce((s, k) => s + (comp[k] ?? 0), 0);
+  const share = (v: number) => formatWastePercent(total > 0 ? v / total : 0, lang);
+  const rows = keys
+    .filter((k) => (comp[k] ?? 0) > 0)
+    .map((k): WasteKindRow => {
+      const v = comp[k]!;
+      const res = k === WASTE_UNKNOWN ? undefined : WASTE_KIND_RESOURCE[k];
+      return {
+        kind: k,
+        name: res ? resourceName(data, res, lang) : t.wasteUnknown,
+        ...(res && data.resources[res]?.icon ? { icon: data.resources[res]!.icon } : {}),
+        text: formatWasteTons(v, lang),
+        share: share(v),
+      };
+    });
+  return rows;
+}
+
+const tonsOrDash = formatWasteTons;
+
+function amountViews(w: WasteAmounts, data: GameData, lang: Lang): { mixed: WasteAmountView; hazardous: WasteAmountView } {
+  return {
+    mixed: { text: tonsOrDash(w.mixed, lang), value: w.mixed, composition: wasteComposition(w.mixedComposition, data, lang) },
+    hazardous: { text: tonsOrDash(w.hazardous, lang), value: w.hazardous, composition: wasteComposition(w.hazardousComposition, data, lang) },
+  };
+}
+
+/**
+ * Панель «Мусор»: карточки по всей цепочке и строки зданий (метки и порядок имён — из строк основной таблицы),
+ * по убыванию «Итого» (смешанные + опасные), при равенстве — по названию.
+ */
+function wasteView(result: ChainResult, buildings: readonly BuildingRow[], count: string, data: GameData, lang: Lang): WasteView {
+  const w = result.waste!;
+  const icon = (r: string) => data.resources[r]?.icon;
+  const chainTotal = w.mixed + w.hazardous;
+  const part = (v: number) => (chainTotal > 0 ? v / chainTotal : 0);
+  const maxRow = Math.max(0, ...buildings.filter((b) => b.id !== null).map((b) => {
+    const bw = result.buildings[b.id!]?.waste;
+    return bw ? bw.mixed + bw.hazardous : 0;
+  }));
+  const rowBar = (bw: { mixed: number; hazardous: number }): WasteBar => {
+    const v = bw.mixed + bw.hazardous;
+    if (!(v > 0) || !(maxRow > 0)) return { mixed: 0, hazardous: 0 };
+    const len = Math.sqrt(v / maxRow);
+    return { mixed: (len * bw.mixed) / v, hazardous: (len * bw.hazardous) / v };
+  };
+  const rows = buildings
+    .filter((b) => b.id !== null && result.buildings[b.id]?.waste)
+    .map((b): WasteRow => {
+      const bw = result.buildings[b.id!]!.waste!;
+      const totalValue = bw.mixed + bw.hazardous;
+      return {
+        id: b.id!,
+        name: b.name,
+        ...(b.title ? { title: b.title } : {}),
+        ...(b.icon ? { icon: b.icon } : {}),
+        ...(b.dlc ? { dlc: b.dlc } : {}),
+        ...(b.horse ? { horse: true } : {}),
+        ...(b.recycling ? { recycling: true } : {}),
+        count: b.count,
+        ...amountViews(bw, data, lang),
+        total: tonsOrDash(totalValue, lang),
+        totalValue,
+        share: chainTotal > 0 && totalValue > 0 ? formatWastePercent(part(totalValue), lang) : DASH,
+        bar: rowBar(bw),
+      };
+    })
+    .sort((a, b) => b.totalValue - a.totalValue || a.name.localeCompare(b.name, lang));
+  return {
+    unit: dicts[lang].colPerDay,
+    mixedName: resourceName(data, WASTE_MIXED, lang),
+    ...(icon(WASTE_MIXED) ? { mixedIcon: icon(WASTE_MIXED) } : {}),
+    hazardousName: resourceName(data, WASTE_TOXIC, lang),
+    ...(icon(WASTE_TOXIC) ? { hazardousIcon: icon(WASTE_TOXIC) } : {}),
+    ...amountViews(w, data, lang),
+    rows,
+    ...(w.livestock.bio > 0
+      ? {
+          livestock: {
+            bio: formatWasteTons(w.livestock.bio, lang),
+            bioName: resourceName(data, "waste_bio", lang),
+            ...(icon("waste_bio") ? { bioIcon: icon("waste_bio") } : {}),
+            fertiliser: formatWasteTons(w.livestock.fertiliser, lang),
+            fertiliserName: resourceName(data, "fertiliser", lang),
+            ...(icon("fertiliser") ? { fertiliserIcon: icon("fertiliser") } : {}),
+            rows: (["waste_bio", "fertiliser"] as const).map((r): LivestockRow => ({
+              resource: r,
+              name: resourceName(data, r, lang),
+              ...(icon(r) ? { icon: icon(r) } : {}),
+              text: fill(dicts[lang].wasteUpTo, { value: formatWasteTons(r === "waste_bio" ? w.livestock.bio : w.livestock.fertiliser, lang) }),
+            })),
+          },
+        }
+      : {}),
+    total: { count, mixed: tonsOrDash(w.mixed, lang), hazardous: tonsOrDash(w.hazardous, lang), total: tonsOrDash(chainTotal, lang), bar: { mixed: part(w.mixed), hazardous: part(w.hazardous) } },
+  };
+}
+
+/** Строки таблицы «Мусор»: без «показать все» — только здания с мусором > 0. */
+export const visibleWasteRows = (rows: readonly WasteRow[], showAll: boolean): WasteRow[] => (showAll ? [...rows] : rows.filter((r) => r.totalValue > 0));
 
 /** Карточка «!»: «Химикаты очистки не учтены в цепочке» и под ней ресурс с количеством в день (3 знака при < 1). */
 function skippedInfo(skipped: readonly ResourcePerDay[] | undefined, data: GameData, lang: Lang): SkipInfo | undefined {
@@ -705,6 +1204,8 @@ export interface MachineRow {
   /** id здания — подсказка. */
   title: string;
   icon?: string;
+  /** Работники одного здания числом, «100» (значок рядом, не « · N раб.» в названии). */
+  workers: string;
   /** Модель в каждом слоте, "" — слот пуст (длина = max). */
   slots: string[];
   /** Без рабочих: только машины. */
@@ -737,6 +1238,6 @@ export function machinesViewModel(result: ChainResult, data: GameData, lang: Lan
     const b = data.buildings[buildingId]!;
     const options = machineOptions(data, b, lang);
     const l = labels[buildingId]!;
-    return { buildingId, buildingName: l.name, dlc: l.dlc, horse: l.horse, title: l.title, icon: b.icon, slots: m.slots, noWorkers: m.noWorkers, max: m.max, options };
+    return { buildingId, buildingName: l.name, dlc: l.dlc, horse: l.horse, title: l.title, icon: b.icon, workers: formatInt(outputWorkers(b), lang), slots: m.slots, noWorkers: m.noWorkers, max: m.max, options };
   });
 }

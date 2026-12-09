@@ -3,14 +3,36 @@
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { fill, type Dict } from "../../i18n";
-import type { BuildingRow, ProducerPick, TargetProducerView } from "../viewModel";
-import { RecycleBadge, SourceBadges } from "./Badges";
+import type { BuildingRow, PickSide, ProducerPick, TargetProducerView } from "../viewModel";
+import { AutoBadge, RecycleBadge, SourceBadges } from "./Badges";
 import { BuildingCardView } from "./Cards";
 import { useHoverCard } from "./HoverCard";
 import { Icon, WorkerIcon } from "./Icon";
 import { Select, type SelectOption } from "./Select";
 
-/** Пункт списка: иконка, название, значки; рабочие (или машины карьера «Без рабочих», S-21) — мелкой строкой. */
+/**
+ * Правая часть пункта списка зданий (2.2c): значок работников и число («+ 250» — с высшим образованием), выпуск в день
+ * (иконка ресурса и число). Полные подписи — для скринридера и в карточке здания рядом со списком.
+ */
+export function PickSideView({ t, s, noWorkers }: { t: Dict; s: PickSide; noWorkers?: boolean }) {
+  return (
+    <span class="pick-side">
+      {!noWorkers && <span class="sel-workers">
+        <WorkerIcon />
+        <span class="sr-only">{t.colWorkers}:</span> {s.workers}
+        {s.professors && <span class="pick-prof">+{s.professors}<span class="sr-only"> {t.cardProfessors}</span></span>}
+      </span>}
+      {s.output && (
+        <span class="pick-out">
+          <Icon icon={s.output.icon} alt="" size={16} />
+          <span class="sr-only">{t.selOutputHint}, {s.output.name}:</span> {s.output.text}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Пункт списка: иконка, название без « · N раб.», значки; справа — работники и выпуск в день (или машины карьера «Без рабочих», S-21). */
 export function producerOptions(t: Dict, producers: ProducerPick[]): SelectOption[] {
   return producers.map((o) => ({
     id: o.id,
@@ -21,16 +43,21 @@ export function producerOptions(t: Dict, producers: ProducerPick[]): SelectOptio
     badges: (
       <>
         {o.recycling && <RecycleBadge t={t} />}
-        <SourceBadges t={t} dlc={o.dlc} horse={o.horse} />
+        <SourceBadges t={t} dlc={o.dlc} horse={o.horse} compact />
       </>
     ),
-    sub: o.machines ? (
-      <span class="sel-workers" title={`${o.machines.name} ×${o.machines.count}`}>
-        <span class="sr-only">{t.cardMachines}: {o.machines.name}</span>
-        <span aria-hidden="true">×{o.machines.count}</span>
-        <Icon icon={o.machines.icon} alt="" size={16} />
-      </span>
-    ) : (
+    ...(o.machines
+      ? {
+          sub: (
+            <span class="sel-workers" title={`${o.machines.name} ×${o.machines.count}`}>
+              <span class="sr-only">{t.cardMachines}: {o.machines.name}</span>
+              <span aria-hidden="true">×{o.machines.count}</span>
+              <Icon icon={o.machines.icon} alt="" size={16} />
+            </span>
+          ),
+        }
+      : {}),
+    side: o.side ? <PickSideView t={t} s={o.side} noWorkers={o.machines !== undefined} /> : (
       <span class="sel-workers">
         <WorkerIcon />
         <span class="sr-only">{t.colWorkers}:</span> {o.workers}
@@ -78,13 +105,8 @@ export function ProducerSelect({ t, r, resourceName, onPick, iconSize, iconOnly,
         <span class="nc-labels">
           {iconOnly ? <span class="sr-only">{r.name}</span> : <span class="nc-name">{r.name}</span>}
           {r.recycling && <RecycleBadge t={t} />}
-          <SourceBadges t={t} dlc={r.dlc} horse={r.horse} />
-          {auto && (
-            <span class="badge badge-muted has-tip" title={auto.hint}>
-              {auto.badge}
-              <span class="sr-only">: {auto.hint}</span>
-            </span>
-          )}
+          <SourceBadges t={t} dlc={r.dlc} horse={r.horse} compact />
+          {auto && <AutoBadge auto={auto} />}
         </span>
       </Select>
       {hoverContent && !listOpen && card}

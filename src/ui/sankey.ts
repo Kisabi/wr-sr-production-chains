@@ -2,10 +2,10 @@
 // SPEC, «Отображение» → «Вкладка «Схема»».
 import { DRINKING_WATER, type ChainResult, type GameData, type Resource } from "../core";
 
-export type SankeyNodeKind = "building" | "raw" | "import" | "target" | "surplus" | "workersWater";
+export type SankeyNodeKind = "building" | "raw" | "import" | "stock" | "target" | "surplus" | "workersWater";
 
 export interface SankeyNode {
-  /** "b:<id здания>", "raw:<ресурс>", "imp:<ресурс>", "cyc:<ресурс>", "tgt:<ресурс>", "sur:<ресурс>", "workers". */
+  /** "b:<id здания>", "raw:<ресурс>", "imp:<ресурс>", "stk:<ресурс>" («Уже есть»), "cyc:<ресурс>", "tgt:<ресурс>", "sur:<ресурс>", "workers". */
   id: string;
   kind: SankeyNodeKind;
   /** Ресурс узла (у всех, кроме building и workersWater). */
@@ -82,10 +82,31 @@ export function sankeyModel(result: ChainResult, data: GameData, opts: { showWat
     else links.set(key, { source, target, resource, perDay, unit: unitOf(resource), layoutValue: perDay, ...extra });
   };
 
+  const stock = (r: string) => node({ id: `stk:${r}`, kind: "stock", resource: r });
+  /** Спрос целей по ресурсу: цель строится целиком, «Уже есть» покрывает только остальной (внутренний) спрос. */
+  const targetOf = (r: string) => result.targets.find((t) => t.resource === r)?.perDay ?? 0;
+  /**
+   * Поток perDay ресурса r к потребителю target: доля запаса «Уже есть» (existing / внутренний спрос) идёт от узла-запаса,
+   * остальное — от здания, сырья или импорта. Сумма по потребителям = existing у запаса и net у производителя: ленты сходятся.
+   */
+  const supplyLinks = (r: string, cycle: boolean, target: string, perDay: number) => {
+    const n = result.nodes[r];
+    if (!cycle && n && n.existing > EPS) {
+      if (n.isStock) return void link(stock(r), target, r, perDay);
+      const internal = n.demand - targetOf(r);
+      const frac = internal > 0 ? Math.min(1, n.existing / internal) : 0;
+      link(stock(r), target, r, perDay * frac);
+      link(supplierOf(r, false), target, r, perDay * (1 - frac));
+      return;
+    }
+    link(supplierOf(r, cycle), target, r, perDay);
+  };
+
   /** Откуда берётся ресурс r: здание-производитель, сырьё или импорт. */
   const supplierOf = (r: string, cycle: boolean): string => {
     const n = result.nodes[r];
     if (cycle || !n || n.isImport) return node({ id: `imp:${r}`, kind: "import", resource: r });
+    if (n.isStock) return stock(r);
     if (n.isRaw) return node({ id: `raw:${r}`, kind: "raw", resource: r });
     if (n.producerId !== null && n.built > 0) return building(n.producerId);
     return node({ id: `imp:${r}`, kind: "import", resource: r });
@@ -95,7 +116,7 @@ export function sankeyModel(result: ChainResult, data: GameData, opts: { showWat
   for (const n of Object.values(result.nodes)) {
     if (n.producerId === null || n.built <= 0) continue;
     const p = building(n.producerId);
-    for (const e of n.inputs) link(supplierOf(e.resource, e.cycle), p, e.resource, e.perDay);
+    for (const e of n.inputs) supplyLinks(e.resource, e.cycle, p, e.perDay);
   }
 
   // 2. Цели: производитель → цель.
@@ -237,7 +258,7 @@ export function connected(model: Pick<SankeyModel, "links">, id: string): { node
 
 /**
  * Колонки схемы: здания — по глубине (длиннейший путь от узлов без входящих лент); источники (raw, import) — на
- * колонку левее самого левого потребителя-здания или цели; цели — в последней колонке (глубина самого глубокого
+ * колонку левее самого левого потребителя-здания или цели; «Уже есть» — как они; цели — в последней колонке (глубина самого глубокого
  * здания + 1); излишки и «Рабочим» — на колонку правее самого правого своего производителя, но не правее последней.
  */
 export function schemeColumns(model: Pick<SankeyModel, "nodes" | "links">): { layer: Map<string, number>; columns: number } {
@@ -267,7 +288,7 @@ export function schemeColumns(model: Pick<SankeyModel, "nodes" | "links">): { la
   for (const n of buildings) layer.set(n.id, depth.get(n.id) ?? 0);
   for (const n of model.nodes) if (n.kind === "target") layer.set(n.id, last);
   for (const n of model.nodes) {
-    if (n.kind !== "raw" && n.kind !== "import") continue;
+    if (n.kind !== "raw" && n.kind !== "import" && n.kind !== "stock") continue;
     const cons = (out.get(n.id) ?? []).map((t) => layer.get(t)).filter((x): x is number => x !== undefined);
     layer.set(n.id, cons.length ? Math.max(0, Math.min(...cons) - 1) : last - 1);
   }

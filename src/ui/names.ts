@@ -1,4 +1,4 @@
-import { staff, type Building, type GameData } from "../core";
+import { professorsOf, staff, type Building, type GameData } from "../core";
 import { dicts, fill, type Dict, type Lang } from "../i18n";
 
 /**
@@ -109,7 +109,8 @@ export function buildingLabels(data: { buildings: Record<string, LabelBuilding> 
   for (const [id, b] of Object.entries(data.buildings)) {
     // Скрытое здание всё же может попасть в расчёт: тогда оно сравнивается с видимыми.
     const same = (counts.get(key(b)) ?? 0) + (isSelectable(b) ? 0 : 1);
-    const name = same > 1 ? `${base(b)} · ${fill(dicts[lang].workersShort, { n: staff(b) })}` : base(b);
+    const prof = professorsOf(b);
+    const name = same > 1 ? `${base(b)} · ${prof > 0 ? fill(dicts[lang].workersShortProfessors, { n: staff(b), p: prof }) : fill(dicts[lang].workersShort, { n: staff(b) })}` : base(b);
     out[id] = { name, short: base(b), dlc: labelOf(b.source), ...(b.horse ? { horse: true as const } : {}), title: id };
   }
   return out;

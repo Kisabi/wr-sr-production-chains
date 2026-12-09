@@ -161,3 +161,30 @@ export function HoverCard({ content, children, label, focusable = true, class: c
     </>
   );
 }
+
+/**
+ * Подсказка-текст — один компонент на весь сайт (2.2c): наведение мышью, фокус с клавиатуры, нажатие на телефоне.
+ * text — строка или несколько строк; label — подпись для скринридера (по умолчанию — содержимое и текст подсказки).
+ * Триггер подчёркнут пунктиром (`.tip`); focusable=false — только наведение и нажатие (рядом уже есть фокусируемый элемент).
+ */
+export function Tip({ text, children, class: cls, focusable = true, label }: { text: string | string[]; children: ComponentChildren; class?: string; focusable?: boolean; label?: string }) {
+  const lines = typeof text === "string" ? [text] : text;
+  return (
+    <HoverCard class={cls ? `tip ${cls}` : "tip"} focusable={focusable} label={label} content={() => <>{lines.map((l, i) => <p key={i} class="hcard-line">{l}</p>)}</>}>
+      {children}
+    </HoverCard>
+  );
+}
+
+/**
+ * Значок «i» с подробным пояснением (2.2c, итерация 6): под элементом — одна строка, подробности — здесь.
+ * label — что поясняется (для скринридера: «Подробнее: <label>. <текст>»).
+ */
+export function InfoTip({ text, label }: { text: string | string[]; label: string }) {
+  const lines = typeof text === "string" ? [text] : text;
+  return (
+    <Tip class="info-tip" text={lines} label={`${label}. ${lines.join(" ")}`}>
+      <span aria-hidden="true">i</span>
+    </Tip>
+  );
+}

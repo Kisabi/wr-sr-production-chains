@@ -196,7 +196,7 @@ describe("импорт", () => {
     const r = run(LINEAR, "A", 2.5, { imports: ["B"] });
     expect(r.nodes.B).toMatchObject({ isImport: true, producerId: null, built: 0, demand: 4.5, importPerDay: 4.5 });
     expect(r.nodes.C).toBeUndefined();
-    expect(r.imports).toEqual([{ resource: "B", perDay: 4.5 }]);
+    expect(r.imports).toEqual([{ resource: "B", perDay: 4.5, reason: "user" }]);
     expect(r.buildings["vanilla:b"]).toBeUndefined();
     expect(r.trees[0]!.inputs[0]).toMatchObject({ resource: "B", isImport: true, inputs: [] });
   });
@@ -204,7 +204,7 @@ describe("импорт", () => {
   it("ресурс без производителя — лист-импорт без предупреждения", () => {
     const data = game({ "vanilla:a": { out: { A: 1 }, in: { ore: 2 } } });
     const r = run(data, "A", 1);
-    expect(r.imports).toEqual([{ resource: "ore", perDay: 2 }]);
+    expect(r.imports).toEqual([{ resource: "ore", perDay: 2, reason: "noProducer" }]);
     expect(r.warnings).toEqual([]);
   });
 

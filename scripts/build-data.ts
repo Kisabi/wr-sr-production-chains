@@ -11,6 +11,7 @@ import { markRecycling } from "../src/core/recycling";
 import type { Building, GameData, Resource, Vehicle, VehicleSkill } from "../src/core/types";
 import { DRINKING_WATER, SEWAGE } from "../src/core/water";
 import { readBtf } from "./lib/btf";
+import { buildWasteModel, type WasteModelConfig } from "./lib/wasteModel";
 import { gameBuild } from "./lib/gameBuild";
 import { findVehicleImage, ICON_KINDS, ICON_QUALITY, ICON_SIZE, iconKey, syncIcons, type IconJob } from "./lib/icons";
 
@@ -25,6 +26,8 @@ const HIDDEN_BUILDINGS = "scripts/config/hidden-buildings.json";
 /** Гужевые здания: include / exclude поверх признака «префикс h_ или $HORSE_WORKPLACE» (core/horse.ts). */
 const HORSE_BUILDINGS = "scripts/config/horse-buildings.json";
 const WASTE_RESOURCES = "scripts/config/waste-resources.json";
+/** Модель мусора производства (SPEC, «Мусор»): все числа модели; в data.json → wasteModel. */
+const WASTE_MODEL = "scripts/config/waste-model.json";
 /** Здания, убранные из калькулятора совсем: нет в data.json и в интерфейсе, в data.raw.json остаются. */
 const EXCLUDED_BUILDINGS = "scripts/config/excluded-buildings.json";
 /** Псевдоресурсы калькулятора (SPEC, «Вода — два ресурса»): названия, единица, иконка игры. */
@@ -53,6 +56,7 @@ const hiddenBuildings = JSON.parse(readFileSync(HIDDEN_BUILDINGS, "utf8")) as st
 const horseConfig = JSON.parse(readFileSync(HORSE_BUILDINGS, "utf8")) as HorseConfig;
 /** Ресурсы-отходы: здание с таким входом — переработка отходов (recycling). */
 const wasteResources = JSON.parse(readFileSync(WASTE_RESOURCES, "utf8")) as string[];
+const wasteConfig = JSON.parse(readFileSync(WASTE_MODEL, "utf8")) as WasteModelConfig;
 const excludedBuildings = new Set(JSON.parse(readFileSync(EXCLUDED_BUILDINGS, "utf8")) as string[]);
 
 /** Здание с $PRODUCTION вида factory, mine или водоочистная — кандидат в расчёт цепочек (общий фильтр с модами, core/buildBuilding.ts). */
@@ -328,6 +332,10 @@ for (const name of Object.keys(UI_ICONS) as (keyof typeof UI_ICONS)[]) {
   if (icon) uiIcons[name] = icon;
 }
 
+// ---------- мусор производства ----------
+const waste = buildWasteModel(wasteConfig, [...buildingMap.values()].filter(isChainBuilding), WASTE_MODEL);
+configWarnings.push(...waste.warnings);
+
 // ---------- вывод JSON ----------
 const build = gameBuild(gameRoot);
 const header = {
@@ -343,6 +351,7 @@ const rawData: GameData = {
   vehicles: vehiclesJson,
   defaultVehicle: vehicleMining.default,
   ...(Object.keys(uiIcons).length > 0 ? { uiIcons } : {}),
+  wasteModel: waste.model,
 };
 const cleanData: GameData = {
   ...header,
@@ -353,6 +362,7 @@ const cleanData: GameData = {
   vehicles: vehiclesJson,
   defaultVehicle: vehicleMining.default,
   ...(Object.keys(uiIcons).length > 0 ? { uiIcons } : {}),
+  wasteModel: waste.model,
 };
 mkdirSync("public/data", { recursive: true });
 mkdirSync("reports", { recursive: true });
@@ -409,6 +419,19 @@ md.push(`Ресурсы-отходы (${WASTE_RESOURCES}): ${wasteResources.join
 md.push("Здания с входом-отходом (recycling, в расчёте цепочек):", "");
 const recyclingChain = recyclingIds.filter((id) => isChainBuilding(buildingMap.get(id)!));
 md.push(recyclingChain.length ? recyclingChain.map((id) => `- ${id}`).join("\n") : "Нет.", "");
+
+md.push("## Мусор производства (модель)", "");
+md.push(`Числа модели — ${WASTE_MODEL} (в ${OUT_JSON} → wasteModel). Формулы игры нет; модель — SPEC, «Мусор».`, "");
+md.push(`Форма вычисляется по правилу: A0 = ${waste.model.rateA} × D ≥ ${waste.model.thresholdA} → A, иначе B; без материальных входов — правило шахты.`, "");
+md.push(`- Форма A: ${waste.forms.A.join(", ") || "нет"}`);
+md.push(`- Форма B: ${waste.forms.B.join(", ") || "нет"}`);
+md.push(`- Без материальных входов, правило шахты: ${waste.forms.mineRule.join(", ") || "нет"}`);
+md.push(`- Шахты-залежи: ${waste.forms.mine.join(", ") || "нет"}`, "");
+md.push(`Без производственного мусора вне флага (noProduction): ${waste.model.noProduction.join(", ") || "нет"}.`, "");
+md.push(`Без мусора производства ($WASTE_PRODUCTION_DISABLE): ${[...buildingMap.values()].filter((b) => isChainBuilding(b) && b.wasteProductionDisabled).map((b) => b.id).join(", ") || "нет"}.`, "");
+md.push("Входы без профиля состава (их доля — «не определён», в смешанный):", "");
+const unprofiled = Object.entries(waste.unprofiled).sort(byKey);
+md.push(unprofiled.length ? unprofiled.map(([r, ids]) => `- ${r}: ${ids.join(", ")}`).join("\n") : "Нет.", "");
 
 md.push("## Техника в карьерах", "");
 md.push(`Файлов техники: ${vehicleFiles.length}, машин с $SKILL_GRAVELMINING: ${vehicleMap.size}. По умолчанию: ${vehicleMining.default}.`, "");
@@ -506,6 +529,7 @@ console.log(
 const missingByKind = ICON_KINDS.map((k) => [k, iconRes.missing.filter((j) => j.kind === k).map((j) => j.name)] as const).filter(([, n]) => n.length);
 for (const [k, names] of missingByKind) console.log(`  без иконки (${k}): ${names.join(", ")}`);
 console.log(`Исключено зданий: ${excludedList.length} (${excludedList.map((b) => b.id).join(", ")}); без производителя: ${orphaned.join(", ") || "нет"}`);
+console.log(`Мусор: форма A ${waste.forms.A.length} зданий, B ${waste.forms.B.length}, правило шахты ${waste.forms.mineRule.length}; входы без профиля: ${Object.keys(waste.unprofiled).join(", ") || "нет"}`);
 for (const w of configWarnings) console.warn(`Предупреждение: ${w}`);
 console.log(`windows-1250: ${cp1250.length}; ошибок: ${errLines.length}`);
 console.log(`Записано: ${OUT_JSON} (${Object.keys(cleanData.buildings).length} зданий, ${kb(json)}), ${OUT_RAW_JSON} (${kb(rawJson)}), ${OUT_REPORT}`);

@@ -37,8 +37,8 @@ const nii: StoredMod = {
 
 const section = (patch: Partial<ModsProps> = {}) =>
   render(
-    <Mods t={ru} mods={modViews([nii], data, "ru")} notPersistent={false} loading={false} modsInAuto={false} horseInAuto={false}
-      onModsInAuto={noop} onHorseInAuto={noop} onEntries={noop} onFiles={noop} onToggle={noop} onRemove={noop} {...patch} />,
+    <Mods t={ru} mods={modViews([nii], data, "ru")} notPersistent={false} loading={false}
+      onEntries={noop} onFiles={noop} onToggle={noop} onRemove={noop} {...patch} />,
   );
 
 describe("Настройки → «Производитель по умолчанию»", () => {
@@ -54,16 +54,24 @@ describe("Настройки → «Производитель по умолча�
 });
 
 describe("Настройки → «Моды»", () => {
-  it("зона перетаскивания, «Выбрать папку…» (webkitdirectory), подсказка с путём, переключатель автовыбора", () => {
-    const html = section();
+  it("без модов — зона перетаскивания открыта: «Выбрать папку…»; путь и чтение папки — в подсказке «i»", () => {
+    const html = section({ mods: [] });
     expect(html).toContain(ru.modsTitle);
     expect(html).toContain(ru.modsDrop);
-    expect(html).toContain(ru.modsPick);
-    expect(html).toContain("<button");
-    expect(html).toContain(ru.modsPickHint);
+    expect(html).toContain(`>${ru.modsPick}<`);
+    expect(html).toContain('class="hc-trigger tip info-tip"');
     expect(html).toContain("784150");
-    expect(html).toContain(ru.modsInAuto);
+    expect(html).not.toContain(`+ ${ru.modsAdd}`);
     expect(html).not.toContain(ru.modsNotPersistent);
+    // Переключатели «… в автовыборе» — в «Производителях», не здесь.
+    expect(html).not.toContain(ru.modsInAuto);
+  });
+
+  it("есть моды — список сверху, зона свёрнута в «Добавить моды»", () => {
+    const html = section();
+    expect(html.indexOf("Advanced Chemical Factory")).toBeLessThan(html.indexOf(ru.modsAdd));
+    expect(html).toMatch(/aria-expanded="false"[^>]*>\+ Добавить моды</);
+    expect(html).not.toContain(ru.modsDrop);
   });
 
   it("мод в списке: название, ITEM_ID, число зданий, здания с типом, «Включён» и «Удалить»", () => {
@@ -113,7 +121,9 @@ describe("Настройки → «Моды»", () => {
     const html = render(<BuildingCardView t={ru} c={card} />);
     expect(html).toContain(`>${ru.modBadge}<`);
     expect(html).toContain("Мод: Advanced Chemical Factory (3723405070)");
-    expect(html).toContain("400 + 250 с высшим образованием");
+    // 2.2c: люди с высшим образованием — отдельной строкой карточки.
+    expect(html).toMatch(new RegExp(`${ru.cardWorkers}: <span class="num">400</span>`));
+    expect(html).toMatch(new RegExp(`${ru.cardProfessors}: <span class="num">250</span>`));
   });
 });
 

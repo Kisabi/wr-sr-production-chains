@@ -1,8 +1,8 @@
 // Залежи по шахтам на панели «Параметры»: состояние полей (строки, как ввёл пользователь), перевод в хранилище и в расчёт,
 // правка, сводка строки и разбивка для таблицы и карточек. Чистые функции, без DOM.
-import { depositProducer, producersOf, usesDepositQuality, type Deposits, type GameData, type NodeDeposits } from "../core";
+import { depositProducer, outputWorkers, producersOf, professorsOf, usesDepositQuality, type Deposits, type GameData, type NodeDeposits } from "../core";
 import { dicts, fill, type Lang } from "../i18n";
-import { formatNumber, formatPercent, formatTons } from "./format";
+import { formatInt, formatNumber, formatPercent, formatTons } from "./format";
 import { buildingLabels, type Dlc, isSelectable, resourceName, shortUnit } from "./names";
 import { choiceStatus } from "./mods/pending";
 import type { SavedDeposits } from "./storage";
@@ -214,7 +214,11 @@ export function depositLines(nd: NodeDeposits, data: GameData, resource: string,
 /** Строка блока «Залежи по шахтам». */
 export interface DepositRowView {
   id: string;
+  /** Название без « · N раб.» (2.2c, итерация 3): работники — во второй строке значком и числом. */
   name: string;
+  /** Работники одного здания, «40»; с высшим образованием — professors, «+ 15» рядом. */
+  workers: string;
+  professors?: string;
   dlc?: Dlc;
   horse?: boolean;
   /** id здания — подсказка. */
@@ -271,7 +275,7 @@ export function depositsView(
     const l = labels[id] ?? { name: id, title: id };
     const r = unused[id];
     return {
-      id, name: l.name, title: l.title, ...(l.dlc ? { dlc: l.dlc } : {}), ...(l.horse ? { horse: true } : {}), ...(b.icon ? { icon: b.icon } : {}),
+      id, name: l.short, workers: formatInt(outputWorkers(b), lang), ...(professorsOf(b) > 0 ? { professors: formatInt(professorsOf(b), lang) } : {}), title: l.title, ...(l.dlc ? { dlc: l.dlc } : {}), ...(l.horse ? { horse: true } : {}), ...(b.icon ? { icon: b.icon } : {}),
       inChain,
       ...(r !== undefined ? { unused: fill(t.depositsUnused, { resource: resourceName(data, r, lang) }) } : {}),
       ...(b.typeToken === "TYPE_MINE_WOOD" ? { forestry: t.depositsForestry } : {}),
@@ -291,7 +295,8 @@ export function depositsView(
     .filter((b) => usesDepositQuality(b) && isSelectable(b) && !listed.has(b.id))
     .map((b): DepositMineOption => {
       const l = labels[b.id]!;
-      return { id: b.id, name: l.name, title: l.title, ...(l.dlc ? { dlc: l.dlc } : {}), ...(l.horse ? { horse: true } : {}), ...(b.icon ? { icon: b.icon } : {}) };
+      // Название без « · N раб.»: работники показаны справа в пункте списка (2.2c).
+      return { id: b.id, name: l.short, title: l.title, ...(l.dlc ? { dlc: l.dlc } : {}), ...(l.horse ? { horse: true } : {}), ...(b.icon ? { icon: b.icon } : {}) };
     })
     .sort((a, b) => a.name.localeCompare(b.name, lang));
   const setCount = Object.keys(input).filter((id) => isDepositBuilding(data, id) && isDepositSet(input[id])).length;

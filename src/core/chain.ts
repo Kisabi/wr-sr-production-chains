@@ -4,6 +4,7 @@ import { resolveMachines, type MachineChoice } from "./machines";
 import { buildingPower, MWH_PER_MW_DAY, type Accuracy } from "./power";
 import { professorsOf, staff, withoutStaff } from "./staff";
 import type { Building, GameData } from "./types";
+import { addWaste, buildingWaste, NO_WASTE, splitWaste, type WasteAmounts } from "./waste";
 import {
   addSewage,
   DRINKING_WATER,
@@ -40,8 +41,21 @@ export interface ChainInput {
   quality: number;
   /** Выбор производителя: ресурс → id здания. */
   recipe: Record<string, string>;
-  /** Ресурсы, которые не производим, а ввозим. */
+  /**
+   * Ресурсы, которые не производим, а ввозим («Импорт»): весь спрос узла — в result.imports (причина "user"), здания и входы не строятся.
+   * Не то же, что existing: в экономике импорт будет стоить денег. recipe для такого ресурса не используется, но и не теряется.
+   */
   imports: string[];
+  /**
+   * «Уже есть»: ресурс → число (т/день, м³/день для воды) или "all" (весь спрос). Свой ресурс игрока: излишек, уже построенная
+   * инфраструктура, позже — «собственные ресурсы» из stats.ini (поле то же; ручное значение главнее автоматического).
+   * В цикле расчёта have = min(спрос, N), net = спрос − have: здания, входы, автовыбор, сырьё и дефицит залежей — от net.
+   * Запас сверх спроса — не излишек цепочки (result.existing: available > used). Цели: режим к цели не применяется — цель
+   * строится целиком; если ресурс цели ещё и вход другого узла, «уже есть» покрывает только этот внутренний спрос
+   * (have ≤ спрос − цель). Ресурс в imports — импорт сильнее, existing игнорируется. Неверное число (≤ 0, не число) — как нет записи.
+   * Залежи с заданными шахтами остаются построенными, даже если запас покрывает весь спрос (лишнее — в излишки).
+   */
+  existing?: Record<string, number | "all">;
   /** Цена продажи за единицу (stats.ini); только для стоимости излишков. */
   prices?: Record<string, number>;
   /** Техника по id здания (только здания с vehicles.miningSkill); нет записи → defaultMachines. */
@@ -81,6 +95,12 @@ export interface ChainInput {
 }
 
 export type ProducerMode = "fixed" | "minWorkers";
+
+/**
+ * Почему ресурс ввозится (result.imports): "user" — выбран пользователем (ChainInput.imports); "noProducer" — производителя нет
+ * (или он не даёт выпуска); "cycle" — вход замыкает цикл; "deposits" — остальные шахты типа не дают выпуска, а заданных залежей мало.
+ */
+export type ImportReason = "user" | "noProducer" | "cycle" | "deposits";
 
 /** Здание мода Workshop (source.kind workshop). */
 export const isWorkshopBuilding = (b: Pick<Building, "source">): boolean => b.source.kind === "workshop";
@@ -124,8 +144,10 @@ export interface AutoCandidate {
   buildingId: string;
   /** ⌈D / out⌉. */
   buildings: number;
-  /** buildings × работников (карьер без работников — 0). */
+  /** Люди: buildings × (работники + профессора) (карьер без работников — 0). */
   workers: number;
+  /** Из workers — с высшим образованием: buildings × professors (карьер без работников — 0). */
+  professors: number;
   /** buildings × машин (только здания с vehicles.miningSkill). */
   machines: number;
 }
@@ -136,6 +158,8 @@ export interface AutoPick {
   demand: number;
   /** Кандидаты от лучшего к худшему; первый — выбранный. Всегда ≥ 2. */
   candidates: AutoCandidate[];
+  /** Почему первый — выбранный: "mine" — умолчание для шахты (залежи ограничены), "people" — критерий людей с окном допуска. */
+  rule: "people" | "mine";
 }
 
 export interface WaterOptions {
@@ -191,7 +215,7 @@ export interface ChainEdge {
 
 export interface ChainNode {
   resource: string;
-  /** Спрос, покрываемый производством (или импортом, если isImport). Без цикловой части. */
+  /** Спрос на ресурс (с целью), без цикловой части. Строится и ввозится demand − existing. */
   demand: number;
   /** null — производителя нет или ресурс импортируется. */
   producerId: string | null;
@@ -205,6 +229,12 @@ export interface ChainNode {
   isImport: boolean;
   /** Лист-сырьё (excludeRaw): не строится, спрос — в rawInputs. */
   isRaw: boolean;
+  /** Лист «Уже есть»: весь спрос покрыт запасом, ресурс не строится и его входы не раскрываются. */
+  isStock: boolean;
+  /** Покрыто запасом «Уже есть»: min(спрос, N), для "all" — внутренний спрос. Строится и ввозится остальное (demand − existing). */
+  existing: number;
+  /** Причина импорта (только isImport). */
+  importReason?: ImportReason;
   /** Загрузка построенных зданий D / (⌈n⌉ × out), 0–1; 0 — не строится. */
   load: number;
   /** «Без излишков» для этого узла: exactLoadOverrides[resource] ?? exactLoad (у станции водоподготовки расчёт по загрузке всегда). */
@@ -231,6 +261,8 @@ export interface ChainTreeNode {
   isImport: boolean;
   /** Лист-сырьё (excludeRaw). */
   isRaw: boolean;
+  /** Лист «Уже есть». */
+  isStock: boolean;
   /** Ветка замыкает цикл (ресурс есть выше по пути) — не раскрыта, импорт. */
   cycle: boolean;
   inputs: ChainTreeNode[];
@@ -266,6 +298,19 @@ export interface ResourcePerDay {
   perDay: number;
 }
 
+/** Импорт с причиной; один ресурс может быть в списке несколько раз (разные причины). */
+export interface ImportRow extends ResourcePerDay {
+  reason: ImportReason;
+}
+
+export interface ExistingRow {
+  resource: string;
+  /** Сколько есть (N; для "all" — столько, сколько нужно). */
+  available: number;
+  /** Сколько цепочка взяла из запаса. */
+  used: number;
+}
+
 /** Итоги по одному id здания. */
 export interface ChainBuildingRow extends ChainBuildingTotals {
   /** Загрузка: max по узлам здания D_r / (count × out_r), 0–1 (обычно узел один — совпадает с nodes[r].load). */
@@ -276,6 +321,11 @@ export interface ChainBuildingRow extends ChainBuildingTotals {
   demand: ResourcePerDay[];
   /** Расходные ресурсы, не учтённые в цепочке (water.skipTreatmentConsumables, только станции водоподготовки); нет — не пропускалось. */
   skipped?: ResourcePerDay[];
+  /**
+   * Мусор всех зданий строки (SPEC, «Мусор»): производство — по той же загрузке, что техпроцесс (units: ⌈n⌉, при exactLoad — n),
+   * у шахт — от фактического выпуска; работники — от ⌈n⌉. Нет модели в data — нет поля.
+   */
+  waste?: WasteAmounts;
 }
 
 /** Цель в результате (после слияния одинаковых ресурсов), для показа. */
@@ -296,7 +346,9 @@ export interface ChainResult {
   trees: ChainTreeNode[];
   buildings: Record<string, ChainBuildingRow>;
   totals: ChainBuildingTotals;
-  imports: ResourcePerDay[];
+  imports: ImportRow[];
+  /** «Уже есть»: сколько запаса есть и сколько использовано цепочкой (для "all" available = used). Запас сверх спроса — не излишек. */
+  existing: ExistingRow[];
   /** Сырьё, исключённое из цепочки (excludeRaw): спрос на него, т/день. */
   rawInputs: ResourcePerDay[];
   surplus: { resource: string; perDay: number; valuePerDay?: number }[];
@@ -311,6 +363,8 @@ export interface ChainResult {
   autoProducers: Record<string, AutoPick>;
   /** Потребление станций водоподготовки, не учтённое в цепочке (water.skipTreatmentConsumables), т/день; пусто — всё учтено. */
   skippedConsumption: ResourcePerDay[];
+  /** Мусор цепочки — сумма buildings[id].waste (только показ: не выход, не излишек); null — в data нет модели мусора. */
+  waste: WasteAmounts | null;
 }
 
 /**
@@ -456,7 +510,7 @@ function emptyTotals(): ChainBuildingTotals {
 }
 
 export function emptyChainResult(): ChainResult {
-  return { nodes: {}, targets: [], trees: [], buildings: {}, totals: emptyTotals(), imports: [], rawInputs: [], surplus: [], warnings: [], machines: {}, drinkingWater: null, purifiedWater: NO_PURIFIED_WATER, autoProducers: {}, skippedConsumption: [] };
+  return { nodes: {}, targets: [], trees: [], buildings: {}, totals: emptyTotals(), imports: [], existing: [], rawInputs: [], surplus: [], warnings: [], machines: {}, drinkingWater: null, purifiedWater: NO_PURIFIED_WATER, autoProducers: {}, skippedConsumption: [], waste: null };
 }
 
 interface Expanded {
@@ -548,9 +602,22 @@ export function treatmentPlant(data: GameData, input: ChainInput): Building | un
 // ---------------------------------------------------------------------------
 
 /**
+ * Окно допуска критерия «люди» в автовыборе (SPEC, «Автовыбор производителя»): кандидаты с P ≤ minP × (1 + ε) считаются равными.
+ * Именованная константа, не настройка (решение автора 2026-12-07).
+ */
+export const AUTO_PEOPLE_TOLERANCE = 0.05;
+
+/** Здание под правилом шахт: залежь, а не завод — kind = mine, кроме водозаборов (usesDepositQuality). */
+export const isDepositMine = (b: Pick<Building, "kind" | "typeToken">): boolean => usesDepositQuality(b);
+
+/**
  * Кандидаты автовыбора для спроса demand: producersOf без obsolete, hidden, recycling и поверхностного водозабора, с выпуском > 0 (outputOf).
- * Для каждого: buildings = ⌈D / out⌉, workers = buildings × работников (карьер без работников — 0), machines = buildings × машин.
- * Порядок: меньше работников → меньше машин → меньше зданий → vanilla → id. Выбор локальный: входы кандидатов не сравниваются.
+ * Для каждого: buildings = ⌈D / out⌉, workers = buildings × людей (работники + профессора; карьер без работников — 0), machines = buildings × машин.
+ * Порядок (SPEC, «Автовыбор производителя»):
+ *  1. Шахты-залежи (isDepositMine, не водозаборы): первым — defaultProducer среди них (залежи ограничены, берётся лучшая базовая шахта).
+ *  2. Остальные: окно допуска — кандидаты с P ≤ minP × (1 + AUTO_PEOPLE_TOLERANCE) равны; внутри окна меньше машин → меньше зданий →
+ *     базовая игра → id; вне окна — по P, затем тот же порядок. minP — по кандидатам без шахты-залежи, взятой в п. 1.
+ * Выбор локальный: входы кандидатов не сравниваются.
  */
 export function rankCandidates(
   data: GameData,
@@ -560,30 +627,53 @@ export function rankCandidates(
   machines?: Record<string, MachineChoice>,
   auto: AutoOptions = {},
 ): AutoCandidate[] {
-  const out: (AutoCandidate & { vanilla: boolean })[] = [];
+  return rankWithRule(data, resource, demand, outputOf, machines, auto).candidates;
+}
+
+function rankWithRule(
+  data: GameData,
+  resource: string,
+  demand: number,
+  outputOf: (b: Building) => number,
+  machines: Record<string, MachineChoice> | undefined,
+  auto: AutoOptions,
+): { candidates: AutoCandidate[]; rule: AutoPick["rule"] } {
+  const out: (AutoCandidate & { vanilla: boolean; b: Building })[] = [];
   for (const b of producersOf(data, resource)) {
     if (b.recycling || isSurfaceWater(b) || !takenInAuto(b, auto)) continue;
     const perBuilding = outputOf(b);
     if (!(perBuilding > 0)) continue;
     const m = resolveMachines(data, b.id, machines?.[b.id]);
     const buildings = Math.max(1, Math.ceil(demand / perBuilding - EPS));
+    const noStaff = m?.noWorkers === true;
     out.push({
       buildingId: b.id,
       buildings,
-      workers: buildings * (m?.noWorkers ? 0 : staff(b)),
+      workers: buildings * (noStaff ? 0 : staff(b)),
+      professors: buildings * (noStaff ? 0 : professorsOf(b)),
       machines: buildings * (m?.count ?? 0),
       vanilla: isBaseGame(b),
+      b,
     });
   }
-  out.sort(
+  // Шахты-залежи: фиксированное умолчание — первым.
+  const mines = out.filter((c) => isDepositMine(c.b));
+  const fixedPick = mines.length > 0 ? defaultProducer(mines.map((c) => c.b), resource, outputOf, auto) : undefined;
+  const rest = out.filter((c) => c.b !== fixedPick);
+  const minP = Math.min(...rest.map((c) => c.workers));
+  const limit = minP * (1 + AUTO_PEOPLE_TOLERANCE) + EPS;
+  // Внутри окна людей считаем равными (ключ 0), вне окна — по P.
+  const key = (c: { workers: number }) => (c.workers <= limit ? 0 : c.workers);
+  rest.sort(
     (x, y) =>
-      x.workers - y.workers ||
+      key(x) - key(y) ||
       x.machines - y.machines ||
       x.buildings - y.buildings ||
       Number(y.vanilla) - Number(x.vanilla) ||
       (x.buildingId < y.buildingId ? -1 : x.buildingId > y.buildingId ? 1 : 0),
   );
-  return out.map(({ vanilla: _v, ...c }) => c);
+  const ordered = [...out.filter((c) => c.b === fixedPick), ...rest];
+  return { candidates: ordered.map(({ vanilla: _v, b: _b, ...c }) => c), rule: fixedPick ? "mine" : "people" };
 }
 
 /**
@@ -593,7 +683,7 @@ export function rankCandidates(
  * поэтому проходов не больше, чем ресурсов в цепочке. Импорт, сырьё (excludeRaw) и ресурсы без спроса не выбираются.
  */
 function solveAuto(data: GameData, input: ChainInput, workersWater: number): ChainResult {
-  if (input.producerMode !== "minWorkers") return solve(data, input, workersWater).result;
+  if (input.producerMode !== "minWorkers") return solveStocked(data, input, workersWater).result;
   const picks: Record<string, string> = {};
   const auto: Record<string, AutoPick> = {};
   const decided = new Set<string>();
@@ -602,17 +692,19 @@ function solveAuto(data: GameData, input: ChainInput, workersWater: number): Cha
   // Тип шахты с заданными залежами — производитель своего ресурса: автовыбор его не заменяет.
   const byDeposits = (resource: string) => depositProducer(producersOf(data, resource, { includeObsolete: true }), resource, input.deposits) !== undefined;
   for (;;) {
-    const { result, order } = solve(data, { ...input, recipe: { ...input.recipe, ...picks } }, workersWater);
+    const { result, order } = solveStocked(data, { ...input, recipe: { ...input.recipe, ...picks } }, workersWater);
     let again = false;
     for (const resource of order) {
       if (decided.has(resource) || input.recipe[resource] !== undefined || importSet.has(resource) || byDeposits(resource)) continue;
       decided.add(resource);
       const node = result.nodes[resource]!;
-      if (node.isRaw || !(node.demand > 0)) continue;
-      const ranked = rankCandidates(data, resource, node.demand, (b) => buildingOutput(data, b, resource, outOpts), input.machines, autoOf(input));
+      // Выбор — по тому, что строится: спрос за вычетом «Уже есть» (запас покрывает всё — выбирать нечего).
+      const net = node.demand - node.existing;
+      if (node.isRaw || node.isStock || !(net > 0)) continue;
+      const { candidates: ranked, rule } = rankWithRule(data, resource, net, (b) => buildingOutput(data, b, resource, outOpts), input.machines, autoOf(input));
       const best = ranked[0];
       if (!best) continue;
-      if (ranked.length >= 2) auto[resource] = { demand: node.demand, candidates: ranked };
+      if (ranked.length >= 2) auto[resource] = { demand: net, candidates: ranked, rule };
       if (best.buildingId !== node.producerId) {
         picks[resource] = best.buildingId;
         again = true;
@@ -628,8 +720,43 @@ function solveAuto(data: GameData, input: ChainInput, workersWater: number): Cha
   }
 }
 
+/** Запас ресурса из ChainInput.existing: "all" → Infinity, число > 0 → оно, остальное (≤ 0, NaN, не число) → 0 (записи нет). */
+function stockOf(existing: ChainInput["existing"], resource: string): number {
+  const v = existing?.[resource];
+  if (v === "all") return Infinity;
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
+}
+
+/**
+ * Проход с «Уже есть»: ресурсы с "all" (не цели) — листья-запас с самого начала (их ветка не раскрывается, шахты и входы под ними
+ * не строятся). Ресурс, у которого запас N покрыл весь спрос, тоже становится листом, и проход повторяется: иначе ветка под ним
+ * осталась бы в графе без спроса (лишние предупреждения). Спрос при этом только убывает, поэтому множество листьев растёт и
+ * цикл конечен (не больше числа ресурсов).
+ * stock в solve — ресурсы, целиком покрытые «Уже есть» (не раскрываются).
+ */
+function solveStocked(data: GameData, input: ChainInput, workersWater: number): { result: ChainResult; order: string[] } {
+  const stock = new Set<string>();
+  if (!input.existing) return solve(data, input, workersWater, stock);
+  const targetSet = new Set(input.targets.map((t) => t.resource));
+  for (const r of Object.keys(input.existing)) if (input.existing[r] === "all" && !targetSet.has(r)) stock.add(r);
+  for (;;) {
+    const out = solve(data, input, workersWater, stock);
+    let grown = false;
+    for (const n of Object.values(out.result.nodes)) {
+      if (n.isStock || n.isImport || stock.has(n.resource) || !(n.existing > 0)) continue;
+      // Заданные залежи остаются построенными даже при полном покрытии запасом.
+      if (n.deposits && n.deposits.groups.length > 0) continue;
+      if (n.demand - n.existing <= EPS) {
+        stock.add(n.resource);
+        grown = true;
+      }
+    }
+    if (!grown) return out;
+  }
+}
+
 /** Один проход (цели уже слиты): цели + workersWater м³/день drinking_water на вод работникам (только при water.treat). */
-function solve(data: GameData, input: ChainInput, workersWater: number): { result: ChainResult; order: string[] } {
+function solve(data: GameData, input: ChainInput, workersWater: number, stock: ReadonlySet<string>): { result: ChainResult; order: string[] } {
   const treat = input.water?.treat === true;
   const wellQuality = input.water?.quality;
   const skipConsumables = input.water?.skipTreatmentConsumables === true;
@@ -667,6 +794,9 @@ function solve(data: GameData, input: ChainInput, workersWater: number): { resul
       built: 0,
       isImport: true,
       isRaw: false,
+      isStock: false,
+      existing: 0,
+      importReason: importSet.has(resource) ? "user" : "noProducer",
       load: 0,
       exactLoad: input.exactLoadOverrides?.[resource] ?? input.exactLoad === true,
       importPerDay: 0,
@@ -686,7 +816,18 @@ function solve(data: GameData, input: ChainInput, workersWater: number): { resul
       producer ??= depositProducer(all, resource, deposits);
       producer ??= defaultProducer(all, resource, (b) => buildingOutput(data, b, resource, outOpts), autoOf(input));
 
-      if (producer && input.excludeRaw && producer.kind === "mine" && !targetSet.has(resource)) {
+      // Тип шахты с заданными залежами строится всегда: запас его не отменяет.
+      const hasGroups =
+        producer !== undefined &&
+        usesDepositQuality(producer) &&
+        producer.production[0]?.resource === resource &&
+        (deposits?.[producer.id]?.groups.length ?? 0) > 0;
+
+      if (stock.has(resource) && !hasGroups) {
+        // «Уже есть» покрывает весь спрос: лист, не строится и не раскрывается.
+        node.isImport = false;
+        node.isStock = true;
+      } else if (producer && input.excludeRaw && producer.kind === "mine" && !targetSet.has(resource)) {
         // Сырьё исключено: не строится и не раскрывается; спрос — в rawInputs.
         node.isImport = false;
         node.isRaw = true;
@@ -776,7 +917,17 @@ function solve(data: GameData, input: ChainInput, workersWater: number): { resul
 
   // b) Топологический порядок: потребители раньше поставщиков.
   const order = postorder.reverse();
-  const importTotals = new Map<string, number>();
+  /** Импорт по ресурсу и причине: "ресурс\0причина". */
+  const importTotals = new Map<string, ImportRow>();
+  const addImport = (node: ChainNode, reason: ImportReason, perDay: number) => {
+    node.importPerDay += perDay;
+    const key = `${node.resource}\0${reason}`;
+    const cur = importTotals.get(key);
+    if (cur) cur.perDay += perDay;
+    else importTotals.set(key, { resource: node.resource, reason, perDay });
+  };
+  /** Спрос целей по ресурсу: цель строится целиком, «Уже есть» покрывает только внутренний спрос. */
+  const targetDemand = new Map<string, number>(input.targets.map((t) => [t.resource, t.perDay]));
   const rawTotals = new Map<string, number>();
   const surplusTotals = new Map<string, number>();
   const add = (m: Map<string, number>, k: string, v: number) => m.set(k, (m.get(k) ?? 0) + v);
@@ -801,12 +952,20 @@ function solve(data: GameData, input: ChainInput, workersWater: number): { resul
     const node = nodes[resource]!;
     const exp = expanded.get(resource)!;
 
+    // «Уже есть»: have = min(внутренний спрос, N), net = спрос − have — от него строится всё остальное. Цель строится целиком:
+    // запас покрывает только спрос других узлов. Импорт пользователя сильнее запаса.
+    const internal = node.demand - (targetDemand.get(resource) ?? 0);
+    const have = node.isStock ? node.demand : importSet.has(resource) ? 0 : Math.max(0, Math.min(internal, stockOf(input.existing, resource)));
+    node.existing = have;
+    const net = node.demand - have;
+
     if (!exp.producer) {
-      if (node.isRaw) {
-        add(rawTotals, resource, node.demand);
+      if (node.isStock) {
+        // Весь спрос — из запаса; ничего не строится и не ввозится.
+      } else if (node.isRaw) {
+        add(rawTotals, resource, net);
       } else {
-        node.importPerDay += node.demand;
-        add(importTotals, resource, node.demand);
+        addImport(node, node.importReason ?? "noProducer", net);
       }
       continue;
     }
@@ -819,21 +978,20 @@ function solve(data: GameData, input: ChainInput, workersWater: number): { resul
     /** Выпуск ресурса r всеми зданиями узла на полной мощности. */
     let capacityOf: (r: string, perBuilding: number) => number;
     /** Спрос, покрытый производством (остальное — импорт, только у залежей без выпуска остальных шахт). */
-    let covered = node.demand;
+    let covered = net;
     let units: number;
     if (exp.deposit && exp.deposit.groups.length > 0) {
       // Залежи: заданные шахты построены всегда; недостающее — дополнительные шахты с rest; лишнее — в излишки.
       const dep = exp.deposit;
       const fixed = dep.groups.reduce((s, g) => s + g.count, 0);
       const supplyOf = (r: string) => dep.groups.reduce((s, g) => s + g.count * (g.outputs.get(r) ?? 0), 0);
-      const deficit = node.demand - supplyOf(resource);
+      const deficit = net - supplyOf(resource);
       let extraN = 0;
       if (deficit > EPS && node.outPerBuilding > 0) extraN = deficit / node.outPerBuilding;
       else if (deficit > EPS) {
         // Остальные шахты типа не дают выпуска (богатство 0): недостающее ввозится.
-        covered = node.demand - deficit;
-        node.importPerDay += deficit;
-        add(importTotals, resource, deficit);
+        covered = net - deficit;
+        addImport(node, "deposits", deficit);
         warn(node, "zeroOutput", `${id}: other mines produce 0 of ${resource}; ${deficit} per day imported`);
       }
       const extra = Math.max(0, Math.ceil(extraN - EPS));
@@ -850,7 +1008,7 @@ function solve(data: GameData, input: ChainInput, workersWater: number): { resul
       // Входы шахт и мощность процесса — по фактической загрузке (exactLoad) или от всех шахт.
       units = byLoad ? node.built * node.load : node.built;
     } else {
-      node.n = node.demand / node.outPerBuilding;
+      node.n = net / node.outPerBuilding;
       node.built = Math.max(0, Math.ceil(node.n - EPS));
       node.load = node.built > 0 ? Math.min(1, node.n / node.built) : 0;
       units = byLoad ? node.n : node.built;
@@ -898,8 +1056,7 @@ function solve(data: GameData, input: ChainInput, workersWater: number): { resul
       node.inputs.push({ resource: c, perDay, cycle });
       if (c === DRINKING_WATER) technicalTreated += perDay;
       if (cycle) {
-        nodes[c]!.importPerDay += perDay;
-        add(importTotals, c, perDay);
+        addImport(nodes[c]!, "cycle", perDay);
       } else {
         nodes[c]!.demand += perDay;
       }
@@ -910,6 +1067,8 @@ function solve(data: GameData, input: ChainInput, workersWater: number): { resul
   const buildings: Record<string, ChainBuildingRow> = {};
   const totals = emptyTotals();
   let totalSewage: Sewage = NO_SEWAGE;
+  const wasteModel = data.wasteModel;
+  let totalWaste: WasteAmounts = NO_WASTE;
   for (const [id, count] of buildingCounts) {
     // Карьер без работников: workers = 0 в работников, базовой мощности, вод работникам и сточных водах.
     const b0 = data.buildings[id]!;
@@ -926,7 +1085,7 @@ function solve(data: GameData, input: ChainInput, workersWater: number): { resul
     // Залежи: вместо ⌈n⌉ × out — выпуск всех шахт узла (у групп своё богатство).
     const load = Math.min(1, served.reduce((m, n) => {
       const capacity = n.deposits ? n.deposits.capacity : count * n.outPerBuilding;
-      return capacity > 0 ? Math.max(m, n.demand / capacity) : m;
+      return capacity > 0 ? Math.max(m, (n.demand - n.existing) / capacity) : m;
     }, 0));
     const t: ChainBuildingRow = {
       count,
@@ -943,10 +1102,17 @@ function solve(data: GameData, input: ChainInput, workersWater: number): { resul
       accuracy: p.accuracy,
       load,
       produced: [...(producedTotals.get(id) ?? [])].map(([resource, perDay]) => ({ resource, perDay })),
-      demand: served.map((n) => ({ resource: n.resource, perDay: n.demand })),
+      demand: served.map((n) => ({ resource: n.resource, perDay: n.demand - n.existing })),
     };
     const sk = skippedTotals.get(id);
     if (sk) t.skipped = [...sk].map(([resource, perDay]) => ({ resource, perDay }));
+    if (wasteModel) {
+      // Мусор: производство — units × мусор здания при полном выпуске (шахта — rateMine × фактический выпуск), работники — от count.
+      const w = buildingWaste(b, wasteModel);
+      const production = w.form === "mine" ? w.production * t.produced.reduce((s, p) => s + p.perDay, 0) : w.production * units;
+      t.waste = splitWaste(production, w.shares, count * w.workers, wasteModel, count * w.livestockCapacity, w.workerShares);
+      totalWaste = addWaste(totalWaste, t.waste);
+    }
     buildings[id] = t;
     totals.count += t.count;
     totals.workers += t.workers;
@@ -962,9 +1128,13 @@ function solve(data: GameData, input: ChainInput, workersWater: number): { resul
   }
   totals.sewagePollution = sewagePollution(totalSewage);
 
-  const imports = [...importTotals]
-    .filter(([, perDay]) => perDay > EPS)
-    .map(([resource, perDay]) => ({ resource, perDay }));
+  const imports: ImportRow[] = [...importTotals.values()].filter((i) => i.perDay > EPS);
+  const existing: ExistingRow[] = Object.values(nodes)
+    .filter((n) => n.existing > EPS)
+    .map((n) => {
+      const v = input.existing?.[n.resource];
+      return { resource: n.resource, available: v === "all" ? n.existing : Math.max(n.existing, stockOf(input.existing, n.resource)), used: n.existing };
+    });
   const rawInputs = [...rawTotals]
     .filter(([, perDay]) => perDay > EPS)
     .map(([resource, perDay]) => ({ resource, perDay }));
@@ -990,7 +1160,8 @@ function solve(data: GameData, input: ChainInput, workersWater: number): { resul
   let drinkingWater: DrinkingWater | null = null;
   if (treat) {
     const plantId = nodes[DRINKING_WATER]?.producerId ?? null;
-    const plantB = plantId !== null ? data.buildings[plantId] : undefined;
+    // Станции нет и при «Уже есть» на всю воду: ничего не строится.
+    const plantB = plantId !== null && nodes[DRINKING_WATER]!.built > 0 ? data.buildings[plantId] : undefined;
     let plant: TreatmentPlant | null = null;
     if (plantB && wellQuality !== undefined) {
       const cap = treatmentCapacity(plantB, wellQuality);
@@ -1002,16 +1173,18 @@ function solve(data: GameData, input: ChainInput, workersWater: number): { resul
     const node = nodes[t.resource]!;
     return { resource: t.resource, perDay: t.perDay, producerId: node.producerId, outPerBuilding: node.outPerBuilding };
   });
-  const trees = input.targets.map((t) => buildTree(nodes, t.resource, t.perDay, false));
-  return { result: { nodes, targets, trees, buildings, totals, imports, rawInputs, surplus, warnings, machines, drinkingWater, purifiedWater, autoProducers: {}, skippedConsumption }, order };
+  const trees = input.targets.map((t) => buildTree(nodes, t.resource, t.perDay, false, true, targetDemand));
+  return { result: { nodes, targets, trees, buildings, totals, imports, existing, rawInputs, surplus, warnings, machines, drinkingWater, purifiedWater, autoProducers: {}, skippedConsumption, waste: wasteModel ? totalWaste : null }, order };
 }
 
 /**
- * Дерево показа. Доля входа ветки = поток к входу узла × (доля ветки / спрос узла),
+ * Дерево показа. Доля входа ветки = поток к входу узла × (доля производства для ветки / производство узла),
  * то есть надбавка от округления ⌈n⌉ делится между ветками пропорционально.
+ * «Уже есть» покрывает только внутренний спрос (спрос − цель): ветка-цель берёт производство целиком, остальные — свою
+ * долю производства perDay × (внутренний спрос − запас) / внутренний спрос; сумма долей = производство (net), потоки сходятся.
  * Рекурсия идёт только по рёбрам без цикла (они образуют DAG), поэтому конечна.
  */
-function buildTree(nodes: Record<string, ChainNode>, resource: string, perDay: number, cycle: boolean): ChainTreeNode {
+function buildTree(nodes: Record<string, ChainNode>, resource: string, perDay: number, cycle: boolean, root: boolean, targets: ReadonlyMap<string, number>): ChainTreeNode {
   const node = nodes[resource]!;
   const tree: ChainTreeNode = {
     resource,
@@ -1019,11 +1192,15 @@ function buildTree(nodes: Record<string, ChainNode>, resource: string, perDay: n
     producerId: cycle ? null : node.producerId,
     isImport: cycle || node.isImport,
     isRaw: !cycle && node.isRaw,
+    isStock: !cycle && node.isStock,
     cycle,
     inputs: [],
   };
-  if (cycle || node.isImport || node.isRaw || node.demand <= 0) return tree;
-  const share = perDay / node.demand;
-  for (const e of node.inputs) tree.inputs.push(buildTree(nodes, e.resource, e.perDay * share, e.cycle));
+  if (cycle || node.isImport || node.isRaw || node.isStock || node.demand <= 0) return tree;
+  const net = node.demand - node.existing;
+  const internal = node.demand - (targets.get(resource) ?? 0);
+  const produced = root ? perDay : internal > 0 ? (perDay * (internal - node.existing)) / internal : 0;
+  const share = net > 0 ? produced / net : 0;
+  for (const e of node.inputs) tree.inputs.push(buildTree(nodes, e.resource, e.perDay * share, e.cycle, false, targets));
   return tree;
 }

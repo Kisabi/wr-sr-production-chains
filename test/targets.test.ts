@@ -77,17 +77,17 @@ describe("parseChain: targets.v2 (цели + переопределения пр
   const v1 = serializeTargets([T("steel", { buildings: "2" })]);
 
   it("v2 нет → цели из targets.v1, переопределений нет", () => {
-    expect(parseChain(null, v1)).toEqual({ targets: [T("steel", { buildings: "2" })], recipe: {}, exactLoad: {} });
+    expect(parseChain(null, v1)).toEqual({ targets: [T("steel", { buildings: "2" })], recipe: {}, exactLoad: {}, modes: {} });
   });
 
   it("v2 и v1 нет → старая одна цель из wrsr-chains:v1 или цель по умолчанию", () => {
-    expect(parseChain(null, null, { resource: "coal" })).toEqual({ targets: [T("coal")], recipe: {}, exactLoad: {} });
-    expect(parseChain(null, null)).toEqual({ targets: [defaultTarget()], recipe: {}, exactLoad: {} });
+    expect(parseChain(null, null, { resource: "coal" })).toEqual({ targets: [T("coal")], recipe: {}, exactLoad: {}, modes: {} });
+    expect(parseChain(null, null)).toEqual({ targets: [defaultTarget()], recipe: {}, exactLoad: {}, modes: {} });
   });
 
   it("v2 есть → v1 не читается; recipe без нестроковых значений", () => {
     const raw = JSON.stringify({ targets: [T("iron")], recipe: { iron: "dlc3:iron_processing", bad: 5, worse: null } });
-    expect(parseChain(raw, v1)).toEqual({ targets: [T("iron")], recipe: { iron: "dlc3:iron_processing" }, exactLoad: {} });
+    expect(parseChain(raw, v1)).toEqual({ targets: [T("iron")], recipe: { iron: "dlc3:iron_processing" }, exactLoad: {}, modes: {} });
   });
 
   it("испорченный v2 → цель по умолчанию, переопределений нет", () => {
@@ -100,9 +100,9 @@ describe("parseChain: targets.v2 (цели + переопределения пр
   it("serializeChain → parseChain без потерь", () => {
     const targets = [T("steel", { targetMode: "perDay", perDay: "43.2" })];
     const recipe = { iron: "dlc3:iron_processing" };
-    expect(parseChain(serializeChain(targets.map((t, key) => ({ ...t, key })), recipe))).toEqual({ targets, recipe, exactLoad: {} });
+    expect(parseChain(serializeChain(targets.map((t, key) => ({ ...t, key })), recipe))).toEqual({ targets, recipe, exactLoad: {}, modes: {} });
     const exactLoad = { steel: true, iron: false };
-    expect(parseChain(serializeChain(targets, recipe, exactLoad))).toEqual({ targets, recipe, exactLoad });
+    expect(parseChain(serializeChain(targets, recipe, exactLoad))).toEqual({ targets, recipe, exactLoad, modes: {} });
   });
 
   it("exactLoad: старый v2 без поля → {}; не булевы значения отбрасываются", () => {

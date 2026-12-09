@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { calculateChain, type ChainBuildingTotals, type ChainInput, type ChainResult, type GameData } from "../src/core";
+import { dicts } from "../src/i18n";
 import { DASH, formatWater } from "../src/ui/format";
 import { toViewModel } from "../src/ui/viewModel";
 
@@ -38,7 +39,8 @@ function result(buildings: Record<string, ChainBuildingTotals>): ChainResult {
     trees: [],
     buildings: Object.fromEntries(Object.entries(buildings).map(([id, b]) => [id, { ...b, load: 1, produced: [], demand: [] }])),
     totals: sum,
-    imports: [{ resource: "iron", perDay: 12.345 }],
+    imports: [{ resource: "iron", perDay: 12.345, reason: "noProducer" }],
+    existing: [],
     rawInputs: [],
     surplus: [{ resource: "steel", perDay: 0.5 }, { resource: "coal", perDay: 105 }],
     warnings: [{ code: "cycle", resource: "steel", message: "x" }],
@@ -47,6 +49,7 @@ function result(buildings: Record<string, ChainBuildingTotals>): ChainResult {
     purifiedWater: { workersPerDay: 0, productionPerDay: 0, totalPerDay: 0 },
     autoProducers: {},
     skippedConsumption: [],
+    waste: null,
   };
 }
 
@@ -84,7 +87,7 @@ describe("toViewModel", () => {
 
   it("импорт и излишки с названиями и запасными вариантами", () => {
     const vm = toViewModel(result({ "vanilla:mill": mill }), data, "ru");
-    expect(vm.imports).toEqual([{ resource: "iron", name: "Iron", perDay: "12,35", unit: "т/день" }]);
+    expect(vm.imports).toMatchObject([{ resource: "iron", name: "Iron", perDay: "12,35", unit: "т/день", reason: "noProducer", reasonText: "нет производителя в игре" }]);
     expect(vm.surplus).toEqual([
       { resource: "steel", name: "Сталь", perDay: "0,50", unit: "т/день" },
       { resource: "coal", name: "coal", perDay: "105,00", unit: "т/день" },
@@ -96,14 +99,15 @@ describe("toViewModel", () => {
     expect(toViewModel(result({}), data, "en").warnings).toEqual([expect.stringMatching(/^Steel: cycle/)]);
   });
 
-  it("узел-импорт без производителя и без предупреждений → «нет производителя»", () => {
+  it("узел-импорт без производителя: предупреждения нет (режим по умолчанию «Импорт», 2.2c, итерация 3)", () => {
     const r = result({});
     r.warnings = [];
     r.nodes.iron = {
       resource: "iron", demand: 5, producerId: null, outPerBuilding: 0, n: 0, built: 0,
-      isImport: true, isRaw: false, load: 0, exactLoad: false, importPerDay: 5, inputs: [], warnings: [],
+      isImport: true, importReason: "noProducer", isRaw: false, isStock: false, existing: 0, load: 0, exactLoad: false, importPerDay: 5, inputs: [], warnings: [],
     };
-    expect(toViewModel(r, data, "en").warnings).toEqual(["Iron: no producer, imported."]);
+    expect(toViewModel(r, data, "en").warnings).toEqual([]);
+    expect("warnNoProducer" in dicts.en).toBe(false);
   });
 
   it("пустой результат", () => {

@@ -1,0 +1,59 @@
+// Вход расчёта цепочки из состояния интерфейса. Общий для сайта (App) и консоли (scripts/chain.ts):
+// умолчания живут в storage.ts (DEFAULT_*) и settings.ts (emptySettings), здесь их нет.
+import type { ChainInput, ChainResult, Deposits } from "../core";
+import { DEFAULT_EXACT_LOAD, DEFAULT_EXCLUDE_RAW, DEFAULT_EXCLUDE_TREATMENT_CHEMICALS } from "./storage";
+import { waterOptions, type Settings } from "./settings";
+import { modesToInput, type ResourceModes } from "./targets";
+
+export interface ChainInputState {
+  targets: ChainInput["targets"];
+  year: number;
+  /** Богатство залежей, 0–1. */
+  quality: number;
+  settings: Settings;
+  /** Выбор здания по ресурсу (из настроек и строк таблицы). */
+  recipe?: Record<string, string>;
+  excludeRaw?: boolean;
+  exactLoad?: boolean;
+  exactLoadOverrides?: Record<string, boolean>;
+  excludeTreatmentChemicals?: boolean;
+  deposits?: Deposits;
+  /** «Уже есть», «Импорт» и явное «Производить» по ресурсам (нет записи — статистика или «Производить»). */
+  modes?: ResourceModes;
+  /** «Уже есть» из статистики сохранения (statsLayer): действует под ручными записями; нет — автозаполнение выключено. */
+  stats?: Readonly<Record<string, number>>;
+}
+
+/** Нет поля — умолчание сайта. */
+export function buildChainInput(s: ChainInputState): ChainInput {
+  const { imports, existing } = modesToInput(s.modes ?? {}, s.stats ?? {});
+  return {
+    targets: s.targets,
+    year: s.year,
+    quality: s.quality,
+    recipe: s.recipe ?? {},
+    imports,
+    existing,
+    machines: s.settings.machines,
+    water: waterOptions(s.settings.water, s.excludeTreatmentChemicals ?? DEFAULT_EXCLUDE_TREATMENT_CHEMICALS),
+    excludeRaw: s.excludeRaw ?? DEFAULT_EXCLUDE_RAW,
+    exactLoad: s.exactLoad ?? DEFAULT_EXACT_LOAD,
+    exactLoadOverrides: s.exactLoadOverrides,
+    producerMode: s.settings.producerMode,
+    deposits: s.deposits,
+    modsInAuto: s.settings.modsInAuto,
+    horseInAuto: s.settings.horseInAuto,
+  };
+}
+
+/**
+ * Вход расчёта для «Не учтено × N»: те же параметры без режимов и статистики (у всех ресурсов «Производить»), а производители
+ * закреплены такими, какими их выбрал основной расчёт. Иначе автовыбор при другом спросе мог бы взять другое здание, и замена
+ * здания выглядела бы как выпадение. Ресурсы, которых в основном расчёте нет (их ветка не строится), выбираются как обычно.
+ */
+export function baselineInput(s: ChainInputState, result: ChainResult): ChainInput {
+  const pinned: Record<string, string> = {};
+  for (const n of Object.values(result.nodes)) if (n.producerId !== null && !n.isImport) pinned[n.resource] = n.producerId;
+  const { modes: _m, stats: _s, ...rest } = s;
+  return buildChainInput({ ...rest, recipe: { ...(s.recipe ?? {}), ...pinned } });
+}

@@ -32,7 +32,7 @@ const css = readFileSync("src/styles/app.css", "utf8");
 
 const st = (year: string): ChainSnapshotState => ({
   targets: [{ resource: "steel", targetMode: "perDay", perDay: "10", buildings: "1" }, { resource: "ecomponents", targetMode: "buildings", perDay: "10", buildings: "2" }],
-  recipe: {}, exactLoadByResource: {}, excludeRaw: true, exactLoad: false, excludeTreatmentChemicals: true, year, quality: "60", deposits: {},
+  recipe: {}, exactLoadByResource: {}, modeByResource: {}, excludeRaw: true, exactLoad: false, excludeTreatmentChemicals: true, year, quality: "60", deposits: {},
 });
 const a = makeSnapshot(st("1960"), "Старая", { now: new Date("2026-12-01T10:00:00Z"), newId: () => "a" });
 const b = makeSnapshot(st("1980"), "Новая", { now: new Date("2026-12-05T10:00:00Z"), newId: () => "b" });
@@ -269,7 +269,7 @@ describe("«Новая цепочка»: исходы подтверждения
 describe("«Новая цепочка»: состояние и настройки", () => {
   it("пустое состояние = старт первого запуска: цель по умолчанию, год и богатство, без залежей и выбора производителей", () => {
     expect(emptyChainState()).toEqual({
-      targets: [{ resource: "ecomponents", targetMode: "buildings", perDay: "10", buildings: "1" }], recipe: {}, exactLoadByResource: {},
+      targets: [{ resource: "ecomponents", targetMode: "buildings", perDay: "10", buildings: "1" }], recipe: {}, exactLoadByResource: {}, modeByResource: {},
       excludeRaw: true, exactLoad: false, excludeTreatmentChemicals: true, year: "1960", quality: "60", deposits: {},
     });
   });

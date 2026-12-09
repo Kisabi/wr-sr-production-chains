@@ -4,7 +4,7 @@ import { render } from "preact-render-to-string";
 import { describe, expect, it } from "vitest";
 import { calculateChain, type ChainInput, type GameData } from "../src/core";
 import { dicts } from "../src/i18n";
-import { BuildingsTable, RawInputs, Summary } from "../src/ui/components/Results";
+import { BuildingsTable, ResourcesTab, Summary } from "../src/ui/components/Results";
 import { InputPanel, type TargetRowView } from "../src/ui/components/InputPanel";
 import { totalBuilt } from "../src/ui/targets";
 import { targetProducerView, toViewModel, type ViewModel } from "../src/ui/viewModel";
@@ -22,8 +22,10 @@ const site = (p: Partial<ChainInput>) =>
 const vmOf = (p: Partial<ChainInput>, overrides: Record<string, string> = {}) =>
   toViewModel(site(p), real, "ru", { overrides, flow: { year: 1960, quality: 0.6, wellQuality: 0.7 } });
 
+/** Таблица «Подробно» (все колонки); «Кратко» — brief(). */
 const table = (vm: ViewModel, nameMode: "iconName" | "icon" = "iconName") =>
-  render(<BuildingsTable t={ru} vm={vm} nameMode={nameMode} onProducer={noop} onResetProducer={noop} onExactRow={noop} />);
+  render(<BuildingsTable t={ru} vm={vm} nameMode={nameMode} detail onProducer={noop} onResetProducer={noop} onExactRow={noop} />);
+const brief = (vm: ViewModel) => render(<BuildingsTable t={ru} vm={vm} nameMode="iconName" onProducer={noop} onResetProducer={noop} onExactRow={noop} />);
 
 /** HTML строки таблицы по id здания (первая ячейка содержит его карточку/название). */
 function rowHtml(html: string, name: string): string {
@@ -44,8 +46,9 @@ describe("отрисовка «≥» в итоге электричества", 
   });
 
   it("строка «Итого»: «≥» в МВт и МВт·ч", () => {
-    const cells = [...tfoot(html).matchAll(/<td title="([^"]*)" class="num">([^<]*)</g)];
-    expect(cells.map((c) => c[2])).toEqual([expect.stringMatching(/^≥ \d/), expect.stringMatching(/^≥ \d/)]);
+    // 2.2c: подсказка — Tip (наведение, фокус, нажатие), а не title ячейки.
+    const cells = [...tfoot(html).matchAll(/<td class="num"><span tabindex="0" aria-label="[^"]*" class="hc-trigger tip">([^<]*)</g)];
+    expect(cells.map((c) => c[1])).toEqual([expect.stringMatching(/^≥ \d/), expect.stringMatching(/^≥ \d/)]);
   });
 
   it("сводка: «≥» в МВт и МВт·ч/сут., подсказка в title, без «точно/оценка»", () => {
@@ -70,7 +73,7 @@ describe("отрисовка ячейки здания", () => {
   const html = table(vm);
 
   it("строка здания: [иконка][метки] у каждой строки; с выбором — всё это одна кнопка-триггер, без выбора — обычный блок", () => {
-    const bodyOf = (h: string) => h.slice(h.indexOf("<tbody"), h.indexOf("</tbody>")).split("<tr").slice(1);
+    const bodyOf = (h: string) => h.slice(h.indexOf("<tbody"), h.indexOf("</tbody>")).split("<tr").slice(1).filter((r) => !r.includes('class="lvl-gap"'));
     // Сталь (у всех строк есть выбор) + доски (у лесопилки выбора нет).
     const boards = vmOf({});
     const rows = [...bodyOf(html), ...bodyOf(table(boards))];
@@ -97,11 +100,11 @@ describe("отрисовка ячейки здания", () => {
     expect(h).not.toContain(">сбросить<");
   });
 
-  it("иерархии нет: ни --lvl, ни отступов; смена уровня — класс lvl-start у строки", () => {
+  it("уровни цепочки — промежутком (строка lvl-gap перед сменой уровня), без «лесенки» отступов (2.2c, итерация 3)", () => {
     expect(html).not.toContain("--lvl");
-    expect(html).not.toMatch(/class="name lvl"/);
-    expect(html).toContain('<tr class="lvl-start">');
-    expect(html.match(/lvl-start/g)!.length).toBeLessThan(vm.buildings.length);
+    // По ячейке на колонку (2.2c, итерация 5): вертикальные линии групп идут через промежуток.
+    expect(html).toMatch(/<tr aria-hidden="true" class="lvl-gap"><td class="gap-name"><\/td><td><\/td><td class="grp-end"><\/td>/);
+    expect(html.match(/lvl-gap/g)!.length).toBeLessThan(vm.buildings.length);
   });
 
   it("водоочистные здания — последними, прямо над «Итого»", () => {
@@ -111,7 +114,7 @@ describe("отрисовка ячейки здания", () => {
     expect(rows.slice(first).every((r) => r.treatment)).toBe(true);
     expect(rows.slice(0, first).some((r) => r.treatment)).toBe(false);
     const rowsHtml = html.slice(0, html.indexOf("<tfoot"));
-    expect(rowsHtml.lastIndexOf("lvl-start")).toBeGreaterThan(rowsHtml.indexOf(rows[first]!.name) - 400);
+    expect(rowsHtml.lastIndexOf("lvl-gap")).toBeGreaterThan(rowsHtml.indexOf(rows[first]!.name) - 400);
   });
 
   it("«×» — в слоте 20×20 рядом со слотом выбора, в обоих режимах", () => {
@@ -125,22 +128,29 @@ describe("отрисовка ячейки здания", () => {
 describe("сводка и сырьё", () => {
   const vm = vmOf({ targets: [{ resource: "steel", perDay: 10 }] });
 
-  it("порядок карточек: рабочие → электричество → очищенная вода → стоки → зданий", () => {
+  it("порядок карточек: рабочие → электричество → очищенная вода → стоки → смешанные и опасные отходы → зданий", () => {
     const s = render(<Summary t={ru} vm={vm} />);
     const labels = [...s.matchAll(/<span class="card-label-text">([^<]*)</g)].map((m) => m[1]);
-    expect(labels).toEqual([ru.summaryWorkers, ru.summaryPower, ru.summaryPurified, ru.summarySewage, ru.summaryBuildings]);
+    expect(labels).toEqual([ru.summaryWorkers, ru.summaryPower, ru.summaryPurified, ru.summarySewage, "Смешанные отходы", "Опасные отходы"]);
+    // 2.2c, итерация 4: карточки «Зданий» нет (число — в «Итого» таблиц), ряды — по 4 и по 2–3 карточки.
+    expect("summaryBuildings" in ru).toBe(false);
     // Пояснения — в aria-label карточки-подсказки, не в title и не в тексте карточки.
-    expect(s).toContain(`aria-label="${ru.summaryPurified}: ${vm.purified.hint}"`);
+    // Подсказка очищенной воды — разбивка и строки бывшего блока «Вода» (без сточных вод: они — в карточке «Сточные воды»).
+    const waterLines = vm.water.items.filter((x) => x.resource !== "sewage").map((x) => x.text);
+    expect(waterLines.length).toBeGreaterThan(0);
+    expect(s).toContain(`aria-label="${[ru.summaryPurified + ": " + vm.purified.hint, ...waterLines].join(" ").replace(/"/g, "&quot;")}"`);
+    const sewage = vm.water.items.find((x) => x.resource === "sewage")!.text;
+    expect(s).toContain(`aria-label="${ru.summarySewage}: ${ru.summarySewageHint} ${sewage}"`);
     expect(s).not.toContain(`title="${vm.purified.hint}"`);
     expect(s).not.toMatch(/<span class="card-(label|note)">[^<]*питьев/);
   });
 
-  it("«Сырьё на входе»: вода — последней строкой", () => {
-    const r = render(<RawInputs t={ru} vm={vm} />);
-    const names = [...r.matchAll(/<li><span class="named">.*?<\/span><\/li>/g)];
-    expect(names.length).toBeGreaterThan(1);
+  it("«Сырьё на входе»: вода — последней строкой; на вкладке «Ресурсы» вода — отдельной группой в конце", () => {
+    expect(vm.rawInputs.length).toBeGreaterThan(1);
     const water = vm.rawInputs.findIndex((x) => real.resources[x.resource]?.unit === "m3");
     if (water >= 0) expect(water).toBe(vm.rawInputs.length - 1);
+    const groups = vm.resources.map((r) => r.group);
+    expect(groups.indexOf("water") === -1 || groups.lastIndexOf("chain") < groups.indexOf("water")).toBe(true);
   });
 });
 
@@ -162,7 +172,7 @@ describe("панель целей: здание цели «N зданий» и �
     const producer = targetProducerView(real, "steel", mill, "ru");
     expect(producer.producers!.length).toBeGreaterThanOrEqual(2);
     const row: TargetRowView = {
-      key: 1, input: { resource: "steel", targetMode: "buildings", perDay: "10", buildings: "2" }, name: "Сталь", hint: "", invalid: false, unitPerDay: "т/день",
+      key: 1, input: { resource: "steel", targetMode: "buildings", perDay: "10", buildings: "2" }, name: "Сталь", hint: "", invalid: false, unitPerDay: "т/день", unitShort: "т",
       producer, overridden: true, total: "всего 3 здания",
     };
     const s = render(
@@ -192,7 +202,7 @@ describe("«Исключить сырьё»: электричество сырь
     expect(html).toContain(ru.rawPowerLegend);
     expect(html).toContain(`>${ru.totalRow} *</th>`);
     expect(ru.rawPowerLegend.startsWith("* — в итогах не учтено электричество")).toBe(true);
-    expect(render(<RawInputs t={ru} vm={vm} />)).toContain(ru.rawPowerNote);
+    expect(render(<ResourcesTab t={ru} rows={vm.resources} stats={null} settingsHref="#s" />)).toContain(ru.rawPowerNote);
   });
 
   it("сырьё не исключено — маркера и сноски нет, «≥» остаётся", () => {
@@ -229,23 +239,56 @@ describe("таблица: количество, линии групп, заго�
     expect(html).toContain(ru.colCountShort);
   });
 
-  it("вертикальные линии — после «Выпуск» и после «Стоки» (заголовок, строки, «Итого»), не между каждой парой", () => {
-    const rowCount = vm.buildings.length + 2; // + заголовок и «Итого»
-    expect(html.split("grp-end").length - 1).toBe(rowCount * 2);
+  it("группы колонок — вертикальной линией (grp-end) после названия, «Выпуск», «Работники» и «Сточные» (2.2c, итерация 5)", () => {
     const head = html.slice(html.indexOf("<thead"), html.indexOf("<tbody"));
-    expect(head.split("grp-end").length - 1).toBe(2);
-    expect(head).toMatch(/th-output grp-end/);
+    // Строка групп: «Выпуск», «Работники», «Вода»; строка колонок: «Сточные».
+    expect(head.split("grp-end").length - 1).toBe(4);
+    const rest = html.slice(html.indexOf("<tbody"));
+    const gaps = rest.split('class="lvl-gap"').length - 1;
+    expect(rest.split("grp-end").length - 1).toBe((vm.buildings.length + 1 + gaps) * 3);
+    const css = readFileSync("src/styles/app.css", "utf8");
+    expect(css).toContain("table.dt.buildings .grp-end { padding-inline-end: 8px; }");
+    expect(css).toMatch(/table\.dt\.buildings \.grp-end, table\.dt\.buildings th\.name[^{]*\{ box-shadow: inset -1px 0 0 var\(--line\); \}/);
   });
 
-  it("заголовки воды — иконка над короткой подписью; title и текст для скринридера прежние", () => {
+  it("шапка «Подробно» в два уровня: работники — иконкой, группы «Вода, м³/сут.» и «Электричество» — иконкой и текстом (2.2c, итерация 3)", () => {
+    const start = html.indexOf('<tr class="th-groups">');
+    const groups = html.slice(start, html.indexOf("</tr>", start));
+    expect(groups).toContain(`aria-label="${ru.colWorkersHint}"`);
+    expect(groups).toContain(`rowspan="2"`);
+    expect(groups.split(`colspan="3"`).length - 1).toBe(2);
+    expect(groups).toContain(`aria-label="${ru.colGroupWaterHint}"`);
+    expect(groups).toContain(`aria-label="${ru.colGroupPowerHint}"`);
+    expect(groups).toContain("eletric");
+    // Работники — только иконка; названия групп — текстом рядом с иконкой.
+    expect(groups).not.toContain(`>${ru.colWorkers}<`);
+    expect(groups).toContain(`<span class="th-text">${ru.colGroupWater}</span>`);
+    expect(groups).toContain(`<span class="th-text">${ru.colGroupPower}</span>`);
+  });
+
+  it("«Кратко»: работники, вода всего, МВт; кнопка раскрытия у каждой строки; шапка в одну строку", () => {
+    const b = brief(vm);
+    expect(b).not.toContain("th-groups");
+    expect(b.match(/<col /g)!.length).toBe(6);
+    expect(b).toContain(ru.colWaterTotalHint);
+    expect(b.split('class="row-exp"').length - 1).toBe(vm.buildings.length);
+    expect(b).toContain(`aria-expanded="false"`);
+    expect(b).not.toContain(ru.colSewageHint);
+  });
+
+  it("подписи колонок воды — текстом (питьевая, техн., сточные), без иконок; полная подпись — в aria-label и подсказке", () => {
     const head = html.slice(html.indexOf("<thead"), html.indexOf("<tbody"));
     for (const [short, hint] of [[ru.colDrinkingShort, ru.colDrinkingHint], [ru.colTechnicalShort, ru.colTechnicalHint], [ru.colSewageShort, ru.colSewageHint]] as const) {
-      expect(head).toContain(short);
-      expect(head).toContain(`title="${hint}"`);
-      expect(head).toContain(`<span class="sr-only">${hint}</span>`);
+      const th = head.slice(head.indexOf(`<th scope="col" aria-label="${hint}"`));
+      const cell = th.slice(0, th.indexOf("</th>"));
+      expect(cell).toContain(`<span class="th-text">${short}</span>`);
+      // Иконка воды — только у названия группы.
+      expect(cell).not.toContain("<img");
     }
-    expect([ru.colDrinkingShort, ru.colTechnicalShort, ru.colSewageShort]).toEqual(["раб.", "произв.", "стоки"]);
-    expect([dicts.en.colDrinkingShort, dicts.en.colTechnicalShort, dicts.en.colSewageShort]).toEqual(["work.", "prod.", "sewage"]);
-    expect(head.split("th-stack").length - 1).toBe(6);
+    expect([ru.colDrinkingShort, ru.colTechnicalShort, ru.colSewageShort]).toEqual(["питьевая", "техн.", "стоки"]);
+    expect([dicts.en.colDrinkingShort, dicts.en.colTechnicalShort, dicts.en.colSewageShort]).toEqual(["drinking", "ind.", "sewage"]);
+    // Иконки воды и электричества — в строке групп, под ними только подписи; «Кратко» с иконкой над подписью — не здесь.
+    expect(head.split("th-stack").length - 1).toBe(0);
+    expect(head.slice(head.indexOf('<tr class="th-sub">')).split("<img").length - 1).toBe(0);
   });
 });

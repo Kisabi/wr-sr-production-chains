@@ -16,7 +16,7 @@ const ru = dicts.ru;
 const noop = () => {};
 
 const row = (key: number, resource: string, name: string): TargetRowView => ({
-  key, input: { resource, targetMode: "perDay", perDay: "10", buildings: "1" }, name, icon: real.resources[resource]?.icon, hint: "", invalid: false, unitPerDay: "т/день",
+  key, input: { resource, targetMode: "perDay", perDay: "10", buildings: "1" }, name, icon: real.resources[resource]?.icon, hint: "", invalid: false, unitPerDay: "т/день", unitShort: "т",
 });
 const rows = [row(1, "steel", "Сталь"), row(2, "ecomponents", "Электродетали")];
 /** Открывающий тег элемента с данным классом (атрибуты в любом порядке). */

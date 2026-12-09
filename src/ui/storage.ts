@@ -5,8 +5,10 @@ import { isTheme, type Theme } from "./theme";
 
 export const STORAGE_KEY = "wrsr-chains:v1";
 
-export type Tab = "scheme" | "table";
-export const isTab = (v: unknown): v is Tab => v === "scheme" || v === "table";
+/** Вкладки результата (2.2c); прежняя «table» читается как «buildings». */
+export type Tab = "scheme" | "buildings" | "resources" | "waste";
+export const TABS: readonly Tab[] = ["scheme", "buildings", "resources", "waste"];
+export const isTab = (v: unknown): v is Tab => TABS.includes(v as Tab);
 
 export type TargetMode = "buildings" | "perDay";
 export const isTargetMode = (v: unknown): v is TargetMode => v === "buildings" || v === "perDay";
@@ -37,6 +39,8 @@ export interface Saved {
   showWater?: boolean;
   /** Вкладка «Схема»: панель ввода свёрнута в узкую полосу (нет поля → да); false — закреплена рядом, как на «Таблице». */
   schemePanelCollapsed?: boolean;
+  /** Список предупреждений под сводкой раскрыт (нет поля → свёрнут). Прежнее поле wastePanelOpen не читается: панели нет. */
+  warningsOpen?: boolean;
   /** Техника по id здания (до settings.v1): читается только для переноса в настройки. */
   machines?: Record<string, MachineChoice>;
   /**
@@ -119,7 +123,7 @@ export function parseSaved(raw: string | null): Saved {
   return {
     lang: isLang(o.lang) ? o.lang : undefined,
     theme: isTheme(o.theme) ? o.theme : undefined,
-    tab: isTab(o.tab) ? o.tab : undefined,
+    tab: o.tab === "table" ? "buildings" : isTab(o.tab) ? o.tab : undefined,
     resource: str(o.resource),
     targetMode: isTargetMode(o.targetMode) ? o.targetMode : undefined,
     perDay: str(o.perDay),
@@ -131,6 +135,7 @@ export function parseSaved(raw: string | null): Saved {
     excludeTreatmentChemicals: bool(o.excludeTreatmentChemicals),
     showWater: bool(o.showWater),
     schemePanelCollapsed: bool(o.schemePanelCollapsed),
+    warningsOpen: bool(o.warningsOpen),
     machines,
     deposits: parseSavedDeposits(o.deposits),
     currentChainId: typeof o.currentChainId === "string" && o.currentChainId !== "" ? o.currentChainId : undefined,

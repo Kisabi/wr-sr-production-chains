@@ -1,14 +1,19 @@
-import type { ComponentChildren } from "preact";
-import { useId, useRef } from "preact/hooks";
+import { Fragment, type ComponentChildren } from "preact";
+import { useId, useRef, useState } from "preact/hooks";
 import { fill, type Dict } from "../../i18n";
 import type { BuildingNameMode } from "../settings";
-import type { Tab } from "../storage";
-import type { BuildingRow, Cell, FlowRow, SkipInfo, ViewModel, WarningItem } from "../viewModel";
+import { TABS, type Tab } from "../storage";
+import { visibleWasteRows, type BuildingRow, type Cell, type NotCounted, type ResourceRow, type SkipInfo, type ViewModel, type WarningItem, type WasteAmountView, type WasteBar, type WasteView } from "../viewModel";
+import { nextAutoIcon, TableWrap, type FitInfo } from "./TableWrap";
 import { BuildingCardView, SkipCardView } from "./Cards";
-import { HoverCard } from "./HoverCard";
-import { RecycleBadge, SourceBadges } from "./Badges";
+import { HoverCard, Tip } from "./HoverCard";
+import { EMPTY_NUM, NumText } from "./NumText";
+
+export { NumText };
+import { AutoBadge, Badge, RecycleBadge, SourceBadges } from "./Badges";
+import { ModeButton, type ModeActions } from "./ResourceMode";
 import { ProducerSelect } from "./ProducerSelect";
-import { BoltIcon, DropIcon, FactoryIcon, GaugeDemandIcon, GaugeFullIcon, Icon, WarnIcon, WorkerIcon } from "./Icon";
+import { BoltIcon, ChevronIcon, DropIcon, GaugeDemandIcon, GaugeFullIcon, Icon, WarnIcon, WorkerIcon } from "./Icon";
 
 export { RecycleBadge };
 
@@ -18,8 +23,9 @@ export { RecycleBadge };
  * Карточка сводки: значение крупно, единица мельче на той же строке, под ними подпись и вторая строка — всё по центру.
  * Вторая строка занимает место и у карточек без неё: значения стоят на одном уровне. Пояснение (hint) — в title и по фокусу/нажатию, не в тексте карточки.
  */
-function Card({ icon, value, unit, label, note, hint }: { icon: () => preact.JSX.Element; value: string; unit?: string; label: string; note?: string; hint?: string }) {
+function Card({ icon, value, unit, label, note, hint }: { icon: () => preact.JSX.Element; value: string; unit?: string; label: string; note?: string; hint?: string | string[] }) {
   const I = icon;
+  const lines = hint === undefined ? [] : typeof hint === "string" ? [hint] : hint;
   const body = (
     <>
       <span class="card-line">
@@ -32,37 +38,295 @@ function Card({ icon, value, unit, label, note, hint }: { icon: () => preact.JSX
   );
   return (
     <div class="card">
-      {hint ? <HoverCard class="card-main" label={`${label}: ${hint}`} content={() => <p>{hint}</p>}>{body}</HoverCard> : <span class="card-main">{body}</span>}
+      {lines.length > 0 ? (
+        <HoverCard class="card-main" label={`${label}: ${lines.join(" ")}`} content={() => <>{lines.map((l, i) => <p key={i} class="hcard-line">{l}</p>)}</>}>{body}</HoverCard>
+      ) : (
+        <span class="card-main">{body}</span>
+      )}
     </div>
   );
 }
 
-/** Порядок карточек: рабочие → электричество → очищенная вода → стоки → зданий. */
-export function Summary({ t, vm }: { t: Dict; vm: ViewModel }) {
+/** Порядок карточек: рабочие → электричество → очищенная вода → стоки → смешанные и опасные отходы (есть модель мусора) → зданий. */
+/** Значок предупреждений в сводке: раскрывает список под сводкой (WarningsList с тем же id). */
+export interface WarningsToggle {
+  open: boolean;
+  onToggle: (open: boolean) => void;
+  /** id списка (aria-controls). */
+  id: string;
+}
+
+/**
+ * Сводка (2.2c, итерация 4): первый ряд — рабочие, электричество, очищенная вода, стоки; второй — смешанные и опасные отходы
+ * (есть модель мусора) и «⚠ N». Карточки «Зданий» нет: число зданий — в «Итого» таблиц. Каждый ряд заполняет ширину целиком.
+ * Строки бывшего блока «Вода» — в подсказках карточек очищенной воды и сточных вод.
+ */
+export function Summary({ t, vm, warnings }: { t: Dict; vm: ViewModel; warnings?: WarningsToggle }) {
   const total = vm.total;
   const m3 = t.colPerDayM3;
+  const w = vm.waste;
+  const sewageLines = vm.water.items.filter((x) => x.resource === "sewage").map((x) => x.text);
+  const waterLines = vm.water.items.filter((x) => x.resource !== "sewage").map((x) => x.text);
+  const n = vm.warningItems.length;
   return (
     <section aria-label={t.summaryTitle}>
       <div class="summary">
+        <div class="summary-row">
         <Card icon={WorkerIcon} value={total.workers} label={t.summaryWorkers} note={total.professors?.title} />
         <Card icon={BoltIcon} value={total.totalMW.text} unit={t.summaryPowerUnit} note={`${total.totalMWh.text} ${t.summaryPowerMWhUnit}`} label={t.summaryPower} hint={t.summaryPowerHint} />
-        <Card icon={DropIcon} value={vm.purified.total} unit={m3} label={t.summaryPurified} note={vm.purified.production} hint={vm.purified.hint} />
-        <Card icon={DropIcon} value={total.sewage} unit={m3} label={t.summarySewage} note={fill(t.summarySewagePollution, { value: total.sewagePollution })} hint={t.summarySewageHint} />
-        <Card icon={FactoryIcon} value={total.count} label={t.summaryBuildings} />
+        <Card icon={DropIcon} value={vm.purified.total} unit={m3} label={t.summaryPurified} note={vm.purified.production} hint={[vm.purified.hint, ...waterLines]} />
+        <Card icon={DropIcon} value={total.sewage} unit={m3} label={t.summarySewage} note={fill(t.summarySewagePollution, { value: total.sewagePollution })} hint={[t.summarySewageHint, ...sewageLines]} />
+        </div>
+        {(w || (warnings && n > 0)) && (
+        <div class="summary-row">
+        {w && (
+          <>
+            <WasteCard t={t} a={w.mixed} name={w.mixedName} icon={w.mixedIcon} unit={w.unit} />
+            <WasteCard t={t} a={w.hazardous} name={w.hazardousName} icon={w.hazardousIcon} unit={w.unit} />
+          </>
+        )}
+        {warnings && n > 0 && (
+          <button
+            type="button"
+            class={warnings.open ? "card warn-card on" : "card warn-card"}
+            aria-expanded={warnings.open}
+            aria-controls={warnings.id}
+            aria-label={`${fill(t.warningsBadge, { n })}. ${warnings.open ? t.warningsHide : t.warningsShow}`}
+            onClick={() => warnings.onToggle(!warnings.open)}
+          >
+            <span class="card-main" aria-hidden="true">
+              <span class="card-line"><span class="card-icon warn-icon"><WarnIcon /></span><span class="card-value">{n}</span></span>
+              <span class="card-label"><span class="card-label-text">{t.warningsTitle}</span></span>
+              <span class="card-note">{warnings.open ? t.warningsHide : t.warningsShow}</span>
+            </span>
+          </button>
+        )}
+        </div>
+        )}
       </div>
+      <p class="sr-only" aria-live="polite">{n > 0 ? fill(t.warningsBadge, { n }) : ""}</p>
     </section>
+  );
+}
+
+/** Список предупреждений под сводкой (раскрывается значком «⚠ N»). */
+export function WarningsList({ t, items, id }: { t: Dict; items: WarningItem[]; id: string }) {
+  return (
+    <section id={id} class="box warnings" aria-label={t.warningsTitle}>
+      <ul class="warn-list">
+        {items.map((w, i) => (
+          <li key={i}><Icon icon={w.icon} alt={w.name} /><span>{w.text}</span></li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+// --- Мусор -----------------------------------------------------------------
+
+/** Всплывающее окно «Состав отходов» (по образцу игры): контейнер, для чего (цепочка или здание), виды с иконкой, долей и т/день. */
+export function WasteCompositionView({ t, title, sub, a, unit }: { t: Dict; title: string; sub?: string; a: WasteAmountView; unit: string }) {
+  return (
+    <div class="hcard-body waste-comp">
+      <strong>{t.wasteCompositionTitle}</strong>
+      <span class="hcard-label">{sub ? `${title} · ${sub}` : title}</span>
+      <ul class="hcard-flows">
+        {a.composition.map((k) => (
+          <li key={k.kind}>
+            <Icon icon={k.icon} alt="" size={20} />
+            <span class="hcard-flow-name">{k.name}</span>
+            <span class="num waste-comp-share">{k.share}</span>
+            <span class="num waste-comp-tons">{k.text} {unit}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Значение контейнера; есть мусор — состав по наведению, фокусу и нажатию (HoverCard). */
+function WasteAmount({ t, a, name, sub, unit, children }: { t: Dict; a: WasteAmountView; name: string; sub?: string; unit: string; children: ComponentChildren }) {
+  if (a.composition.length === 0) return <>{children}</>;
+  return (
+    <HoverCard class="waste-amount" label={`${name}${sub ? ` (${sub})` : ""}: ${a.text} ${unit}. ${t.wasteCompositionTitle}`} content={() => <WasteCompositionView t={t} title={name} sub={sub} a={a} unit={unit} />}>
+      {children}
+    </HoverCard>
+  );
+}
+
+/** Карточка контейнера мусора по всей цепочке; состав — во всплывающем окне. */
+function WasteCard({ t, a, name, icon, unit }: { t: Dict; a: WasteAmountView; name: string; icon?: string; unit: string }) {
+  return (
+    <div class="card waste-card">
+      <WasteAmount t={t} a={a} name={name} unit={unit}>
+        <span class="card-main">
+          <span class="card-line">
+            <span class="card-value">{a.value > 0 ? a.text : "0"}</span>
+            <span class="card-unit">{unit}</span>
+          </span>
+          <span class="card-label"><Icon icon={icon} alt="" size={16} /><span class="card-label-text">{name}</span></span>
+          <span class="card-note" aria-hidden="true">{" "}</span>
+        </span>
+      </WasteAmount>
+    </div>
+  );
+}
+
+/** Полоса «Доля»: смешанные и опасные разными цветами; длина — по корню от значения (от самого крупного здания), процент — точный. */
+function WasteShareBar({ t, w, bar, share, name }: { t: Dict; w: WasteView; bar: WasteBar; share: string; name: string }) {
+  const sum = bar.mixed + bar.hazardous;
+  if (!(sum > BAR_EPS)) return <span class="dim">—</span>;
+  const pct = (v: number) => `${(Math.min(1, v) * 100).toFixed(2)}%`;
+  const label = `${name}: ${t.wasteColShare} ${share}`;
+  return (
+    <Tip class="wbar" text={label} label={label} focusable={false}>
+      <span class="wbar-track" aria-hidden="true">
+        {bar.mixed > BAR_EPS && <span class="wbar-seg wbar-mixed" style={{ width: pct(bar.mixed) }} title={w.mixedName} />}
+        {bar.hazardous > BAR_EPS && <span class="wbar-seg wbar-hazardous" style={{ width: pct(bar.hazardous) }} title={w.hazardousName} />}
+      </span>
+      <span class="wbar-text num" aria-hidden="true">{share}</span>
+    </Tip>
+  );
+}
+
+/** Легенда полосы «Доля» над таблицей «Мусор»: смешанные и опасные отходы. */
+function WasteLegend({ w }: { w: WasteView }) {
+  return (
+    <p class="bal-legend" aria-hidden="true">
+      <span class="bal-legend-item"><span class="bal-swatch wbar-mixed" /><Icon icon={w.mixedIcon} alt="" size={16} />{w.mixedName}</span>
+      <span class="bal-legend-item"><span class="bal-swatch wbar-hazardous" /><Icon icon={w.hazardousIcon} alt="" size={16} />{w.hazardousName}</span>
+    </p>
+  );
+}
+
+const WASTE_COLS = 6;
+
+/**
+ * Таблица «Мусор» в стиле «Ресурсов» (2.2c, итерация 3): легенда сверху, колонка «Доля» с полосой, числа в колонках,
+ * «Итого» внизу основной группы; хранение скота — своя группа «в итог не входит» тем же видом. Нулевые строки — по кнопке.
+ */
+export function WasteTable({ t, w, showAll, onShowAll }: { t: Dict; w: WasteView; showAll: boolean; onShowAll: (v: boolean) => void }) {
+  const rows = visibleWasteRows(w.rows, showAll);
+  const zero = w.rows.length - visibleWasteRows(w.rows, false).length;
+  const totalShare = w.total.bar.mixed + w.total.bar.hazardous > BAR_EPS ? "100 %" : "—";
+  return (
+    <>
+      <WasteLegend w={w} />
+      <TableWrap>
+        <table class="dt waste-table">
+          <caption class="sr-only">{t.wasteTableLabel}</caption>
+          {/* table-layout: fixed — ширины колонок не зависят от данных (app.css). */}
+          <colgroup>
+            <col class="col-name" />
+            <col class="col-count" />
+            <col class="col-share" />
+            <col class="col-num" />
+            <col class="col-num" />
+            <col class="col-num" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col" class="th-name">{t.colBuilding}</th>
+              <Head label={t.colCountShort} hint={t.colCountHint} />
+              <Head label={t.wasteColShare} hint={t.wasteColShareHint} num={false} />
+              <Head label={w.mixedName} hint={fill(t.wasteColAmountHint, { name: w.mixedName })} icon={w.mixedIcon} text={w.mixedName} />
+              <Head label={w.hazardousName} hint={fill(t.wasteColAmountHint, { name: w.hazardousName })} icon={w.hazardousIcon} text={w.hazardousName} />
+              <Head label={t.wasteColTotal} hint={t.wasteColTotalHint} />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <th scope="row" class="name">
+                  <span class="name-cell">
+                    <span class="sel-wrap">
+                      <span class="nc-icon"><Icon icon={r.icon} alt="" size={32} /></span>
+                      <span class="nc-labels">
+                        <span class="nc-name" title={r.title ?? r.name}>{r.name}</span>
+                        {r.recycling && <RecycleBadge t={t} />}
+                        <SourceBadges t={t} dlc={r.dlc} horse={r.horse} compact />
+                      </span>
+                    </span>
+                  </span>
+                </th>
+                <td class="num"><span class="mul" aria-hidden="true">×</span>{r.count}</td>
+                <td class="wbar-cell"><WasteShareBar t={t} w={w} bar={r.bar} share={r.share} name={r.name} /></td>
+                <td class="num"><WasteAmount t={t} a={r.mixed} name={w.mixedName} sub={r.name} unit={w.unit}><NumText text={r.mixed.text} /></WasteAmount></td>
+                <td class="num"><WasteAmount t={t} a={r.hazardous} name={w.hazardousName} sub={r.name} unit={w.unit}><NumText text={r.hazardous.text} /></WasteAmount></td>
+                <td class="num"><NumText text={r.total} /></td>
+              </tr>
+            ))}
+            {/* «Итого» — строка в конце основной группы (не tfoot): ниже идёт группа хранения скота, в итог не входящая. */}
+            <tr class="waste-total dt-total">
+              <th scope="row" class="name">{t.wasteColTotal}</th>
+              <td class="num">{w.total.count}</td>
+              <td class="wbar-cell"><WasteShareBar t={t} w={w} bar={w.total.bar} share={totalShare} name={t.wasteColTotal} /></td>
+              <td class="num"><WasteAmount t={t} a={w.mixed} name={w.mixedName} unit={w.unit}>{w.total.mixed}</WasteAmount></td>
+              <td class="num"><WasteAmount t={t} a={w.hazardous} name={w.hazardousName} unit={w.unit}>{w.total.hazardous}</WasteAmount></td>
+              <td class="num">{w.total.total}</td>
+            </tr>
+          </tbody>
+          {w.livestock && (
+            <tbody class="livestock-group">
+              <tr class="res-group">
+                <th scope="rowgroup" colSpan={WASTE_COLS}>
+                  <Tip text={t.wasteLivestockHint}>{t.wasteLivestock}</Tip>
+                  <span class="unit"> · {w.unit}</span>
+                </th>
+              </tr>
+              {w.livestock.rows.map((x) => (
+                <tr key={x.resource} class="livestock-row">
+                  <th scope="row" class="name">
+                    <span class="named"><Icon icon={x.icon} alt="" size={24} /><span class="livestock-name">{x.name}</span></span>
+                  </th>
+                  <td class="num"><span class="dim">—</span></td>
+                  <td class="wbar-cell"><span class="dim">—</span></td>
+                  <td class="num"><span class="dim">—</span></td>
+                  <td class="num"><span class="dim">—</span></td>
+                  <td class="num">{x.text}</td>
+                </tr>
+              ))}
+            </tbody>
+          )}
+        </table>
+      </TableWrap>
+      {zero > 0 && (
+        <button type="button" class="btn btn-sm waste-show-all" aria-pressed={showAll} onClick={() => onShowAll(!showAll)}>
+          {showAll ? t.wasteHideZero : fill(t.wasteShowAll, { n: w.rows.length })}
+        </button>
+      )}
+    </>
+  );
+}
+
+/** Вкладка «Мусор» (только показ): таблица по зданиям с группой хранения скота. Итоги — ещё и в карточках сводки. */
+export function WasteTab({ t, w }: { t: Dict; w: WasteView }) {
+  const [showAll, setShowAll] = useState(false);
+  return (
+    <div class="waste-body">
+      {w.rows.length > 0 || w.livestock ? <WasteTable t={t} w={w} showAll={showAll} onShowAll={setShowAll} /> : <p class="muted">{t.wasteNone}</p>}
+    </div>
   );
 }
 
 // --- Вкладки ---------------------------------------------------------------
 
-const TABS: Tab[] = ["scheme", "table"];
 
-export function Tabs({ t, tab, onTab, children }: { t: Dict; tab: Tab; onTab: (t: Tab) => void; children: Record<Tab, ComponentChildren> }) {
+/**
+ * Метка статистики у вкладки «Ресурсы» (2.2c: текст вместо ●/○): «стат.» — статистика загружена и подставляется в «Уже есть»,
+ * «стат. выкл.» — загружена, но не используется, «стат. < года» — история короче года. Полная фраза — в title и для скринридера.
+ */
+export interface StatsMark {
+  kind: "on" | "off" | "short";
+  text: string;
+}
+
+/** extra — элементы справа в строке вкладок для активной вкладки («Кратко / Подробно» у «Зданий»; 2.2c, итерация 5). */
+export function Tabs({ t, tab, onTab, statsMark, extra, children }: { t: Dict; tab: Tab; onTab: (t: Tab) => void; statsMark?: StatsMark; extra?: Partial<Record<Tab, ComponentChildren>>; children: Record<Tab, ComponentChildren> }) {
   const uid = useId();
   const refs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
-  const title: Record<Tab, string> = { scheme: t.tabScheme, table: t.tabTable };
-  // Стрелки, Home, End: переход и активация (вкладок две, ручная активация не нужна).
+  const title: Record<Tab, string> = { scheme: t.tabScheme, buildings: t.tabBuildings, resources: t.tabResources, waste: t.tabWaste };
+  // Стрелки, Home, End: переход и активация (вкладок мало, ручная активация не нужна).
   const onKeyDown = (e: KeyboardEvent) => {
     const i = TABS.indexOf(tab);
     const next =
@@ -75,6 +339,7 @@ export function Tabs({ t, tab, onTab, children }: { t: Dict; tab: Tab; onTab: (t
   };
   return (
     <section class="tabs">
+      <div class="tabs-head">
       <div role="tablist" aria-label={t.tabsLabel} onKeyDown={onKeyDown}>
         {TABS.map((k) => (
           <button
@@ -89,8 +354,16 @@ export function Tabs({ t, tab, onTab, children }: { t: Dict; tab: Tab; onTab: (t
             onClick={() => onTab(k)}
           >
             {title[k]}
+            {k === "resources" && statsMark && (
+              <span class={`stats-mark stats-mark-${statsMark.kind}`} title={statsMark.text}>
+                <span aria-hidden="true">{statsMark.kind === "on" ? t.statsChipOn : statsMark.kind === "off" ? t.statsChipOff : t.statsChipShort}</span>
+                <span class="sr-only">: {statsMark.text}</span>
+              </span>
+            )}
           </button>
         ))}
+      </div>
+      {extra?.[tab] != null && <div class="tabs-extra">{extra[tab]}</div>}
       </div>
       {TABS.map((k) => (
         <div key={k} role="tabpanel" id={`${uid}-panel-${k}`} aria-labelledby={`${uid}-tab-${k}`} tabIndex={0} hidden={tab !== k}>
@@ -106,7 +379,8 @@ export function Tabs({ t, tab, onTab, children }: { t: Dict; tab: Tab; onTab: (t
 /** grp — последняя колонка группы: справа тонкая вертикальная линия (`grp-end`, app.css). */
 const Num = ({ c, grp }: { c: string | Cell; grp?: boolean }) => {
   const cls = grp ? "num grp-end" : "num";
-  return typeof c === "string" ? <td class={cls}>{c}</td> : <td class={cls} title={c.title}>{c.text}</td>;
+  if (typeof c === "string") return <td class={cls}><NumText text={c} /></td>;
+  return <td class={cls}>{c.title ? <Tip text={c.title} label={`${c.text}. ${c.title}`}><NumText text={c.text} /></Tip> : <NumText text={c.text} />}</td>;
 };
 
 /** Количество зданий: «×5» — знак умножения перед числом (для скринридера скрыт), чтобы читалось «×5 → выпуск …». «Итого» — сумма, без «×». */
@@ -123,33 +397,34 @@ const CountCell = ({ c }: { c: string }) => (
  */
 function WorkersCell({ r }: { r: BuildingRow }) {
   const p = r.professors;
-  if (!p) return <Num c={r.workers} />;
+  if (!p) return <Num c={r.workers} grp />;
   return (
-    <td class="num" title={p.title}>
-      <span aria-hidden="true">{r.workers}<span class="num-sub">{p.text}</span></span>
-      <span class="sr-only">{r.id === null ? `${r.workers}, ${p.title}` : p.title}</span>
+    <td class="num grp-end">
+      <Tip text={p.title ?? p.text} label={`${r.workers}, ${p.title ?? p.text}`}>
+        <span aria-hidden="true">{r.workers}<span class="num-sub">{p.text}</span></span>
+      </Tip>
     </td>
   );
 }
 
 /**
- * Заголовок колонки: иконка (если есть) или короткое сокращение; полная подпись — в title и для скринридера.
- * num — колонка с числами: ширина по содержимому.
+ * Заголовок колонки. Видимая подпись — text (или label, если иконки нет); иконка (игровая или SVG) — у работников, у названий
+ * групп «Вода» и «Электричество» и в «Кратко» над подписью (stack). Полная подпись — в подсказке (Tip: наведение, фокус,
+ * нажатие) и в aria-label. Подпись переносится внутри своей колонки фиксированной ширины и не налезает на соседние.
  */
-function Head({ label, hint, icon, svg, above, stack, grp, num = true }: { label: string; hint: string; icon?: string; svg?: () => preact.JSX.Element; above?: string; stack?: boolean; grp?: boolean; num?: boolean }) {
+function Head({ label, hint, icon, svg, text, stack, grp, num = true, rowSpan, colSpan, group }: { label?: string; hint: string; icon?: string; svg?: () => preact.JSX.Element; text?: string; stack?: boolean; grp?: boolean; num?: boolean; rowSpan?: number; colSpan?: number; group?: boolean }) {
   const S = svg;
   const pic = icon ? <Icon icon={icon} alt="" size={20} /> : S ? <span class="th-svg"><S /></span> : null;
-  // above: иконка над короткой подписью (электричество); stack: иконка (icon или svg) над подписью label (вода) — подпись
-  // различает колонки, иконка называет группу; ширина колонки не меняется.
-  const stacked = above !== undefined || stack === true;
-  const cls = [num ? "th-num" : "", grp ? "grp-end" : ""].filter(Boolean).join(" ") || undefined;
+  const words = text ?? (pic ? undefined : label);
+  const cls = [num ? "th-num" : "", grp ? "grp-end" : "", group ? "th-group" : ""].filter(Boolean).join(" ") || undefined;
   return (
-    <th scope="col" title={hint} class={cls}>
-      <span class={stacked ? "th-head th-stack" : "th-head"} aria-hidden="true">
-        {above && <Icon icon={above} alt="" size={18} />}
-        {stack ? <>{pic}{label}</> : (pic ?? label)}
-      </span>
-      <span class="sr-only">{hint}</span>
+    <th scope={group ? "colgroup" : "col"} class={cls} aria-label={hint} rowSpan={rowSpan} colSpan={colSpan}>
+      <Tip class={stack ? "th-head th-stack" : "th-head"} text={hint} label={hint}>
+        <span class="th-inner" aria-hidden="true">
+          {pic}
+          {words !== undefined && <span class="th-text">{words}</span>}
+        </span>
+      </Tip>
     </th>
   );
 }
@@ -172,7 +447,7 @@ function ExactToggle({ t, r, resourceName, onExactRow }: { t: Dict; r: BuildingR
   );
 }
 
-function OutputCell({ t, r, resourceName, onExactRow }: { t: Dict; r: BuildingRow; resourceName: string; onExactRow: TableActions["onExactRow"] }) {
+function OutputCell({ t, r, resourceName, onExactRow, mode, unit }: { t: Dict; r: BuildingRow; resourceName: string; onExactRow: TableActions["onExactRow"]; mode?: ModeActions; unit: string }) {
   const o = r.output;
   if (!o) return <td class="grp-end" />;
   const toggle = r.exactLoad !== undefined && r.resource !== undefined;
@@ -183,28 +458,50 @@ function OutputCell({ t, r, resourceName, onExactRow }: { t: Dict; r: BuildingRo
           <Icon icon={m.icon} alt={m.name} size={20} />
           {/* Переключатель — сразу за иконкой ресурса: текст «N из M» не сдвигает его при смене режима. */}
           {i === 0 && toggle && <ExactToggle t={t} r={r} resourceName={resourceName} onExactRow={onExactRow} />}
-          <span class="num out-text" title={m.text}>{m.text}</span>
+          {/* Режим ресурса — рядом с «Без излишков»; у ресурса цели кнопки нет. */}
+          {i === 0 && r.resource !== undefined && mode && <ModeButton t={t} actions={mode} resource={r.resource} name={resourceName} icon={m.icon} unit={unit} />}
+          <span class="num out-text"><NumText text={m.text} /></span>
           {/* Загрузка — в той же строке, слот закреплён у всех строк с переключателем: режим не меняет размеры. */}
           {i === 0 && toggle && (
-            <span class="out-load" title={o.load ? fill(t.outputLoad, { value: o.load }) : undefined}>
-              {o.load}
-              {o.load && <span class="sr-only">{fill(t.outputLoad, { value: o.load })}</span>}
+            <span class="out-load">
+              {o.load && (
+                <Tip text={fill(t.outputLoad, { value: o.load })} label={fill(t.outputLoad, { value: o.load })} focusable={false}>
+                  <span aria-hidden="true">{o.load}</span>
+                </Tip>
+              )}
             </span>
           )}
         </span>
       ))}
+      {r.existingTag && (
+        <span class="out-tag">
+          {fill(t.rowExistingTag, { value: r.existingTag.value })}
+          <SrcTag t={t} src={r.existingTag.src} />
+        </span>
+      )}
       {o.side.length > 0 && (
         <span class="out-side">
           <span class="sr-only">{t.outputSide}</span>
           {o.side.map((m) => (
             <span key={m.resource} class="named">
               <Icon icon={m.icon} alt={m.name} size={16} />
-              <span class="num">{m.text}</span>
+              <span class="num"><NumText text={m.text} /></span>
             </span>
           ))}
         </span>
       )}
     </td>
+  );
+}
+
+/** Источник «Уже есть»: «стат.» / «вручную», пояснение — в подсказке. */
+function SrcTag({ t, src }: { t: Dict; src: "stats" | "manual" }) {
+  const hint = src === "stats" ? t.resSrcStatsHint : t.resSrcManualHint;
+  const text = src === "stats" ? t.resSrcStats : t.resSrcManual;
+  return (
+    <Tip class="src-tag" text={hint} label={`${text}: ${hint}`} focusable={false}>
+      <span aria-hidden="true">{text}</span>
+    </Tip>
   );
 }
 
@@ -242,7 +539,7 @@ function BuildingName({ t, r, resourceName, iconOnly, onProducer, onResetProduce
           onPick={(id) => onProducer(r.resource!, id)}
         />
       ) : (
-        <span class="sel-wrap">
+        <span class="sel-wrap sel-static">
           {card ? (
             <HoverCard class="nc-icon" label={fill(t.cardDetails, { name: r.name })} content={cardView}><Icon icon={r.icon} alt="" size={iconSize} /></HoverCard>
           ) : (
@@ -257,14 +554,11 @@ function BuildingName({ t, r, resourceName, iconOnly, onProducer, onResetProduce
               <span class="nc-name" title={r.name}>{r.name}</span>
             )}
             {r.recycling && <RecycleBadge t={t} />}
-            <SourceBadges t={t} dlc={r.dlc} horse={r.horse} />
-            {auto && (
-              <span class="badge badge-muted has-tip" title={auto.hint}>
-                {auto.badge}
-                <span class="sr-only">: {auto.hint}</span>
-              </span>
-            )}
+            <SourceBadges t={t} dlc={r.dlc} horse={r.horse} compact />
+            {auto && <AutoBadge auto={auto} />}
           </span>
+          {/* Место под стрелку выбора — всегда (2.2c, итерация 4): иконка и название не съезжают у зданий без альтернатив. */}
+          <span class="sel-chevron sel-chevron-empty" aria-hidden="true" />
         </span>
       )}
       {r.skipped && <SkipMark info={r.skipped} />}
@@ -288,70 +582,200 @@ export interface TableActions {
   onExactRow: (resource: string, value: boolean) => void;
 }
 
-export function BuildingsTable({ t, vm, nameMode, onProducer, onResetProducer, onExactRow }: { t: Dict; vm: ViewModel; nameMode: BuildingNameMode } & TableActions) {
-  const iconOnly = nameMode === "icon";
-  if (vm.buildings.length === 0) return <p class="muted">{t.noBuildings}</p>;
-  const ic = vm.icons;
-  const cells = (r: BuildingRow) => (
+/**
+ * Строка «Не строятся (своё или импорт): N зданий» в конце таблицы: здания, которые не строятся из-за режимов ресурсов.
+ * Список — по раскрытию строки (2.2c, итерация 3; прежде — обрезанной строкой и карточкой при наведении).
+ */
+function NotCountedRows({ t, nc, cols, open, onToggle }: { t: Dict; nc: NotCounted; cols: number; open: boolean; onToggle: () => void }) {
+  const label = fill(t.notCountedRow, { n: nc.count });
+  return (
     <>
-      <WorkersCell r={r} />
-      <Num c={r.water} />
-      <Num c={r.techWater} />
-      <Num c={r.sewage} grp />
-      <Num c={r.processMW} />
-      <Num c={r.totalMW} />
-      <Num c={r.totalMWh} />
+      <tr class="not-counted">
+        <th scope="row" class="name" colSpan={cols}>
+          <button type="button" class={open ? "nc-toggle on" : "nc-toggle"} aria-expanded={open} title={t.notCountedHint} onClick={onToggle}>
+            <span class="nc-chevron" aria-hidden="true"><ChevronIcon /></span>
+            <span>{label}</span>
+            <span class="sr-only">. {open ? t.notCountedHide : t.notCountedShow}</span>
+          </button>
+        </th>
+      </tr>
+      {open && (
+        <tr class="not-counted-list">
+          <td colSpan={cols}>
+            <p class="nc-hint">{t.notCountedHint}</p>
+            <ul class="nc-list">
+              {nc.items.map((x) => (
+                <li key={x.id} class="named"><Icon icon={x.icon} alt="" size={24} /><span class="nc-item-name">{x.name}</span><span class="num"><span class="mul" aria-hidden="true">×</span>{x.count}</span></li>
+              ))}
+            </ul>
+          </td>
+        </tr>
+      )}
     </>
   );
-  const resName = (r: BuildingRow) => r.output?.main.find((m) => m.resource === r.resource)?.name ?? r.resource ?? "";
+}
+
+/** Кнопка раскрытия строки в режиме «Кратко»: остальное (вода по видам, процесс, МВт·ч) — строкой ниже. */
+function ExpandButton({ t, name, open, onToggle }: { t: Dict; name: string; open: boolean; onToggle: () => void }) {
   return (
-    <div class="table-wrap">
-      <table class={iconOnly ? "buildings compact" : "buildings"}>
+    <button type="button" class={open ? "row-exp on" : "row-exp"} aria-expanded={open} aria-label={fill(open ? t.rowCollapse : t.rowExpand, { name })} onClick={onToggle}>
+      <ChevronIcon />
+    </button>
+  );
+}
+
+/** Переключатель «Кратко / Подробно» над таблицей «Здания». */
+export function TableView({ t, detail, onDetail }: { t: Dict; detail: boolean; onDetail: (v: boolean) => void }) {
+  return (
+    <div class="seg table-view" role="radiogroup" aria-label={t.tableViewLabel}>
+      {[false, true].map((d) => (
+        <button key={String(d)} type="button" role="radio" aria-checked={detail === d} class={detail === d ? "seg-opt on" : "seg-opt"} onClick={() => onDetail(d)}>
+          {d ? t.tableDetail : t.tableBrief}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Таблица «Здания». detail — «Подробно»: шапка в два уровня (группы «Вода, м³/сут.» и «Электричество» с иконкой, под ними
+ * текстовые подписи), все колонки. Иначе «Кратко»: работники, вода всего, МВт (иконка и подпись); остальное — по раскрытию
+ * строки. Уровни цепочки разделены промежутком. Внизу — «Не строятся (своё или импорт): N зданий» со списком по раскрытию.
+ */
+export function BuildingsTable({ t, vm, nameMode, detail = false, onProducer, onResetProducer, onExactRow, mode }: { t: Dict; vm: ViewModel; nameMode: BuildingNameMode; detail?: boolean; mode?: ModeActions } & TableActions) {
+  // Таблица с названиями не помещается по ширине — «Только иконка» (2.2c, итерация 5). Ширина таблицы с названиями
+  // (её min-width) запоминается для «Кратко» и «Подробно»: назад к названиям — когда обёртка снова не уже её.
+  const [autoIcon, setAutoIcon] = useState(false);
+  const need = useRef<Partial<Record<"brief" | "detail", number>>>({});
+  const iconOnly = nameMode === "icon" || autoIcon;
+  const onFit = (f: FitInfo) => {
+    if (nameMode === "icon") return;
+    const key = detail ? "detail" : "brief";
+    const next = nextAutoIcon(autoIcon, need.current[key], f);
+    need.current[key] = next.need;
+    if (next.auto !== autoIcon) setAutoIcon(next.auto);
+  };
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const [ncOpen, setNcOpen] = useState(false);
+  if (vm.buildings.length === 0) return <p class="muted">{t.noBuildings}</p>;
+  const ic = vm.icons;
+  const cols = detail ? 10 : 6;
+  const cells = (r: BuildingRow) =>
+    detail ? (
+      <>
+        <WorkersCell r={r} />
+        <Num c={r.water} />
+        <Num c={r.techWater} />
+        <Num c={{ text: r.sewage, ...(r.sewageTitle ? { title: r.sewageTitle } : {}) }} grp />
+        <Num c={r.processMW} />
+        <Num c={r.totalMW} />
+        <Num c={r.totalMWh} />
+      </>
+    ) : (
+      <>
+        <WorkersCell r={r} />
+        <Num c={{ text: r.waterTotal, ...(r.waterTotalTitle ? { title: r.waterTotalTitle } : {}) }} grp />
+        <Num c={r.totalMW} />
+      </>
+    );
+  const details = (r: BuildingRow) =>
+    fill(t.rowDetails, { drinking: r.water, technical: r.techWater, sewage: r.sewage, process: r.processMW, mwh: r.totalMWh.text });
+  const toggle = (id: string) =>
+    setOpen((o) => {
+      const next = new Set(o);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const resName = (r: BuildingRow) => r.output?.main.find((m) => m.resource === r.resource)?.name ?? r.resource ?? "";
+  const numCols = detail ? ["workers", "water", "water", "sewage", "proc", "mw", "mwh"] : ["workers", "wt", "mw"];
+  const rs = detail ? 2 : undefined;
+  /** Числовые колонки, которыми кончается группа (`grp-end`): работники, вода. */
+  const grpCols = new Set(detail ? [0, 3] : [0, 1]);
+  return (
+    <TableWrap onFit={onFit}>
+      <table class={`dt buildings ${detail ? "detail" : "brief"}${iconOnly ? " compact" : ""}${autoIcon && nameMode !== "icon" ? " auto-icon" : ""}`}>
         <caption class="sr-only">{t.buildingsTitle}</caption>
-        {/* table-layout: fixed — ширины заданы явно (app.css), переключение режима их не меняет. */}
+        {/* table-layout: fixed — ширины заданы явно (app.css), переключение режима и данные их не меняют. */}
         <colgroup>
           <col class="col-name" />
           <col class="col-count" />
           <col class="col-output" />
-          {Array.from({ length: 7 }, (_, i) => <col key={i} class="col-num" />)}
+          {numCols.map((c, i) => <col key={i} class={`col-num col-${c}`} />)}
         </colgroup>
         <thead>
-          <tr>
-            <th scope="col" class={iconOnly ? "th-name th-name-icon" : "th-name"}>{t.colBuilding}</th>
-            <Head label={t.colCountShort} hint={t.colCountHint} />
-            <th scope="col" class="th-output grp-end" title={t.colOutput}>
-              <span aria-hidden="true">{t.colOutputShort}</span>
-              <span class="sr-only">{t.colOutput}</span>
-            </th>
-            <Head label={t.colWorkers} hint={t.colWorkersHint} icon={ic.workers} svg={WorkerIcon} />
-            {/* Вода — тот же формат, что у электричества: иконка сверху, короткая подпись под ней. */}
-            <Head label={t.colDrinkingShort} hint={t.colDrinkingHint} icon={ic.drinking} svg={DropIcon} stack />
-            <Head label={t.colTechnicalShort} hint={t.colTechnicalHint} icon={ic.technical} svg={DropIcon} stack />
-            <Head label={t.colSewageShort} hint={t.colSewageHint} icon={ic.sewage} svg={DropIcon} stack grp />
-            {/* Три колонки электричества: иконка электричества из игры над короткой подписью единицы. */}
-            <Head label={t.colProcessMWShort} hint={t.colProcessMWHint} above={ic.power} />
-            <Head label={t.colTotalMWShort} hint={t.colTotalMWHint} above={ic.power} />
-            <Head label={t.colTotalMWhShort} hint={t.colTotalMWhHint} above={ic.power} />
+          <tr class={detail ? "th-groups" : undefined}>
+            <th scope="col" rowSpan={rs} class={iconOnly ? "th-name th-name-icon" : "th-name"}>{t.colBuilding}</th>
+            <Head label={t.colCountShort} hint={t.colCountHint} rowSpan={rs} />
+            <Head label={t.colOutputShort} hint={t.colOutput} num={false} grp rowSpan={rs} />
+            <Head hint={t.colWorkersHint} icon={ic.workers} svg={WorkerIcon} grp rowSpan={rs} />
+            {detail ? (
+              <>
+                {/* Иконка — только у названия группы; под ним текстовые подписи колонок. */}
+                <Head hint={t.colGroupWaterHint} icon={ic.drinking} svg={DropIcon} text={t.colGroupWater} grp group colSpan={3} />
+                <Head hint={t.colGroupPowerHint} icon={ic.power} svg={BoltIcon} text={t.colGroupPower} group colSpan={3} />
+              </>
+            ) : (
+              <>
+                <Head hint={t.colWaterTotalHint} icon={ic.drinking} svg={DropIcon} text={t.colWaterTotalShort} stack grp />
+                <Head hint={t.colTotalMWHint} icon={ic.power} svg={BoltIcon} text={t.colTotalMWShort} stack />
+              </>
+            )}
           </tr>
+          {detail && (
+            <tr class="th-sub">
+              <Head label={t.colDrinkingShort} hint={t.colDrinkingHint} />
+              <Head label={t.colTechnicalShort} hint={t.colTechnicalHint} />
+              <Head label={t.colSewageShort} hint={t.colSewageHint} grp />
+              <Head label={t.colProcessMWShort} hint={t.colProcessMWHint} />
+              <Head label={t.colTotalMWShort} hint={t.colTotalMWHint} />
+              <Head label={t.colTotalMWhShort} hint={t.colTotalMWhHint} />
+            </tr>
+          )}
         </thead>
         <tbody>
-          {vm.buildings.map((r, i) => (
-            // Тонкий разделитель — при смене уровня и перед водоочистными зданиями (они после всех уровней).
-            <tr key={r.id} class={i > 0 && (vm.buildings[i - 1]!.level !== r.level || vm.buildings[i - 1]!.treatment !== r.treatment) ? "lvl-start" : undefined}>
-              <th scope="row" class={iconOnly ? "name name-icon" : "name"}>
-                <BuildingName t={t} r={r} resourceName={resName(r)} iconOnly={iconOnly} onProducer={onProducer} onResetProducer={onResetProducer} />
-                {r.deposits && (
-                  <small class="dep-breakdown" title={`${t.cardDeposits}: ${r.deposits}`}>
-                    <span class="sr-only">{t.cardDeposits}: </span>
-                    {r.deposits}
-                  </small>
+          {vm.buildings.map((r, i) => {
+            const id = r.id!;
+            const isOpen = !detail && open.has(id);
+            // Промежуток — при смене уровня и перед водоочистными зданиями (они после всех уровней); отступов-«лесенки» нет.
+            const gap = i > 0 && (vm.buildings[i - 1]!.level !== r.level || vm.buildings[i - 1]!.treatment !== r.treatment);
+            return (
+              <Fragment key={id}>
+                {gap && (
+                  // По ячейке на колонку: вертикальные линии групп не прерываются промежутком.
+                  <tr class="lvl-gap" aria-hidden="true">
+                    <td class="gap-name" />
+                    <td />
+                    <td class="grp-end" />
+                    {numCols.map((_, k) => <td key={k} class={grpCols.has(k) ? "grp-end" : undefined} />)}
+                  </tr>
                 )}
-              </th>
-              <CountCell c={r.count} />
-              <OutputCell t={t} r={r} resourceName={resName(r)} onExactRow={onExactRow} />
-              {cells(r)}
-            </tr>
-          ))}
+                <tr>
+                  <th scope="row" class={iconOnly ? "name name-icon" : "name"}>
+                    <span class="name-row">
+                      {!detail && <ExpandButton t={t} name={r.name} open={isOpen} onToggle={() => toggle(id)} />}
+                      <BuildingName t={t} r={r} resourceName={resName(r)} iconOnly={iconOnly} onProducer={onProducer} onResetProducer={onResetProducer} />
+                    </span>
+                    {r.deposits && (
+                      <small class="dep-breakdown" title={`${t.cardDeposits}: ${r.deposits}`}>
+                        <span class="sr-only">{t.cardDeposits}: </span>
+                        {r.deposits}
+                      </small>
+                    )}
+                  </th>
+                  <CountCell c={r.count} />
+                  <OutputCell t={t} r={r} resourceName={resName(r)} onExactRow={onExactRow} mode={mode} unit={vm.units[r.resource ?? ""] ?? ""} />
+                  {cells(r)}
+                </tr>
+                {isOpen && (
+                  <tr class="row-details">
+                    <td colSpan={cols}>{details(r)}</td>
+                  </tr>
+                )}
+              </Fragment>
+            );
+          })}
+          {vm.notCounted && <NotCountedRows t={t} nc={vm.notCounted} cols={cols} open={ncOpen} onToggle={() => setNcOpen((o) => !o)} />}
         </tbody>
         <tfoot>
           <tr>
@@ -363,7 +787,7 @@ export function BuildingsTable({ t, vm, nameMode, onProducer, onResetProducer, o
         </tfoot>
       </table>
       {vm.total.rawPowerExcluded && <p class="table-legend">{t.rawPowerLegend}</p>}
-    </div>
+    </TableWrap>
   );
 }
 
@@ -402,71 +826,203 @@ export function TableOptions({ t, excludeRaw, exactLoad, excludeTreatmentChemica
   );
 }
 
-/** «Сырьё на входе»: под таблицей, как самый нижний уровень (вода — последней строкой), когда сырьё исключено. */
-export function RawInputs({ t, vm }: { t: Dict; vm: ViewModel }) {
-  return (
-    <div class="raw-inputs">
-      <FlowBox t={t} title={t.rawInputsTitle} rows={vm.rawInputs} />
-      {vm.rawInputs.length > 0 && <p class="table-legend">{t.rawPowerNote}</p>}
-    </div>
-  );
+// --- Вкладка «Ресурсы» -----------------------------------------------------
+
+/** Строка статистики над таблицей «Ресурсы»; null — статистика не загружена (пустое состояние). */
+export interface StatsLineView {
+  /** «Статистика на 14.10.2053 (stats.ini), среднее за 365 дн.». */
+  text: string;
+  /** «История N дн.: меньше года»; нет — история не короче года. */
+  short?: string;
+  autofill: boolean;
+  onAutofill: (on: boolean) => void;
 }
 
-// --- Импорт, излишки, предупреждения ---------------------------------------
-
-function FlowBox({ t, title, rows }: { t: Dict; title: string; rows: FlowRow[] }) {
+/** Ячейка «Уже есть»: число и источник, второй строкой «свободно X, взято Y»; «↺ из статистики» у ручной записи. */
+function ExistingCellView({ t, r, mode, unit }: { t: Dict; r: ResourceRow; mode?: ModeActions; unit: string }) {
+  const e = r.existing;
   return (
-    <section class="box">
-      <h2>{title}</h2>
-      {rows.length === 0 ? (
-        <p class="muted">{t.none}</p>
+    <td class="num res-existing">
+      {e ? (
+        <>
+          <span class="res-main">
+            {e.all ? <span class="branch-off">{t.resAllLabel}</span> : <NumText text={withUnit(e.used, unit)} />}
+            <SrcTag t={t} src={e.src} />
+          </span>
+          {e.sub && <small class="res-sub num">{e.sub}</small>}
+          {!e.all && r.branchOff && <small class="res-sub branch-off">{t.resAllLabel}</small>}
+        </>
       ) : (
-        <ul class="flow-list">
-          {rows.map((r) => (
-            <li key={r.resource}>
-              <span class="named"><Icon icon={r.icon} alt={r.name} />{r.name}</span>
-              <span class="num">{r.perDay} {r.unit}</span>
-            </li>
-          ))}
-        </ul>
+        <span class="dim">—</span>
       )}
-    </section>
+      {r.statsValue !== undefined && mode && (
+        <button type="button" class="link-btn res-sub" title={fill(t.resFromStatsHint, { value: r.statsValue })} onClick={() => mode.onMode(r.resource, null)}>
+          {t.resFromStats}
+        </button>
+      )}
+    </td>
   );
 }
 
-function Warnings({ t, items }: { t: Dict; items: WarningItem[] }) {
+/** Число с единицей, если единица показывается у числа (в группе разные единицы); «—» — без единицы. */
+function withUnit(text: string, unit: string): string {
+  return unit === "" || EMPTY_NUM.test(text.trim()) ? text : `${text} ${unit}`;
+}
+
+const BAR_EPS = 1e-9;
+
+/**
+ * Полоса баланса ресурса (2.2c): длина «нужно» разбита на уже есть / сырьё на входе / производим / импорт (свои цвета),
+ * излишек — выступ за отметкой «нужно». Масштаб — своя строка. Числа — в колонках и в подсказке.
+ */
+function BalanceBar({ t, r, unit }: { t: Dict; r: ResourceRow; unit: string }) {
+  const b = r.bar;
+  const parts: { key: string; v: number; label: string; text: string }[] = [
+    { key: "existing", v: b.existing, label: t.resBarExisting, text: r.existing && !r.existing.all ? r.existing.used : "" },
+    { key: "raw", v: b.raw, label: t.resBarRaw, text: b.rawText ?? "" },
+    { key: "produced", v: b.produced, label: t.resBarProduced, text: r.produced },
+    { key: "import", v: b.imported, label: t.resBarImport, text: r.importText },
+  ].filter((x) => x.v > BAR_EPS);
+  const covered = parts.reduce((a, x) => a + x.v, 0);
+  const scale = Math.max(b.need, covered) + b.surplus;
+  if (scale <= BAR_EPS) return <span class="dim">—</span>;
+  const pct = (v: number) => `${((v / scale) * 100).toFixed(2)}%`;
+  const u = unit === "" ? r.unit : unit;
+  const lines = [
+    `${t.resBarNeed}: ${withUnit(r.need, u)}`,
+    ...parts.map((x) => `${x.label}: ${x.text !== "" ? withUnit(x.text, u) : ""}`.trim()),
+    ...(b.surplus > BAR_EPS ? [`${t.resBarSurplus}: ${withUnit(r.surplus, u)}`] : []),
+  ];
   return (
-    <section class="box warnings">
-      <h2 class="named"><span class="h-icon"><WarnIcon /></span>{t.warningsTitle}</h2>
-      <ul class="warn-list">
-        {items.map((w, i) => (
-          <li key={i}><Icon icon={w.icon} alt={w.name} /><span>{w.text}</span></li>
-        ))}
-      </ul>
-    </section>
+    <Tip class="bal" text={lines} label={lines.join("; ")} focusable={false}>
+      <span class="bal-track" aria-hidden="true">
+        {parts.map((x) => <span key={x.key} class={`bal-seg bal-${x.key}`} style={{ width: pct(x.v) }} />)}
+        {b.surplus > BAR_EPS && <span class="bal-seg bal-surplus" style={{ width: pct(b.surplus) }} />}
+        {b.need > BAR_EPS && <span class="bal-need" style={{ left: pct(b.need) }} />}
+      </span>
+    </Tip>
   );
 }
 
-function WaterBox({ t, items }: { t: Dict; items: ViewModel["water"]["items"] }) {
+/** Легенда полосы баланса над таблицей «Ресурсы». */
+function BalanceLegend({ t }: { t: Dict }) {
+  const items: [string, string][] = [["produced", t.resBarProduced], ["existing", t.resBarExisting], ["raw", t.resBarRaw], ["import", t.resBarImport], ["surplus", t.resBarSurplus]];
   return (
-    <section class="box">
-      <h2 class="named"><span class="h-icon"><DropIcon /></span>{t.waterTitle}</h2>
-      <ul class="water-list">
-        {items.map((w, i) => (
-          <li key={i}><Icon icon={w.icon} alt={w.name} /><span>{w.text}</span></li>
-        ))}
-      </ul>
-    </section>
+    <p class="bal-legend" aria-hidden="true">
+      {items.map(([k, label]) => <span key={k} class="bal-legend-item"><span class={`bal-swatch bal-${k}`} />{label}</span>)}
+    </p>
   );
 }
 
-export function Extras({ t, vm }: { t: Dict; vm: ViewModel }) {
+/**
+ * Вкладка «Ресурсы»: по ресурсу — полоса баланса, нужно / производим / уже есть / импорт / излишек / режим.
+ * Колонки есть всегда (пустое — «—», 2.2c, итерация 3), ширины фиксированы (colgroup, table-layout: fixed): статистика
+ * и режимы не меняют ни колонки, ни длину полосы.
+ */
+export function ResourcesTab({ t, rows, mode, stats, settingsHref }: { t: Dict; rows: ResourceRow[]; mode?: ModeActions; stats: StatsLineView | null; settingsHref: string }) {
+  const uid = useId();
+  const cols = 8;
+  const groupTitle: Record<ResourceRow["group"], string> = { chain: t.resGroupChain, water: t.resGroupWater, outside: t.resGroupOutside };
+  // Единица — в шапке группы, если она у группы одна; иначе — у каждого числа.
+  const groupUnit = (g: ResourceRow["group"]) => {
+    const units = new Set(rows.filter((r) => r.group === g).map((r) => r.unit));
+    return units.size === 1 ? [...units][0]! : "";
+  };
+  const toSettings = <a class="btn btn-sm stats-settings" href={settingsHref}>{t.statsToSettings}</a>;
+  let prev: ResourceRow["group"] | null = null;
   return (
-    <div class="extras">
-      {vm.warningItems.length > 0 && <Warnings t={t} items={vm.warningItems} />}
-      {vm.water.items.length > 0 && <WaterBox t={t} items={vm.water.items} />}
-      <FlowBox t={t} title={t.importsTitle} rows={vm.imports} />
-      <FlowBox t={t} title={t.surplusTitle} rows={vm.surplus} />
+    <div class="resources">
+      {stats ? (
+        <div class="stats-bar">
+          <span class="muted">{stats.text}</span>
+          {stats.short && <span class="dep-note">{stats.short}</span>}
+          <label class="switch" title={t.statsAutofillHint}>
+            <input type="checkbox" role="switch" checked={stats.autofill} aria-describedby={`${uid}-af`} onChange={(e) => stats.onAutofill((e.currentTarget as HTMLInputElement).checked)} />
+            <span class="switch-track" aria-hidden="true" />
+            <span>{t.statsAutofill}</span>
+            <span id={`${uid}-af`} class="sr-only">{t.statsAutofillHint}</span>
+          </label>
+          {toSettings}
+        </div>
+      ) : (
+        <div class="stats-bar">
+          <span class="muted">{t.resNoStats}</span>
+          {toSettings}
+        </div>
+      )}
+      <BalanceLegend t={t} />
+      <TableWrap>
+        <table class="dt res-table">
+          <caption class="sr-only">{t.resCaption}</caption>
+          <colgroup>
+            <col class="col-name" />
+            <col class="col-bal" />
+            <col class="col-need" />
+            <col class="col-produced" />
+            <col class="col-existing" />
+            <col class="col-import" />
+            <col class="col-surplus" />
+            <col class="col-mode" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col" class="th-name">{t.colResource}</th>
+              <Head label={t.resColBalance} hint={t.resColBalanceHint} num={false} />
+              <Head label={t.resColNeed} hint={t.resColNeedHint} />
+              <Head label={t.resColProduced} hint={t.resColProducedHint} />
+              <Head label={t.resColExisting} hint={t.resColExistingHint} />
+              <th scope="col" class="th-num">{t.resColImport}</th>
+              <th scope="col" class="th-num">{t.resColSurplus}</th>
+              <th scope="col" class="th-mode">{t.resColMode}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const head = r.group !== prev;
+              prev = r.group;
+              const gu = groupUnit(r.group);
+              // Единица у числа — только если в группе их несколько.
+              const u = gu === "" ? r.unit : "";
+              return (
+                <Fragment key={r.resource}>
+                  {head && (
+                    <tr class="res-group">
+                      <th scope="rowgroup" colSpan={cols}>
+                        {r.group === "outside" ? <Tip text={t.resGroupOutsideHint}>{groupTitle[r.group]}</Tip> : groupTitle[r.group]}
+                        {gu && <span class="unit"> · {gu}</span>}
+                      </th>
+                    </tr>
+                  )}
+                  <tr class={r.group === "outside" ? "res-outside" : undefined}>
+                    <th scope="row" class="name">
+                      <span class="named">
+                        <Icon icon={r.icon} alt="" size={24} />
+                        <span class="res-name">{r.name}</span>
+                        {r.goal && <Badge full={t.resTarget} muted />}
+                      </span>
+                    </th>
+                    <td class="bal-cell"><BalanceBar t={t} r={r} unit={u} /></td>
+                    <td class="num"><NumText text={withUnit(r.need, u)} /></td>
+                    <td class="num">
+                      {r.rawInput ? <Tip class="muted" text={t.resRawInputHint}>{t.resRawInput}</Tip> : <NumText text={withUnit(r.produced, u)} />}
+                    </td>
+                    <ExistingCellView t={t} r={r} mode={mode} unit={u} />
+                    <td class="num">
+                      <NumText text={withUnit(r.importText, u)} />
+                      {r.importReason && <small class="res-sub">{r.importReason}</small>}
+                    </td>
+                    <td class="num"><NumText text={withUnit(r.surplus, u)} /></td>
+                    <td class="res-mode">
+                      {mode && !r.goal && <ModeButton t={t} actions={mode} resource={r.resource} name={r.name} icon={r.icon} unit={r.unit} labeled branchOff={r.branchOff} />}
+                    </td>
+                  </tr>
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </TableWrap>
+      {rows.some((r) => r.rawInput) && <p class="table-legend">{t.rawPowerNote}</p>}
     </div>
   );
 }

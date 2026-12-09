@@ -89,7 +89,7 @@ describe("$PROFESORS_NEEDED: цепочка", () => {
     expect(row.maxMW).toBeCloseTo(2 * 0.6375, 9);
     expect(r.totals.workers).toBe(150);
     expect(r.totals.professors).toBe(30);
-    expect(r.imports).toEqual([{ resource: "uranium", perDay: expect.closeTo(72, 9) }]);
+    expect(r.imports).toEqual([{ resource: "uranium", perDay: expect.closeTo(72, 9), reason: "noProducer" }]);
   });
 
   it("показ: «120 + 30» в строке, «Итого» — сумма и «из них с высшим образованием»", () => {
@@ -115,7 +115,7 @@ describe("$PROFESORS_NEEDED: цепочка", () => {
     expect(staffText(processing, "en")).toBe("60 + 15 university-educated");
     const twin = { ...processing, id: "vanilla:twin", names: { ru: "Завод" } };
     const labels = buildingLabels({ buildings: { a: { ...twin, id: "a" }, b: { ...twin, id: "b", workers: 10, professors: undefined } } }, "ru");
-    expect(labels.a!.name).toBe("Завод · 75 раб.");
+    expect(labels.a!.name).toBe("Завод · 75 раб., в т. ч. 15 с высшим образованием");
     expect(labels.b!.name).toBe("Завод · 10 раб.");
   });
 });

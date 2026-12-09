@@ -73,12 +73,12 @@ describe("таблица не прыгает при переключении р�
     }
   });
   it("загрузка — значение в слоте, а не вторая строка", () => {
-    expect(demand).toMatch(/class="out-load"[^>]*>\d[\d,\s]*&nbsp;%|class="out-load"[^>]*>\d[^<]*%/);
+    expect(demand).toMatch(/class="out-load"><span[^>]*class="hc-trigger tip"><span aria-hidden="true">\d[^<]*%/);
     expect(demand).not.toContain("out-side\"><span class=\"out-load");
   });
   it("колонки заданы явно: colgroup и table-layout: fixed", () => {
     expect(full).toContain("<colgroup>");
-    expect(full.match(/<col /g)!.length).toBe(10);
+    expect(full.match(/<col /g)!.length).toBe(6); // «Кратко»; «Подробно» — 10 (render.test)
     expect(css).toMatch(/table\.buildings \{[^}]*table-layout: fixed/);
   });
   it("название и метки не переносятся, длинное название обрезается многоточием", () => {
@@ -90,7 +90,7 @@ describe("таблица не прыгает при переключении р�
 describe("плитки сводки", () => {
   const html = render(<Summary t={ru} vm={vmOf({})} />);
   it("у каждой плитки есть мелкая строка (пустая — неразрывный пробел): значения на одном уровне", () => {
-    expect(html.match(/class="card-note"/g)!.length).toBe(5);
+    expect(html.match(/class="card-note"/g)!.length).toBe(6); // 4 + смешанные и опасные отходы; карточки «Зданий» нет (2.2c, итерация 4)
   });
   it("содержимое по центру", () => {
     expect(css).toMatch(/\.card \{[^}]*text-align: center/);

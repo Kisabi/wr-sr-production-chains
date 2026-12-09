@@ -12,6 +12,47 @@ export interface GameData {
   defaultVehicle?: string;
   /** Иконки интерфейса из папки игры (не ресурсы): workers — заголовок колонки «Рабочие». Нет — пиктограмма SVG. */
   uiIcons?: { workers?: string };
+  /** Модель мусора производства (scripts/config/waste-model.json, core/waste.ts); нет — мусор не считается. */
+  wasteModel?: WasteModel;
+}
+
+/** Виды мусора в составе (таблица сообщества, SPEC «Мусор»); ресурс игры каждого вида — core/waste.ts, WASTE_KIND_RESOURCE. */
+export type WasteKind = "construction" | "metal" | "aluminium" | "plastic" | "bio" | "fertiliser" | "burnable" | "hazardous" | "other" | "ash";
+
+/** Профиль состава: доли видов, в сумме 1. */
+export type WasteProfile = Partial<Record<WasteKind, number>>;
+
+/**
+ * Модель мусора производства (SPEC «Мусор»). Формулы игры нет: модель по карточкам автора и таблице сообщества.
+ * Все числа — из scripts/config/waste-model.json; форма A/B вычисляется по порогу thresholdA (core/waste.ts).
+ */
+export interface WasteModel {
+  /** Форма A, B и шахты: доля. */
+  rateA: number;
+  rateB: number;
+  rateMine: number;
+  /** Порог формы: rateA × D ≥ thresholdA → A, иначе B (порог игры лежит в (0.24; 0.25]). */
+  thresholdA: number;
+  /** Мусор работников, кг/сут на человека (работники + с высшим образованием): заводы и водоподготовка; добыча (kind mine) — workerKgMining, водяные скважины — workerKgWell. */
+  workerKg: number;
+  workerKgMining: number;
+  workerKgWell: number;
+  /** Мусор работников по видам, кг/чел/сут (сумма = workerKg / workerKgMining / workerKgWell); только для состава в показе. */
+  workerKinds: Record<"factory" | "mining" | "well", WasteProfile>;
+  /** $TYPE_MINE_* водяных скважин и водозаборов (workerKgWell). */
+  wellMineTypes: string[];
+  /** Доля не-опасной части, уходящая в опасный мусор, если в составе есть опасный. */
+  hazardShare: number;
+  /** Вес ресурса w; нет записи — 1. */
+  weights: Record<string, number>;
+  /** Профиль состава входного ресурса; нет — «не определён». */
+  profiles: Record<string, WasteProfile>;
+  /** Здания без производственного мусора, у которых нет $WASTE_PRODUCTION_DISABLE (скважины, водозабор, лесопункты). */
+  noProduction: string[];
+  /** Хранение скота: доля запаса в сутки → био и удобрения (максимум при полном складе). */
+  livestockStorage: { bioPerDay: number; fertiliserPerDay: number };
+  /** Мусор шахт-залежей: $TYPE_* → состав. Других шахт (скважины, водозаборы, лесопункты, вышки) нет — без производственного мусора. */
+  mines: Record<string, WasteProfile>;
 }
 
 /** Навыки машин, которые участвуют в расчёте. */
@@ -74,6 +115,13 @@ export interface Building {
   /** workingNeeded — $WORKING_VEHICLES_NEEDED; miningSkill — навык машин, который добавляется к выпуску. */
   vehicles?: { workingNeeded?: number; miningSkill?: VehicleSkill };
   storage?: { kind: string; capacity: number; resource?: string }[];
+  /** $WASTE_PRODUCTION_DISABLE: здание без мусора производства (мусор работников остаётся). */
+  wasteProductionDisabled?: true;
+  /**
+   * Норма служебного ресурса vehicles на рабочего в день: $CONSUMPTION vehicles / $PRODUCTION vehicles (контейнеры).
+   * Не поток цепочки (NON_FLOW_RESOURCES); нужна только мусору: X = норма × $WORKERS_NEEDED (SPEC, «Мусор»). Нет строк — нет поля.
+   */
+  vehicleFlows?: { consumption?: number; production?: number };
   /** Водные токены; нет ни одного → нет поля. */
   water?: BuildingWater;
   raw?: Record<string, (string | number)[][]>;   // неизвестные токены, для отладки

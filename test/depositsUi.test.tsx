@@ -167,7 +167,7 @@ describe("блок на панели", () => {
       // «%» — суффикс внутри поля, а не в подписи (на узкой панели подпись не влезала).
       expect(html).not.toContain("Богатство залежей, %");
       expect(html).toMatch(/class="input-suffix"[^]*?class="suffix"[^>]*>%</);
-      expect(html).toContain("Выключите «Исключить сырьё»");
+      expect(html).toContain("Залежи входят в расчёт при выключенном «Исключить сырьё»");
     }
   });
   it("поиск в списке «Добавить шахту…»: по названию и id, без учёта регистра", () => {
@@ -224,11 +224,15 @@ describe("лесозаготовка: подсказка про вывоз др�
     expect(view(COAL).rows[0]!.forestry).toBeUndefined();
   });
   it("тексты ru / en", () => {
-    expect(view(WOOD).rows[0]!.forestry).toBe("Реальный выпуск зависит от вывоза древесины лесовозами. Отталкивайтесь от производства древесины в статистике игры (за прошлый год).");
-    expect(view(WOOD, "en").rows[0]!.forestry).toBe("Actual output depends on logging trucks hauling the wood. Use the wood production figure in the in-game statistics (last year) as a guide.");
+    expect(view(WOOD).rows[0]!.forestry).toBe("Фактический выпуск в игре ниже расчётного: вывоз древесины лесовозами не учитывается. Производство древесины за прошлый год указано в статистике игры.");
+    expect(view(WOOD, "en").rows[0]!.forestry).toBe("Actual in-game output is lower than calculated: hauling the wood by logging trucks is not counted. Last year's wood production is listed in the in-game statistics.");
   });
-  it("в блоке: подсказка у строки и у поля богатства", () => {
+  it("в блоке: значок «i» у шахты, заметка — в подсказке, не строкой под шахтой (2.2c, итерация 3)", () => {
     const html = render(<DepositsBlock t={ru} view={view(WOOD)} general="100" rawExcluded={false} onChange={noop} />);
-    expect(html).toContain(ru.depositsForestry);
+    expect(html).toContain(`aria-label="${ru.depositsForestry}"`);
+    expect(html).toMatch(/class="hc-trigger tip dep-info"><span aria-hidden="true">i<\/span>/);
+    expect(html).not.toContain("dep-forestry");
+    expect(html.split(ru.depositsForestry).length - 1).toBe(1);
+    expect(render(<DepositsBlock t={ru} view={view(COAL)} general="100" rawExcluded={false} onChange={noop} />)).not.toContain("dep-info");
   });
 });

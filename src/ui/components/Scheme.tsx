@@ -43,7 +43,12 @@ interface Ctx {
   /** Высота viewBox, px: подписи не выходят за неё. */
   height: number;
   nodeById: Map<string, LaidNode>;
+  /** Ресурсы, у которых весь спрос покрыт запасом (узел isStock): подпись «своё, ветка не строится». */
+  branchOff: ReadonlySet<string>;
 }
+
+/** Подпись узла «Уже есть»: «уже есть» или «своё, ветка не строится» (ветка входов не строится). */
+const stockLabel = (c: Pick<Ctx, "t"> & Partial<Pick<Ctx, "branchOff">>, r: string | undefined) => (r !== undefined && c.branchOff?.has(r) === true ? c.t.schemeExistingAll : c.t.schemeExisting);
 
 function valueText(c: Pick<Ctx, "t" | "lang" | "data">, resource: string | undefined, perDay: number): string {
   return `${formatTons(perDay, c.lang)} ${resource ? perDayUnit(c.data, resource, c.lang) : c.t.colPerDayM3}`;
@@ -59,6 +64,8 @@ function nodeName(c: Ctx, n: LaidNode): string {
       return `${r} (${c.t.schemeRaw})`;
     case "import":
       return `${r} (${n.cycle ? c.t.schemeCycle : c.t.schemeImport})`;
+    case "stock":
+      return `${r} (${stockLabel(c, n.resource)})`;
     case "target":
       return `${r} (${c.t.schemeTarget})`;
     case "surplus":
@@ -88,7 +95,7 @@ export interface NodeLines {
 }
 
 /** Опции подписи: язык и данные, «Название здания», схема развёрнута (загрузка — строкой под названием). */
-type LineCtx = Pick<Ctx, "t" | "lang" | "data" | "labels" | "nameMode" | "expanded">;
+type LineCtx = Pick<Ctx, "t" | "lang" | "data" | "labels" | "nameMode" | "expanded"> & Partial<Pick<Ctx, "branchOff">>;
 
 const loadText = (c: Pick<Ctx, "t" | "lang">, load: number | undefined) =>
   (load ?? 1) < FULL_LOAD ? fill(c.t.outputLoad, { value: formatPercent(load ?? 0, c.lang) }) : undefined;
@@ -115,6 +122,8 @@ export function nodeLines(c: LineCtx, n: LabelNode): NodeLines {
         sub: `${n.cycle ? c.t.schemeCycle : c.t.schemeImport} · ${valueText(c, n.resource, n.outPerDay)}`,
         subShort: valueText(c, n.resource, n.outPerDay),
       };
+    case "stock":
+      return { name: r, sub: `${stockLabel(c, n.resource)} · ${valueText(c, n.resource, n.outPerDay)}`, subShort: valueText(c, n.resource, n.outPerDay) };
     case "target":
       return { head: valueText(c, n.resource, n.inPerDay), name: r };
     case "surplus":
@@ -241,7 +250,7 @@ function NodeCard({ c, n }: { c: Ctx; n: LaidNode }) {
         {href ? <img class="icon" src={import.meta.env.BASE_URL + href} width={48} height={48} alt="" /> : null}
         <strong>{nodeName(c, n)}</strong>
       </div>
-      <p class="hcard-row num">{n.kind === "raw" || n.kind === "import" ? valueText(c, n.resource, n.outPerDay) : valueText(c, n.resource, n.inPerDay)}</p>
+      <p class="hcard-row num">{n.kind === "raw" || n.kind === "import" || n.kind === "stock" ? valueText(c, n.resource, n.outPerDay) : valueText(c, n.resource, n.inPerDay)}</p>
     </div>
   );
 }
@@ -473,7 +482,8 @@ export function Scheme({ t, lang, data, result, cards, nameMode, showWater, onSh
   }
 
   const nodeById = new Map(layout.nodes.map((n) => [n.id, n]));
-  const c: Ctx = { t, lang, data, labels, cards, nameMode, expanded, height: layout.height, nodeById };
+  const branchOff = useMemo(() => new Set(Object.values(result.nodes).filter((n) => n.isStock).map((n) => n.resource)), [result]);
+  const c: Ctx = { t, lang, data, labels, cards, nameMode, expanded, height: layout.height, nodeById, branchOff };
   const hi = selected !== null ? connected(layout, selected) : null;
   const flowOf = (l: LaidLink): FlowClass => (l.unit === "m3" ? "water" : (groupOf.get(l.resource) ?? "intermediate"));
   const buildingsShown = layout.nodes.reduce((s, n) => s + (n.kind === "building" ? (n.built ?? 0) : 0), 0);

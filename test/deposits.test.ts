@@ -167,8 +167,8 @@ describe("выбор производителя", () => {
   it("заданные группы делают тип производителем своего ресурса (fixed и minWorkers)", () => {
     expect(run("rawcoal", 100).nodes.rawcoal!.producerId).toBe(COAL);
     expect(run("rawcoal", 100, { deposits: dlcDeposits }).nodes.rawcoal!.producerId).toBe(COAL_DLC);
-    // minWorkers выбрал бы dlc3 (меньше работников); залежи на vanilla закрепляют её, автовыбора нет.
-    expect(run("rawcoal", 100, { producerMode: "minWorkers" }).nodes.rawcoal!.producerId).toBe(COAL_DLC);
+    // minWorkers: rawcoal — шахта, автовыбор берёт умолчание (vanilla), а не «меньше работников» (dlc3 100 против 220).
+    expect(run("rawcoal", 100, { producerMode: "minWorkers" }).nodes.rawcoal!.producerId).toBe(COAL);
     const r = run("rawcoal", 100, { producerMode: "minWorkers", deposits: { [COAL]: { groups: [{ count: 1, quality: 0.5 }] } } });
     expect(r.nodes.rawcoal!.producerId).toBe(COAL);
     expect(r.autoProducers.rawcoal).toBeUndefined();
@@ -189,9 +189,9 @@ describe("выбор производителя", () => {
 
   it("minWorkers учитывает rest", () => {
     const demand = out(COAL_DLC, "rawcoal", 0.6);
-    // Без rest: dlc3 — 1 шахта × 100 работников против 1 × 220 у vanilla.
-    expect(run("rawcoal", demand, { producerMode: "minWorkers" }).nodes.rawcoal!.producerId).toBe(COAL_DLC);
-    // rest 10 %: dlc3 нужно 6 шахт × 100 = 600 работников — выбирается vanilla.
+    // Правило шахт: умолчание (vanilla) — и без rest, и с rest; в кандидатах dlc3 считается с rest.
+    expect(run("rawcoal", demand, { producerMode: "minWorkers" }).nodes.rawcoal!.producerId).toBe(COAL);
+    // rest 10 %: dlc3 нужно 6 шахт × 100 = 600 работников.
     const r = run("rawcoal", demand, { producerMode: "minWorkers", deposits: { [COAL_DLC]: { groups: [], rest: 0.1 } } });
     expect(r.nodes.rawcoal!.producerId).toBe(COAL);
     expect(r.autoProducers.rawcoal!.candidates.find((c) => c.buildingId === COAL_DLC)!.buildings).toBe(6);

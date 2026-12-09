@@ -3,7 +3,28 @@ export { parseIni } from "./parseIni";
 export type { Token } from "./parseIni";
 export { buildBuilding, buildingId, isKnownToken, kindOf, NON_FLOW_RESOURCES } from "./buildBuilding";
 export type { BuildingSource } from "./buildBuilding";
-export type { Building, Flow, GameData, Resource, Vehicle, VehicleSkill } from "./types";
+export type { Building, Flow, GameData, Resource, Vehicle, VehicleSkill, WasteKind, WasteModel, WasteProfile } from "./types";
+export {
+  addWaste,
+  buildingWaste,
+  inputShares,
+  isWasteMine,
+  livestockCapacity,
+  livestockWaste,
+  NO_WASTE,
+  splitWaste,
+  WASTE_KIND_RESOURCE,
+  WASTE_KINDS,
+  WASTE_MIXED,
+  WASTE_TOXIC,
+  WASTE_UNKNOWN,
+  wasteForm,
+  wasteVehicles,
+  workerKgOf,
+  workerShares,
+  workersWaste,
+} from "./waste";
+export type { BuildingWaste, WasteAmounts, WasteComposition, WasteForm, WasteShareKey } from "./waste";
 export { buildVehicle, vehicleId } from "./buildVehicle";
 export type { VehicleSource } from "./buildVehicle";
 export { clampCount, DEFAULT_NO_WORKERS, defaultMachines, resolveMachines, usesMachines, vehiclesFor } from "./machines";
@@ -20,7 +41,7 @@ export type { BuildingDeposits, DepositGroup, Deposits } from "./deposits";
 export { autoOf, isWorkshopBuilding, takenInAuto } from "./chain";
 export { applyHorseConfig, horseByPrefix, type HorseConfig } from "./horse";
 export type { AutoOptions } from "./chain";
-export { isBaseGame, calculateChain, NO_PURIFIED_WATER, defaultProducer, depositProducer, emptyChainResult, mergeTargets, produces, producersOf, rankCandidates, WATER_MAX_ITERATIONS } from "./chain";
+export { AUTO_PEOPLE_TOLERANCE, isDepositMine, isBaseGame, calculateChain, NO_PURIFIED_WATER, defaultProducer, depositProducer, emptyChainResult, mergeTargets, produces, producersOf, rankCandidates, WATER_MAX_ITERATIONS } from "./chain";
 export {
   addSewage,
   CHEMICALS,
@@ -58,6 +79,9 @@ export type {
   ChainResultTarget,
   ChainTarget,
   ChainTreeNode,
+  ExistingRow,
+  ImportReason,
+  ImportRow,
   ChainWarning,
   ChainWarningCode,
   AutoCandidate,
@@ -80,3 +104,16 @@ export {
 } from "./workshop";
 export type { ModBuilding, ModFiles, ModReport, ModSkip, ModSkipReason, ParsedMod, WorkshopContext } from "./workshop";
 export type { OutputOptions } from "./output";
+export {
+  emptyFlows,
+  parseStatsRecords,
+  spendTotal,
+  statsDayToDate,
+  statsHasWindow,
+  statsRemainder,
+  STATS_IGNORED_IDS,
+  STATS_WINDOW_DAYS,
+  STATS_YEAR_DAYS,
+  summarizeStats,
+} from "./stats";
+export type { StatsDate, StatsFlows, StatsParse, StatsRecord, StatsSpend, StatsSummary } from "./stats";

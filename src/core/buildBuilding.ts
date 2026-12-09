@@ -56,6 +56,7 @@ const KNOWN_KEYS = new Set<string>([
   "WATER_NOT_PRODUCE_SEWAGE_FROM_PRODUCTION",
   "WATERSEWAGE_DISABLE",
   "HORSE_WORKPLACE",
+  "WASTE_PRODUCTION_DISABLE",
   ...Object.keys(WORKER_FACTORS),
   ...Object.keys(LOADING_FIELDS),
 ]);
@@ -135,6 +136,8 @@ export function buildBuilding(tokens: Token[], source: BuildingSource): Building
   const storage: NonNullable<Building["storage"]> = [];
   const water: BuildingWater = {};
   let horseToken = false;
+  let wasteProductionDisabled = false;
+  const vehicleFlows: NonNullable<Building["vehicleFlows"]> = {};
 
   for (const t of tokens) {
     const k = t.key;
@@ -168,8 +171,14 @@ export function buildBuilding(tokens: Token[], source: BuildingSource): Building
         const resource = str(t, 0);
         const perWorkerDay = num(t, 1);
         // eletric и vehicles — не потоки (см. NON_FLOW_RESOURCES), сохраняем сырыми.
-        if (NON_FLOW_RESOURCES.has(resource)) toRaw(t);
-        else (k === "PRODUCTION" ? production : consumption).push({ resource, perWorkerDay });
+        if (NON_FLOW_RESOURCES.has(resource)) {
+          toRaw(t);
+          // Норма vehicles нужна мусору (SPEC, «Мусор»): X = норма × $WORKERS_NEEDED.
+          if (resource === "vehicles") {
+            const side = k === "PRODUCTION" ? "production" : "consumption";
+            vehicleFlows[side] = (vehicleFlows[side] ?? 0) + perWorkerDay;
+          }
+        } else (k === "PRODUCTION" ? production : consumption).push({ resource, perWorkerDay });
         continue;
       }
       case "CONSUMPTION_PER_SECOND":
@@ -203,6 +212,9 @@ export function buildBuilding(tokens: Token[], source: BuildingSource): Building
         continue;
       case "HORSE_WORKPLACE":
         horseToken = true;
+        continue;
+      case "WASTE_PRODUCTION_DISABLE":
+        wasteProductionDisabled = true;
         continue;
     }
 
@@ -267,6 +279,13 @@ export function buildBuilding(tokens: Token[], source: BuildingSource): Building
     ...(horse && { horse: true as const }),
     ...(workingNeeded !== undefined && { vehicles: { workingNeeded } }),
     ...(storage.length > 0 && { storage }),
+    ...(wasteProductionDisabled && { wasteProductionDisabled: true as const }),
+    ...(Object.keys(vehicleFlows).length > 0 && {
+      vehicleFlows: {
+        ...(vehicleFlows.consumption !== undefined && { consumption: vehicleFlows.consumption }),
+        ...(vehicleFlows.production !== undefined && { production: vehicleFlows.production }),
+      },
+    }),
     ...(Object.keys(water).length > 0 && { water: orderWater(water) }),
     ...(Object.keys(raw).length > 0 && { raw }),
   };

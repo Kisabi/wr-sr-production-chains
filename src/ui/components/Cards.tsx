@@ -1,4 +1,6 @@
 // Содержимое карточек при наведении: здание и машина.
+// BuildingCardView — общая карточка здания (таблица, схема, списки выбора здания; позже — вики): выпуск, входы, работники
+// и люди с высшим образованием отдельно, вода работникам, электричество процесса и всего.
 import { SourceBadges } from "./Badges";
 import { fill, type Dict } from "../../i18n";
 import type { BuildingCard, CardFlow, MachineCard, SkipInfo } from "../viewModel";
@@ -74,8 +76,14 @@ export function BuildingCardView({ t, c, load }: { t: Dict; c: BuildingCard; loa
       {c.mod && <p class="hcard-row muted">{c.mod}</p>}
       <p class="hcard-row">
         <span class="hcard-svg"><WorkerIcon /></span>
-        {t.cardWorkers}: <span class="num">{c.workers}</span>
+        {t.cardWorkers}: <span class="num">{c.workersPlain}</span>
       </p>
+      {c.professors && (
+        <p class="hcard-row">
+          <span class="hcard-svg"><WorkerIcon /></span>
+          {t.cardProfessors}: <span class="num">{c.professors}</span>
+        </p>
+      )}
       {load && <p class="hcard-row">{load}</p>}
       {c.deposits && c.deposits.length > 0 && (
         <>
@@ -107,6 +115,14 @@ export function BuildingCardView({ t, c, load }: { t: Dict; c: BuildingCard; loa
       <dl class="hcard-dl">
         <dt>{t.cardProcessMW}</dt>
         <dd class="num">{c.processMW === "—" ? c.processMW : `${c.processMW} ${t.unitMW}`}</dd>
+        <dt>{t.cardTotalMW}</dt>
+        <dd class="num">{c.totalMW}</dd>
+        {c.workersWater && (
+          <>
+            <dt>{t.cardWorkersWater}</dt>
+            <dd class="num">{c.workersWater}</dd>
+          </>
+        )}
         {c.requiredQuality && (
           <>
             <dt>{t.cardWaterQuality}</dt>

@@ -3,7 +3,7 @@ import { emptyChainResult, type ChainNode, type ChainResult, type GameData } fro
 import { buildingLevels } from "../src/ui/levels";
 
 const node = (resource: string, producerId: string | null, inputs: string[] = [], extra: Partial<ChainNode> = {}): ChainNode => ({
-  resource, demand: 1, producerId, outPerBuilding: 1, n: 1, built: 1, isImport: producerId === null, isRaw: false, load: 1, exactLoad: false,
+  resource, demand: 1, producerId, outPerBuilding: 1, n: 1, built: 1, isImport: producerId === null, isRaw: false, isStock: false, existing: 0, load: 1, exactLoad: false,
   importPerDay: 0, inputs: inputs.map((r) => ({ resource: r, perDay: 1, cycle: false })), warnings: [], ...extra,
 });
 

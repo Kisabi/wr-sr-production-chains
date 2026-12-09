@@ -28,6 +28,8 @@
   --flow-intermediate: #4d7889;
   --flow-product: #b4532a;
   --flow-water: #3a83c2;
+  --stock: #4a7c3a;       /* «Уже есть»: рамка узла схемы и метка (на --surface-2 ≥ 3:1) */
+  --stock-soft: #dfe6cf;
 }
 
 [data-theme="dark"] {
@@ -51,6 +53,8 @@
   --flow-intermediate: #82adc0;
   --flow-product: #e3844f;
   --flow-water: #6db0e8;
+  --stock: #8fc27a;
+  --stock-soft: #2c3626;
 }
 
 /* Системная тема: атрибута нет — следуем prefers-color-scheme. Значения те же, что в [data-theme="dark"]. */
@@ -76,6 +80,8 @@
     --flow-intermediate: #82adc0;
     --flow-product: #e3844f;
     --flow-water: #6db0e8;
+    --stock: #8fc27a;
+    --stock-soft: #2c3626;
   }
 }
 

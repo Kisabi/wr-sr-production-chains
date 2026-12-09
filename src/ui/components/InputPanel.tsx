@@ -33,6 +33,8 @@ export interface TargetRowView {
   invalid: boolean;
   /** Подпись режима «в день»: «т/день» или «м³/день» по единице ресурса. */
   unitPerDay: string;
+  /** Короткая единица для узкой строки: «т» / «м³». */
+  unitShort: string;
   /** Цель «N зданий»: здание, по которому посчитано N, и выбор (S-30). */
   producer?: TargetProducerView;
   /** Здание выбрано для этой цепочки (переопределение) — есть «×». */
@@ -144,6 +146,8 @@ function TargetRow(p: {
   const btn = useRef<HTMLButtonElement>(null);
   const byBuildings = row.input.targetMode === "buildings";
   const modeLabel = { buildings: t.modeBuildings, perDay: row.unitPerDay };
+  // Узкая строка (панель 300 px): «зд. / т» — поле количества не урезается (container query в app.css).
+  const modeShort = { buildings: t.modeBuildingsShort, perDay: row.unitShort };
 
   useEffect(() => {
     if (p.focusOnMount) btn.current?.focus();
@@ -185,8 +189,11 @@ function TargetRow(p: {
         <div class="seg" role="radiogroup" aria-label={`${row.name}: ${t.targetMode}`}>
           {MODES.map((m) => (
             <label key={m} class="seg-item">
-              <input type="radio" name={`${id}-mode`} value={m} checked={row.input.targetMode === m} onChange={() => p.onMode(m)} />
-              <span>{modeLabel[m]}</span>
+              <input type="radio" name={`${id}-mode`} value={m} checked={row.input.targetMode === m} aria-label={modeLabel[m]} onChange={() => p.onMode(m)} />
+              <span title={modeLabel[m]} aria-hidden="true">
+                <span class="lbl-full">{modeLabel[m]}</span>
+                <span class="lbl-short">{modeShort[m]}</span>
+              </span>
             </label>
           ))}
         </div>

@@ -38,7 +38,15 @@ export const WorkerIcon = svg("M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 10a7 7 0 0
 export const BoltIcon = svg("M13 2 4 14h7l-1 8 9-12h-7l1-8Z");
 export const DropIcon = svg("M12 3s7 7.5 7 12a7 7 0 0 1-14 0c0-4.5 7-12 7-12Z");
 export const WarnIcon = svg("M12 3 2 21h20L12 3Zm0 7v5m0 3v.01");
+/** «Уже есть»: ящик (свой запас). */
+export const BoxIcon = svg("M3 7.5 12 3l9 4.5v9L12 21l-9-4.5v-9Zm0 0 9 4.5 9-4.5M12 12v9");
+/** «Импорт»: стрелка внутрь. */
+export const ImportIcon = svg("M3 12h13m-5-5 5 5-5 5M21 4v16");
 /** «Полная мощность»: стрелка прибора до упора. */
 export const GaugeFullIcon = svg("M3 17a9 9 0 0 1 18 0M12 17l6-5");
 /** «По потребности»: стрелка прибора посередине. */
 export const GaugeDemandIcon = svg("M3 17a9 9 0 0 1 18 0M12 17l-2-7");
+/** Мусор: урна (если в данных нет иконки смешанных отходов). */
+export const WasteIcon = svg("M4 7h16M9 7V4h6v3m-9 0 1 13h10l1-13M10 11v6m4-6v6");
+/** Часы: «за день» (МВт·ч в день) в шапке таблицы «Здания». */
+export const ClockIcon = svg("M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z");

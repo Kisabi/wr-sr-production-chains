@@ -10,6 +10,7 @@ import {
   usesMachines,
   vehiclesFor,
   isWorkshopBuilding,
+  outputWorkers,
   workshopItemId,
   type Building,
   type GameData,
@@ -18,10 +19,10 @@ import {
   type WaterOptions,
 } from "../core";
 import { dicts, fill, type Lang } from "../i18n";
-import { formatTons } from "./format";
 import { choiceStatus, isPendingMod } from "./mods/pending";
 import { buildingLabels, type Dlc, isSelectable, resourceName, vehicleName } from "./names";
-import { machineGroups, machineOptions, staffText, type MachineRow } from "./viewModel";
+import { formatInt, formatTons } from "./format";
+import { buildingCard, machineOptions, pickSide, staffText, type BuildingCard, type CardFlowOptions, type MachineRow, type PickSide } from "./viewModel";
 
 export const SETTINGS_KEY = "wrsr-chains:settings.v1";
 
@@ -53,9 +54,11 @@ export const BUILDING_NAME_MODES: readonly BuildingNameMode[] = ["iconName", "ic
 
 export interface TableSettings {
   buildingName: BuildingNameMode;
+  /** Таблица «Здания»: «Подробно» (все колонки, шапка в два уровня); false — «Кратко» (по умолчанию). */
+  detail: boolean;
 }
 
-export const defaultTable = (): TableSettings => ({ buildingName: "iconName" });
+export const defaultTable = (): TableSettings => ({ buildingName: "iconName", detail: false });
 
 export interface WaterSettings {
   /** Качество воды скважин, % (0–100). */
@@ -89,6 +92,7 @@ export function settingsChanged(s: Settings): boolean {
     Object.keys(s.recipe).length > 0 ||
     s.water.quality !== d.quality ||
     s.table.buildingName !== defaultTable().buildingName ||
+    s.table.detail !== defaultTable().detail ||
     s.producerMode !== DEFAULT_PRODUCER_MODE ||
     s.modsInAuto !== DEFAULT_MODS_IN_AUTO ||
     s.horseInAuto !== DEFAULT_HORSE_IN_AUTO
@@ -118,6 +122,7 @@ export function parseSettings(raw: string | null): Settings {
   // Таблица: неизвестный режим → умолчание (старые settings.v1 таблицы не знают).
   const table = defaultTable();
   if (isObj(s.table) && BUILDING_NAME_MODES.includes(s.table.buildingName as BuildingNameMode)) table.buildingName = s.table.buildingName as BuildingNameMode;
+  if (isObj(s.table) && s.table.detail === true) table.detail = true;
   // Режим выбора здания: нет поля или неизвестное значение (старые settings.v1) → «меньше всего рабочих».
   const producerMode = PRODUCER_MODES.includes(s.producerMode as ProducerMode) ? (s.producerMode as ProducerMode) : DEFAULT_PRODUCER_MODE;
   // Здания модов в автовыборе: нет поля или не boolean (старые settings.v1) → выкл.
@@ -220,7 +225,7 @@ export function machineSettingsRows(data: GameData, machines: Record<string, Mac
       const options = machineOptions(data, b, lang);
       if (!m || options.length === 0) return [];
       const row: MachineRow = {
-        buildingId: b.id, buildingName: l.name, dlc: l.dlc, horse: l.horse, title: l.title, icon: b.icon,
+        buildingId: b.id, buildingName: l.short, dlc: l.dlc, horse: l.horse, title: l.title, icon: b.icon, workers: formatInt(outputWorkers(b), lang),
         slots: m.slots, noWorkers: m.noWorkers, max: m.max, options,
       };
       return [row];
@@ -258,6 +263,10 @@ export interface ProducerOption {
   mod: boolean;
   /** Строка «Мод: <ITEM_NAME> (<ITEM_ID>)». */
   modLine?: string;
+  /** Карточка здания (общая, как в выборе шахты): по раскрытию строки и рядом со списком. */
+  card?: BuildingCard;
+  /** Справа в пункте списка: работники и выпуск ресурса одним зданием в день. */
+  side?: PickSide;
 }
 
 export interface ProducerChoice {
@@ -271,11 +280,33 @@ export interface ProducerChoice {
   options: ProducerOption[];
   /** Выбор на здании мода, которого нет в данных («в ожидании»): пометка; нет — нет поля. */
   pending?: string;
+  /** Выбор не по умолчанию: есть запись recipe на видимом производителе (метка «изменено»). */
+  changed: boolean;
+  /** Один производитель: выбора нет, строка только для просмотра (фильтр «Все ресурсы»). */
+  single: boolean;
+}
+
+/** Фильтр списка производителей: «Есть выбор» (по умолчанию) или «Все ресурсы». */
+export type ProducerFilter = "choice" | "all";
+export const PRODUCER_FILTERS: readonly ProducerFilter[] = ["choice", "all"];
+
+/**
+ * Поиск и фильтр строк «Производителей»: «Есть выбор» скрывает ресурсы с одним производителем (кроме строк «в ожидании»);
+ * запрос ищется в названии и id ресурса и в названиях и id зданий, без учёта регистра.
+ */
+export function filterProducerChoices(list: ProducerChoice[], query: string, filter: ProducerFilter): ProducerChoice[] {
+  const q = query.trim().toLocaleLowerCase();
+  const has = (x: string) => x.toLocaleLowerCase().includes(q);
+  return list.filter(
+    (c) =>
+      (filter === "all" || !c.single || c.pending !== undefined) &&
+      (q === "" || has(c.name) || has(c.resource) || c.options.some((o) => has(o.name) || has(o.id))),
+  );
 }
 
 /**
- * Ресурсы, у которых больше одного видимого производителя, по названию. Потоки — на одно здание
- * при заданном годе, качестве и технике из настроек (как в расчёте).
+ * Ресурсы, у которых больше одного видимого производителя, по названию; all — и ресурсы с одним производителем (single, только просмотр).
+ * Потоки и карточки — на одно здание при заданном годе, качестве, технике и воде из настроек (как в расчёте).
  */
 export function producerChoices(
   data: GameData,
@@ -284,19 +315,21 @@ export function producerChoices(
   lang: Lang,
   /** Название здания мода «в ожидании» (из хранилища модов); нет — id. */
   pendingName: (id: string) => string = (id) => id,
+  all = false,
 ): ProducerChoice[] {
   const t = dicts[lang];
   const labels = buildingLabels(data, lang);
   const chip = (resource: string, v: number): FlowChip => ({
     resource, name: resourceName(data, resource, lang), icon: data.resources[resource]?.icon, perDay: formatTons(v, lang),
   });
+  const flow: CardFlowOptions = { ...opts, machines: s.machines, wellQuality: s.water.quality / 100 };
   const out: ProducerChoice[] = [];
   for (const resource of Object.keys(data.resources)) {
     const producers = producersOf(data, resource);
     // Выбор «в ожидании» держит строку, даже если производитель теперь один: снять выбор можно только здесь.
     const wanted = s.recipe[resource];
     const pendingId = wanted !== undefined && isPendingMod(data, wanted) ? wanted : undefined;
-    if (producers.length < 2 && !(pendingId && producers.length === 1)) continue;
+    if (producers.length === 0 || (producers.length < 2 && !all && !pendingId)) continue;
     const def = defaultProducer(producers, resource, (b) => buildingOutput(data, b, resource, { ...opts, machines: s.machines }), autoOf(s))?.id;
     const auto = s.producerMode === "minWorkers";
     const selected = producers.some((b) => b.id === s.recipe[resource]) ? s.recipe[resource]! : auto ? AUTO_PRODUCER : (def ?? producers[0]!.id);
@@ -311,6 +344,8 @@ export function producerChoices(
         isDefault: !auto && b.id === def,
         mod: isWorkshopBuilding(b),
         ...(b.source.kind === "workshop" ? { modLine: fill(t.cardMod, { name: b.source.itemName ?? "", id: b.source.workshopId ?? "" }) } : {}),
+        card: buildingCard(data, b.id, undefined, flow, lang),
+        side: pickSide(data, b.id, resource, flow, lang),
       };
     });
     // Умолчание первым, дальше по названию; переработка отходов, затем здания модов — в конце.
@@ -319,7 +354,8 @@ export function producerChoices(
     const pending = pendingId
       ? fill(t.pendingChoice, { building: pendingName(pendingId), id: workshopItemId(pendingId) ?? pendingId, producer: used ?? t.autoBadge })
       : undefined;
-    out.push({ resource, name: resourceName(data, resource, lang), icon: data.resources[resource]?.icon, selected, auto, options, ...(pending ? { pending } : {}) });
+    const changed = producers.some((b) => b.id === s.recipe[resource]);
+    out.push({ resource, name: resourceName(data, resource, lang), icon: data.resources[resource]?.icon, selected, auto, options, changed, single: producers.length < 2, ...(pending ? { pending } : {}) });
   }
   return out.sort((x, y) => x.name.localeCompare(y.name, lang));
 }

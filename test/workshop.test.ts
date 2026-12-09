@@ -225,7 +225,7 @@ describe("данные с модами", () => {
     expect(labels[VOLGA]!.dlc).toBe("mod");
     const twin = { ...d.buildings[NII]!, id: "workshop:9/x", professors: undefined };
     const l2 = buildingLabels({ buildings: { [NII]: d.buildings[NII]!, "workshop:9/x": twin } }, "ru");
-    expect(l2[NII]!.name).toBe("Advanced Chemical Factory · 650 раб.");
+    expect(l2[NII]!.name).toBe("Advanced Chemical Factory · 650 раб., в т. ч. 250 с высшим образованием");
     expect(l2["workshop:9/x"]!.name).toBe("Advanced Chemical Factory · 400 раб.");
   });
 

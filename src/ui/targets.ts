@@ -11,6 +11,7 @@ import { perDayFieldValue, resolveTarget, type Target } from "./target";
 /**
  * Цели и переопределения: `{ targets: [...], recipe: { ресурс: id здания }, exactLoad: { ресурс: bool } }`.
  * exactLoad добавлен позже без смены ключа: нет поля → `{}` (старая версия сайта поле просто не читает).
+ * modes («Уже есть» / «Импорт» по ресурсам) добавлены так же: `{ ресурс: { mode: "existing", amount, all } | { mode: "import" } }`.
  */
 export const TARGETS_KEY = "wrsr-chains:targets.v2";
 /** Только цели (`{ targets: [...] }`); читается для переноса в targets.v2. */
@@ -71,6 +72,20 @@ export function parseTargets(raw: string | null, old: Saved = {}): TargetInput[]
 export const serializeTargets = (targets: readonly TargetInput[]): string =>
   JSON.stringify({ targets: targets.map(({ resource, targetMode, perDay, buildings }) => ({ resource, targetMode, perDay, buildings })) });
 
+/**
+ * Режим ресурса: «Производить» — по умолчанию, записи нет. «Уже есть»: amount — строка поля (т/день, м³/сут.), all — «Всё: ветка
+ * не строится» (число при этом хранится, но не действует). «Импорт» — весь ресурс ввозится; recipe ресурса при этом не стирается.
+ * Это разные механизмы: в экономике импорт будет стоить денег.
+ * Все записи — ручные: значения из статистики сохранения в modes не хранятся, их накладывает buildChainInput (2.2c, S-62), и ручная
+ * запись главнее. Поэтому { mode: "build" } — явное «Производить» поверх статистики; без статистики она ничего не меняет.
+ * Старые записи с пометкой src: "stats" (2.2b) при чтении отбрасываются.
+ */
+export type ModeEntry = { mode: "existing"; amount: string; all: boolean } | { mode: "import" } | { mode: "build" };
+/** Ресурс → режим; по одному на ресурс. */
+export type ResourceModes = Record<string, ModeEntry>;
+/** Режим для показа: нет записи — «Производить». */
+export type ResourceMode = "build" | ModeEntry["mode"];
+
 /** Цепочка в хранилище: цели и переопределения только для неё. */
 export interface ChainState {
   targets: TargetInput[];
@@ -78,6 +93,8 @@ export interface ChainState {
   recipe: Record<string, string>;
   /** «Без излишков» для ресурса поверх общего переключателя; совпадающее с общим не хранится. */
   exactLoad: Record<string, boolean>;
+  /** «Уже есть» и «Импорт» по ресурсам. */
+  modes: ResourceModes;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -87,20 +104,44 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
  * Ключ испорчен → цель по умолчанию; неверные записи recipe (не строка) отбрасываются, с данными игры не сверяются.
  */
 export function parseChain(rawV2: string | null, rawV1: string | null = null, old: Saved = {}): ChainState {
-  if (rawV2 === null) return { targets: parseTargets(rawV1, old), recipe: {}, exactLoad: {} };
+  if (rawV2 === null) return { targets: parseTargets(rawV1, old), recipe: {}, exactLoad: {}, modes: {} };
   let s: unknown;
   try {
     s = JSON.parse(rawV2);
   } catch {
-    return { targets: [defaultTarget()], recipe: {}, exactLoad: {} };
+    return { targets: [defaultTarget()], recipe: {}, exactLoad: {}, modes: {} };
   }
   const recipe = isObj(s) && isObj(s.recipe) ? Object.fromEntries(Object.entries(s.recipe).filter(([, id]) => typeof id === "string")) : {};
   const exactLoad = isObj(s) && isObj(s.exactLoad) ? Object.fromEntries(Object.entries(s.exactLoad).filter(([, v]) => typeof v === "boolean")) : {};
-  return { targets: parseTargets(rawV2), recipe: recipe as Record<string, string>, exactLoad: exactLoad as Record<string, boolean> };
+  return { targets: parseTargets(rawV2), recipe: recipe as Record<string, string>, exactLoad: exactLoad as Record<string, boolean>, modes: isObj(s) ? parseModes(s.modes) : {} };
 }
 
-export const serializeChain = (targets: readonly TargetInput[], recipe: Record<string, string>, exactLoad: Record<string, boolean> = {}): string =>
-  JSON.stringify({ ...(JSON.parse(serializeTargets(targets)) as object), recipe, exactLoad });
+/**
+ * Одна запись режима из хранилища; неверная — null. amount — строка (число из файла приводится к строке).
+ * Запись из статистики 2.2b (src: "stats") отбрасывается: такие значения теперь накладываются при расчёте (S-62).
+ */
+export function parseModeEntry(v: unknown): ModeEntry | null {
+  if (!isObj(v)) return null;
+  if (v.mode === "import") return { mode: "import" };
+  if (v.mode === "build") return { mode: "build" };
+  if (v.mode !== "existing" || v.src === "stats") return null;
+  const amount = typeof v.amount === "string" ? v.amount : typeof v.amount === "number" && Number.isFinite(v.amount) ? String(v.amount) : "";
+  return { mode: "existing", amount, all: v.all === true };
+}
+
+/** Режимы из хранилища: нет поля или не объект → {}; неверные записи отбрасываются. */
+export function parseModes(v: unknown): ResourceModes {
+  if (!isObj(v)) return {};
+  const out: ResourceModes = {};
+  for (const [r, e] of Object.entries(v)) {
+    const entry = parseModeEntry(e);
+    if (entry) out[r] = entry;
+  }
+  return out;
+}
+
+export const serializeChain = (targets: readonly TargetInput[], recipe: Record<string, string>, exactLoad: Record<string, boolean> = {}, modes: ResourceModes = {}): string =>
+  JSON.stringify({ ...(JSON.parse(serializeTargets(targets)) as object), recipe, exactLoad, modes: pruneModes(modes) });
 
 export function loadChain(old: Saved): ChainState {
   try {
@@ -111,9 +152,9 @@ export function loadChain(old: Saved): ChainState {
 }
 
 /** Пишется только targets.v2; targets.v1 остаётся как был (для отката на старую версию сайта). */
-export function saveChain(targets: readonly TargetInput[], recipe: Record<string, string>, exactLoad: Record<string, boolean> = {}): void {
+export function saveChain(targets: readonly TargetInput[], recipe: Record<string, string>, exactLoad: Record<string, boolean> = {}, modes: ResourceModes = {}): void {
   try {
-    localStorage.setItem(TARGETS_KEY, serializeChain(targets, recipe, exactLoad));
+    localStorage.setItem(TARGETS_KEY, serializeChain(targets, recipe, exactLoad, modes));
   } catch {
     // localStorage недоступен — работаем без запоминания
   }
@@ -183,6 +224,65 @@ export function setExactOverride(overrides: Record<string, boolean>, resource: s
 export function pruneExactOverrides(overrides: Record<string, boolean>, global: boolean): Record<string, boolean> {
   const keep = Object.entries(overrides).filter(([, v]) => v !== global);
   return keep.length === Object.keys(overrides).length ? overrides : Object.fromEntries(keep);
+}
+
+// ---------------------------------------------------------------------------
+// Режим ресурса: «Производить» / «Уже есть» / «Импорт»
+// ---------------------------------------------------------------------------
+
+/** Число из поля «Сколько есть» (запятая или точка): > 0 и конечное, иначе null. */
+export function parseAmount(raw: string): number | null {
+  const v = raw.trim() === "" ? NaN : Number(raw.trim().replace(",", "."));
+  return Number.isFinite(v) && v > 0 ? v : null;
+}
+
+export const modeOf = (modes: ResourceModes, resource: string): ResourceMode => modes[resource]?.mode ?? "build";
+
+/**
+ * Ресурсы, у которых в данных нет ни одного производителя (с устаревшими зданиями), — сейчас зерно. Режим по умолчанию
+ * у них «Импорт» (2.2c, итерация 3): ядро и так ввозит их с причиной noProducer, интерфейс показывает это режимом,
+ * а не предупреждением. Порядок: ручная запись → «Уже есть» из статистики → умолчание.
+ */
+export function noProducerResources(data: GameData): ReadonlySet<string> {
+  return new Set(Object.keys(data.resources).filter((r) => producersOf(data, r, { includeObsolete: true }).length === 0));
+}
+
+/** «Уже есть» без действия: не «весь спрос» и число не > 0. Такая запись при сохранении и сравнении чистится. */
+const isEmptyEntry = (e: ModeEntry): boolean => e.mode === "existing" && !e.all && parseAmount(e.amount) === null;
+
+/** Запись ресурса: null — записи нет (статистика или «Производить»). Остальные ресурсы не трогаются. */
+export function setMode(modes: ResourceModes, resource: string, entry: ModeEntry | null): ResourceModes {
+  const next = { ...modes };
+  if (entry === null) delete next[resource];
+  else next[resource] = entry;
+  return next;
+}
+
+/** Пустые записи («Уже есть» без числа и без «весь спрос») убираются. Ничего не изменилось → тот же объект. */
+export function pruneModes(modes: ResourceModes): ResourceModes {
+  const keep = Object.entries(modes).filter(([, e]) => !isEmptyEntry(e));
+  return keep.length === Object.keys(modes).length ? modes : Object.fromEntries(keep);
+}
+
+/**
+ * Режимы для расчёта (ChainInput.imports и existing): «Импорт» → imports; «Уже есть» с «Всё» → "all", иначе число из поля
+ * (неверное — записи нет). stats — остаток из статистики сохранения (ресурс → число, уже отобранный statsLayer): действует,
+ * только если у ресурса нет ручной записи (в том числе { mode: "build" }).
+ */
+export function modesToInput(modes: ResourceModes, stats: Readonly<Record<string, number>> = {}): { imports: string[]; existing: Record<string, number | "all"> } {
+  const imports: string[] = [];
+  const existing: Record<string, number | "all"> = {};
+  for (const [r, v] of Object.entries(stats)) if (modes[r] === undefined && v > 0) existing[r] = v;
+  for (const [r, e] of Object.entries(modes)) {
+    if (e.mode === "import") imports.push(r);
+    else if (e.mode === "build") continue;
+    else if (e.all) existing[r] = "all";
+    else {
+      const n = parseAmount(e.amount);
+      if (n !== null) existing[r] = n;
+    }
+  }
+  return { imports, existing };
 }
 
 /**

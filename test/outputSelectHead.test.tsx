@@ -90,18 +90,31 @@ describe("строка техники под сводкой", () => {
 });
 
 describe("заголовки электричества", () => {
-  const html = render(<BuildingsTable t={ru} vm={vmOf({})} nameMode="iconName" onProducer={noop} onResetProducer={noop} onExactRow={noop} />);
-  it("иконка игры над подписью единицы в «Проц.», «МВт», «МВт·ч»; подпись и title остаются", () => {
-    const heads = html.match(/<th scope="col" title="[^"]*[Ээ]лектричество[^"]*"[^>]*>.*?<\/th>/g)!;
+  const html = render(<BuildingsTable t={ru} vm={vmOf({})} nameMode="iconName" detail onProducer={noop} onResetProducer={noop} onExactRow={noop} />);
+  const brief = render(<BuildingsTable t={ru} vm={vmOf({})} nameMode="iconName" onProducer={noop} onResetProducer={noop} onExactRow={noop} />);
+  it("«Подробно» (2.2c, итерация 3): группа «Электричество» — иконка игры и название, под ней подписи «проц.», «МВт», «МВт·ч»", () => {
+    const heads = html.match(/<th scope="col" aria-label="[^"]*[Ээ]лектричество[^"]*"[^>]*>.*?<\/th>/g)!;
     expect(heads.length).toBe(3);
+    expect(heads[0]).toContain(`<span class="th-text">${ru.colProcessMWShort}</span>`);
+    expect(heads[1]).toContain(`<span class="th-text">${ru.colTotalMWShort}</span>`);
+    expect(heads[2]).toContain(`<span class="th-text">${ru.colTotalMWhShort}</span>`);
     for (const h of heads) {
-      expect(h).toContain("th-stack");
-      expect(h).toContain("eletric");
+      expect(h).toContain("hc-trigger tip th-head");
+      expect(h).not.toContain("<img");
     }
-    expect(heads[1]).toContain("МВт");
-    expect(heads[2]).toContain("МВт·ч");
+    expect(html).toMatch(/<th scope="colgroup" aria-label="Электричество[^"]*" colspan="3" class="th-num th-group">.*?eletric.*?<span class="th-text">Электричество<\/span>/s);
+    expect([ru.colProcessMWShort, ru.colTotalMWShort, ru.colTotalMWhShort]).toEqual(["проц.", "МВт", "МВт·ч"]);
   });
-  it("иконка не меняет ширину колонок: colgroup прежний", () => {
+  it("«Кратко»: иконка и подпись «МВт» под ней", () => {
+    const heads = brief.match(/<th scope="col" aria-label="[^"]*[Ээ]лектричество[^"]*"[^>]*>.*?<\/th>/g)!;
+    expect(heads.length).toBe(1);
+    expect(heads[0]).toContain("eletric");
+    expect(heads[0]).toContain("th-stack");
+    expect(heads[0]).toContain(`<span class="th-text">${ru.colTotalMWShort}</span>`);
+    expect(brief).toContain(`<span class="th-text">${ru.colWaterTotalShort}</span>`);
+  });
+  it("иконка не меняет ширину колонок: colgroup «Подробно» — 10, «Кратко» — 6", () => {
     expect(html.match(/<col /g)!.length).toBe(10);
+    expect(brief.match(/<col /g)!.length).toBe(6);
   });
 });

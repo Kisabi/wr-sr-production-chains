@@ -4,8 +4,12 @@
 import { useId, useState } from "preact/hooks";
 import { fill, type Dict } from "../../i18n";
 import { addGroup, addType, removeGroup, setGroup, setRest, type DepositRowView, type DepositsInput, type DepositsView } from "../deposits";
+import type { BuildingCard, PickSide } from "../viewModel";
 import { SourceBadges } from "./Badges";
-import { ChevronIcon, Icon } from "./Icon";
+import { BuildingCardView } from "./Cards";
+import { PickSideView } from "./ProducerSelect";
+import { Tip } from "./HoverCard";
+import { ChevronIcon, Icon, WorkerIcon } from "./Icon";
 import { Select, type SelectOption } from "./Select";
 
 export interface DepositsBlockProps {
@@ -16,6 +20,8 @@ export interface DepositsBlockProps {
   /** «Исключить сырьё» включено: шахты не строятся — пояснение в блоке. */
   rawExcluded: boolean;
   onChange: (f: (d: DepositsInput) => DepositsInput) => void;
+  /** Пункт «Добавить шахту…»: работники и выпуск справа, карточка здания рядом со списком (как у списка производителей). */
+  pick?: (id: string) => { side?: PickSide; card?: BuildingCard };
 }
 
 function DepositRow({ t, row, general, expanded, onToggle, onChange }: {
@@ -30,20 +36,36 @@ function DepositRow({ t, row, general, expanded, onToggle, onChange }: {
   const groups = row.input.groups;
   return (
     <li class={row.inChain ? "dep-type" : "dep-type dep-outside"}>
-      <button type="button" class="dep-head" aria-expanded={expanded} aria-controls={`${id}-body`} title={row.title} onClick={onToggle}>
-        <Icon icon={row.icon} alt="" size={28} />
-        <span class="dep-text">
-          <span class="dep-name">
-            {row.name}
-            <SourceBadges t={t} dlc={row.dlc} horse={row.horse} />
-            {!row.inChain && <span class="badge badge-muted">{t.depositsOutside}</span>}
+      {/* Вторая строка: значок работников и число (2.2c, итерация 3: не « · N раб.» в названии), затем залежи. */}
+      <div class="dep-row">
+        <button type="button" class="dep-head" aria-expanded={expanded} aria-controls={`${id}-body`} title={row.title} onClick={onToggle}>
+          <Icon icon={row.icon} alt="" size={28} />
+          <span class="dep-text">
+            <span class="dep-name">
+              {row.name}
+              <SourceBadges t={t} dlc={row.dlc} horse={row.horse} compact />
+              {!row.inChain && <span class="badge badge-muted">{t.depositsOutside}</span>}
+            </span>
+            <span class="dep-summary">
+              <span class="dep-workers">
+                <WorkerIcon />
+                <span class="sr-only">{t.colWorkersHint}: </span>
+                {row.workers}
+                {row.professors && <span class="dep-prof">+{" "}{row.professors}</span>}
+              </span>
+              {row.summary && <span class="dep-deposits">{row.summary}</span>}
+            </span>
           </span>
-          {row.summary && <span class="dep-summary">{row.summary}</span>}
-        </span>
-        <span class="dep-chevron"><ChevronIcon /></span>
-      </button>
+          <span class="dep-chevron"><ChevronIcon /></span>
+        </button>
+        {/* Заметка про лесовозы — в подсказке значка «i» (была длинной строкой под шахтой). */}
+        {row.forestry && (
+          <Tip class="dep-info" text={row.forestry} label={row.forestry}>
+            <span aria-hidden="true">i</span>
+          </Tip>
+        )}
+      </div>
       {row.unused && <small class="dep-note">{row.unused}</small>}
-      {row.forestry && <small class="dep-hint dep-forestry">{row.forestry}</small>}
       {expanded && (
         <div id={`${id}-body`} class="dep-body" role="group" aria-label={fill(t.depositsEdit, { name: row.name })}>
           {groups.length > 0 && (
@@ -58,7 +80,7 @@ function DepositRow({ t, row, general, expanded, onToggle, onChange }: {
                       onInput={(e) => onChange((d) => setGroup(d, row.id, i, { count: (e.currentTarget as HTMLInputElement).value }))} />
                     <span class="dep-unit" aria-hidden="true">{t.depositsMines} ×</span>
                     <input type="number" class="dep-pct" min="0" max="100" step="any" inputMode="decimal" value={g.quality}
-                      aria-label={fill(t.depositsQualityLabel, { name: row.name, n })} aria-invalid={err?.quality ? "true" : "false"} title={row.forestry}
+                      aria-label={fill(t.depositsQualityLabel, { name: row.name, n })} aria-invalid={err?.quality ? "true" : "false"}
                       onInput={(e) => onChange((d) => setGroup(d, row.id, i, { quality: (e.currentTarget as HTMLInputElement).value }))} />
                     <span class="dep-unit" aria-hidden="true">%</span>
                     <button type="button" class="target-remove dep-remove" aria-label={fill(t.depositsRemove, { n })} title={fill(t.depositsRemove, { n })}
@@ -75,19 +97,19 @@ function DepositRow({ t, row, general, expanded, onToggle, onChange }: {
             <span>{t.depositsRest}</span>
             <span class="input-suffix">
               <input type="number" min="0" max="100" step="any" inputMode="decimal" value={row.input.rest} placeholder={general}
-                aria-invalid={row.errors?.rest ? "true" : "false"} aria-describedby={`${id}-rest`} title={row.forestry}
+                aria-invalid={row.errors?.rest ? "true" : "false"} aria-describedby={`${id}-rest`}
                 onInput={(e) => onChange((d) => setRest(d, row.id, (e.currentTarget as HTMLInputElement).value))} />
               <span class="suffix" aria-hidden="true">%</span>
             </span>
           </label>
-          <small id={`${id}-rest`} class="dep-hint">{fill(t.depositsRestHint, { value: general })}{row.forestry ? ` ${row.forestry}` : ""}</small>
+          <small id={`${id}-rest`} class="dep-hint">{fill(t.depositsRestHint, { value: general })}</small>
         </div>
       )}
     </li>
   );
 }
 
-export function DepositsBlock({ t, view, general, rawExcluded, onChange }: DepositsBlockProps) {
+export function DepositsBlock({ t, view, general, rawExcluded, onChange, pick }: DepositsBlockProps) {
   // Свёрнут, если ничего не задано (решается один раз — при появлении блока).
   const [open, setOpen] = useState(view.setCount > 0);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
@@ -98,13 +120,18 @@ export function DepositsBlock({ t, view, general, rawExcluded, onChange }: Depos
       else next.add(id);
       return next;
     });
-  const addOptions: SelectOption[] = view.addOptions.map((o) => ({
-    id: o.id,
-    icon: o.icon,
-    name: o.name,
-    title: o.title,
-    badges: o.dlc || o.horse ? <SourceBadges t={t} dlc={o.dlc} horse={o.horse} /> : undefined,
-  }));
+  const addOptions: SelectOption[] = view.addOptions.map((o) => {
+    const x = pick?.(o.id);
+    return {
+      id: o.id,
+      icon: o.icon,
+      name: o.name,
+      title: o.title,
+      badges: o.dlc || o.horse ? <SourceBadges t={t} dlc={o.dlc} horse={o.horse} compact /> : undefined,
+      ...(x?.side ? { side: <PickSideView t={t} s={x.side} /> } : {}),
+      ...(x?.card ? { detail: <BuildingCardView t={t} c={x.card} /> } : {}),
+    };
+  });
   return (
     <details class="deposits" open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
       <summary>

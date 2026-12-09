@@ -1,8 +1,10 @@
-// Настройки → «Моды»: загрузка папки (перетаскивание или выбор), переключатель автовыбора, список модов, отчёт загрузки.
+// Настройки → «Моды»: список модов сверху, «Добавить моды» раскрывает зону загрузки (перетаскивание или выбор папки), отчёт загрузки.
+// Переключатели «… в автовыборе» — в разделе «Производители» (2.2c, итерация 6).
 import { useId, useRef, useState } from "preact/hooks";
 import { fill, type Dict } from "../../i18n";
 import { markDirectoryPicker, takePickedFiles, type AnyEntry } from "../mods/files";
 import type { ModView, ReportView } from "../mods/view";
+import { InfoTip } from "./HoverCard";
 import { Icon } from "./Icon";
 
 export const MODS_ANCHOR = "settings-mods";
@@ -14,11 +16,6 @@ export interface ModsProps {
   notPersistent: boolean;
   loading: boolean;
   report?: ReportView;
-  modsInAuto: boolean;
-  onModsInAuto: (on: boolean) => void;
-  /** «Гужевые здания в автовыборе» — рядом с «Здания модов в автовыборе». */
-  horseInAuto: boolean;
-  onHorseInAuto: (on: boolean) => void;
   onEntries: (entries: AnyEntry[]) => void;
   onFiles: (files: File[]) => void;
   onToggle: (itemId: string, enabled: boolean) => void;
@@ -81,92 +78,89 @@ export function ModItem({ t, m, onToggle, onRemove, initialConfirm = false }: { 
   );
 }
 
-export function Mods({ t, mods, notPersistent, loading, report, modsInAuto, onModsInAuto, horseInAuto, onHorseInAuto, onEntries, onFiles, onToggle, onRemove }: ModsProps) {
+export function Mods({ t, mods, notPersistent, loading, report, onEntries, onFiles, onToggle, onRemove }: ModsProps) {
   const id = useId();
   const [over, setOver] = useState(false);
+  // Без модов сворачивать зону не во что: она открыта сразу.
+  const [adding, setAdding] = useState(false);
+  const open = adding || mods.length === 0;
   const picker = useRef<HTMLInputElement>(null);
   return (
-    <section class="box" id={MODS_ANCHOR} aria-labelledby={`${MODS_ANCHOR}-h`}>
+    <section class="box settings-section" id={MODS_ANCHOR} aria-labelledby={`${MODS_ANCHOR}-h`} tabIndex={-1}>
       <h2 id={`${MODS_ANCHOR}-h`}>{t.modsTitle}</h2>
-      <p class="muted">{t.modsIntro}</p>
+      <p class="hint">{t.modsIntro}</p>
       {notPersistent && <p class="mods-warn" role="status">{t.modsNotPersistent}</p>}
-      <div
-        class={over ? "mods-drop over" : "mods-drop"}
-        onDragOver={(e) => {
-          e.preventDefault();
-          if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
-          setOver(true);
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setOver(false);
-          // webkitGetAsEntry — только синхронно внутри события.
-          const items = e.dataTransfer ? [...e.dataTransfer.items] : [];
-          const entries = items.map((i) => i.webkitGetAsEntry() as unknown as AnyEntry | null).filter((x): x is AnyEntry => x !== null);
-          if (entries.length > 0) onEntries(entries);
-        }}
-      >
-        <p>{t.modsDrop}</p>
-        <button type="button" class="btn" disabled={loading} onClick={() => picker.current?.click()}>{t.modsPick}</button>
-        <input
-          type="file"
-          class="sr-only"
-          tabIndex={-1}
-          aria-hidden="true"
-          multiple
-          ref={(el) => {
-            picker.current = el;
-            markDirectoryPicker(el);
-          }}
-          onChange={(e) => {
-            const files = takePickedFiles(e.currentTarget as HTMLInputElement);
-            if (files.length > 0) onFiles(files);
-          }}
-        />
-        <small class="muted">{t.modsHint}</small>
-        <small class="muted">{t.modsPickHint}</small>
-      </div>
-      <p class="sr-only" role="status">{loading ? t.modsLoading : ""}</p>
-      {loading && <p class="muted" aria-hidden="true">{t.modsLoading}</p>}
-
-      {report && (
-        <div class="mods-report" aria-labelledby={`${id}-r`}>
-          <h3 id={`${id}-r`}>{t.modsReportTitle}</h3>
-          <p>{report.summary}</p>
-          {report.replaced && <p class="muted">{report.replaced}</p>}
-          <Collapsed title={report.skippedTitle} items={report.skipped} />
-          <Collapsed title={report.brokenTitle} items={report.broken} />
-          <Collapsed title={report.tokensTitle} items={report.tokens} />
-          <Collapsed title={report.resourcesTitle} items={report.resources} />
-        </div>
-      )}
-
-      <div class="field">
-        <label class="switch">
-          <input type="checkbox" role="switch" checked={modsInAuto} aria-describedby={`${id}-auto`} onChange={(e) => onModsInAuto((e.currentTarget as HTMLInputElement).checked)} />
-          <span class="switch-track" aria-hidden="true" />
-          <span>{t.modsInAuto}</span>
-        </label>
-        <small id={`${id}-auto`} class="muted">{t.modsInAutoHint}</small>
-      </div>
-      <div class="field">
-        <label class="switch">
-          <input type="checkbox" role="switch" checked={horseInAuto} aria-describedby={`${id}-horse`} onChange={(e) => onHorseInAuto((e.currentTarget as HTMLInputElement).checked)} />
-          <span class="switch-track" aria-hidden="true" />
-          <span>{t.horseInAuto}</span>
-        </label>
-        <small id={`${id}-horse`} class="muted">{t.horseInAutoHint}</small>
-      </div>
 
       {mods.length === 0 ? (
-        <p class="muted">{t.modsEmpty}</p>
+        <p class="hint">{t.modsEmpty}</p>
       ) : (
         <ul class="mods" aria-label={t.modsListLabel}>
           {mods.map((m) => (
             <ModItem key={m.itemId} t={t} m={m} onToggle={onToggle} onRemove={onRemove} />
           ))}
         </ul>
+      )}
+
+      {mods.length > 0 && (
+        <div class="field-inline mods-add">
+          <button type="button" class="btn" aria-expanded={open} aria-controls={`${id}-drop`} onClick={() => setAdding(!adding)}>+ {t.modsAdd}</button>
+          <InfoTip text={[t.modsHint, t.modsPickHint]} label={t.modsAdd} />
+        </div>
+      )}
+      {open && (
+        <div
+          id={`${id}-drop`}
+          class={over ? "mods-drop over" : "mods-drop"}
+          onDragOver={(e) => {
+            e.preventDefault();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+            setOver(true);
+          }}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setOver(false);
+            // webkitGetAsEntry — только синхронно внутри события.
+            const items = e.dataTransfer ? [...e.dataTransfer.items] : [];
+            const entries = items.map((i) => i.webkitGetAsEntry() as unknown as AnyEntry | null).filter((x): x is AnyEntry => x !== null);
+            if (entries.length > 0) onEntries(entries);
+          }}
+        >
+          <p class="field-inline">
+            {t.modsDrop}
+            {mods.length === 0 && <InfoTip text={[t.modsHint, t.modsPickHint]} label={t.modsDrop} />}
+          </p>
+          <button type="button" class="btn" disabled={loading} onClick={() => picker.current?.click()}>{t.modsPick}</button>
+          <input
+            type="file"
+            class="sr-only"
+            tabIndex={-1}
+            aria-hidden="true"
+            multiple
+            ref={(el) => {
+              picker.current = el;
+              markDirectoryPicker(el);
+            }}
+            onChange={(e) => {
+              const files = takePickedFiles(e.currentTarget as HTMLInputElement);
+              if (files.length > 0) onFiles(files);
+            }}
+          />
+        </div>
+      )}
+      <p class="sr-only" role="status">{loading ? t.modsLoading : ""}</p>
+      {loading && <p class="hint" aria-hidden="true">{t.modsLoading}</p>}
+
+      {report && (
+        <div class="mods-report" aria-labelledby={`${id}-r`}>
+          <h3 id={`${id}-r`}>{t.modsReportTitle}</h3>
+          <p>{report.summary}</p>
+          {report.replaced && <p class="hint">{report.replaced}</p>}
+          <Collapsed title={report.skippedTitle} items={report.skipped} />
+          <Collapsed title={report.brokenTitle} items={report.broken} />
+          <Collapsed title={report.tokensTitle} items={report.tokens} />
+          <Collapsed title={report.resourcesTitle} items={report.resources} />
+        </div>
       )}
     </section>
   );

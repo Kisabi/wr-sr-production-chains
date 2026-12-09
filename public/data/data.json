@@ -1,6 +1,6 @@
 {
  "schemaVersion": 1,
- "generatedAt": "2026-12-06",
+ "generatedAt": "2026-12-09",
  "gameBuild": "27009475",
  "resources": {
   "alcohol": {
@@ -2059,6 +2059,10 @@
      "capacity": 15
     }
    ],
+   "vehicleFlows": {
+    "consumption": 1,
+    "production": 1
+   },
    "icon": "icons/buildings/dlc3-nuclear_fuel_plant.webp"
   },
   "dlc3:prefab_factory": {
@@ -2227,6 +2231,9 @@
      "capacity": 15
     }
    ],
+   "vehicleFlows": {
+    "production": 1
+   },
    "icon": "icons/buildings/dlc3-uranium_conversion.webp"
   },
   "dlc3:uranium_processing": {
@@ -2330,6 +2337,7 @@
      "capacity": 90
     }
    ],
+   "wasteProductionDisabled": true,
    "recycling": true,
    "icon": "icons/buildings/dlc3-waste_gravel.webp"
   },
@@ -2387,6 +2395,7 @@
      "capacity": 30
     }
    ],
+   "wasteProductionDisabled": true,
    "water": {
     "outMaxQuality": 0.99
    },
@@ -2446,6 +2455,7 @@
      "capacity": 50
     }
    ],
+   "wasteProductionDisabled": true,
    "water": {
     "outMaxQuality": 0.99
    },
@@ -4450,6 +4460,10 @@
      "capacity": 15
     }
    ],
+   "vehicleFlows": {
+    "consumption": 1,
+    "production": 1
+   },
    "icon": "icons/buildings/vanilla-nuclear_fuel_plant.webp"
   },
   "vanilla:oil_mine": {
@@ -4487,6 +4501,7 @@
      "capacity": 15
     }
    ],
+   "wasteProductionDisabled": true,
    "icon": "icons/buildings/vanilla-oil_mine.webp"
   },
   "vanilla:oil_rafinery": {
@@ -5098,6 +5113,9 @@
      "capacity": 15
     }
    ],
+   "vehicleFlows": {
+    "production": 1
+   },
    "icon": "icons/buildings/vanilla-uranium_conversion.webp"
   },
   "vanilla:uranium_mine": {
@@ -5236,6 +5254,7 @@
      "capacity": 40
     }
    ],
+   "wasteProductionDisabled": true,
    "recycling": true,
    "icon": "icons/buildings/vanilla-waste_aluminiumrecycling.webp"
   },
@@ -5285,6 +5304,7 @@
      "capacity": 270
     }
    ],
+   "wasteProductionDisabled": true,
    "recycling": true,
    "icon": "icons/buildings/vanilla-waste_gravelrecycling.webp"
   },
@@ -5334,6 +5354,7 @@
      "capacity": 30
     }
    ],
+   "wasteProductionDisabled": true,
    "recycling": true,
    "icon": "icons/buildings/vanilla-waste_plasticrecycling.webp"
   },
@@ -5383,6 +5404,7 @@
      "capacity": 50
     }
    ],
+   "wasteProductionDisabled": true,
    "recycling": true,
    "icon": "icons/buildings/vanilla-waste_steelrecycling.webp"
   },
@@ -5476,6 +5498,7 @@
      "capacity": 90
     }
    ],
+   "wasteProductionDisabled": true,
    "water": {
     "outMaxQuality": 0.99
    },
@@ -5534,6 +5557,7 @@
      "capacity": 75
     }
    ],
+   "wasteProductionDisabled": true,
    "water": {
     "outMaxQuality": 0.99
    },
@@ -5969,5 +5993,182 @@
  "defaultVehicle": "vanilla:service_exvacator_e10011",
  "uiIcons": {
   "workers": "icons/resources/workers.webp"
+ },
+ "wasteModel": {
+  "rateA": 0.05,
+  "rateB": 0.0125,
+  "rateMine": 0.0175,
+  "thresholdA": 0.25,
+  "workerKg": 0.6,
+  "workerKgMining": 0.43,
+  "workerKgWell": 0.2,
+  "workerKinds": {
+   "factory": {
+    "bio": 0.1,
+    "burnable": 0.2,
+    "other": 0.3
+   },
+   "mining": {
+    "construction": 0.11,
+    "bio": 0.1,
+    "burnable": 0.12,
+    "other": 0.1
+   },
+   "well": {
+    "bio": 0.1,
+    "other": 0.1
+   }
+  },
+  "wellMineTypes": [
+   "TYPE_MINE_WATER",
+   "TYPE_MINE_WATER_SURFACE"
+  ],
+  "hazardShare": 0.3,
+  "weights": {
+   "coal": 0.1
+  },
+  "profiles": {
+   "plants": {
+    "bio": 0.3,
+    "burnable": 0.5,
+    "other": 0.2
+   },
+   "livestock": {
+    "bio": 0.15,
+    "other": 0.85
+   },
+   "wood": {
+    "bio": 0.1,
+    "burnable": 0.8,
+    "other": 0.1
+   },
+   "fabric": {
+    "bio": 0.2,
+    "burnable": 0.6,
+    "other": 0.2
+   },
+   "rawgravel": {
+    "construction": 0.6,
+    "other": 0.4
+   },
+   "gravel": {
+    "construction": 0.8,
+    "other": 0.2
+   },
+   "rawcoal": {
+    "construction": 0.2,
+    "burnable": 0.3,
+    "other": 0.5
+   },
+   "coal": {
+    "burnable": 0.7,
+    "ash": 0.3
+   },
+   "rawiron": {
+    "construction": 0.2,
+    "metal": 0.1,
+    "other": 0.7
+   },
+   "rawbauxite": {
+    "construction": 0.2,
+    "other": 0.8
+   },
+   "bauxite": {
+    "other": 1
+   },
+   "alumina": {
+    "other": 1
+   },
+   "cement": {
+    "other": 1
+   },
+   "iron": {
+    "metal": 0.2,
+    "other": 0.8
+   },
+   "steel": {
+    "metal": 0.9,
+    "other": 0.1
+   },
+   "mcomponents": {
+    "metal": 0.9,
+    "other": 0.1
+   },
+   "plastics": {
+    "plastic": 0.9,
+    "other": 0.1
+   },
+   "ecomponents": {
+    "plastic": 0.2,
+    "other": 0.8
+   },
+   "oil": {
+    "burnable": 0.8,
+    "hazardous": 0.1,
+    "other": 0.1
+   },
+   "chemicals": {
+    "burnable": 0.2,
+    "hazardous": 0.5,
+    "other": 0.3
+   },
+   "uranium": {
+    "hazardous": 0.2,
+    "other": 0.8
+   },
+   "yellowcake": {
+    "hazardous": 0.2,
+    "other": 0.8
+   },
+   "boards": {
+    "burnable": 0.9,
+    "other": 0.1
+   },
+   "fuel": {
+    "burnable": 0.8,
+    "hazardous": 0.1,
+    "other": 0.1
+   },
+   "uf6": {
+    "hazardous": 0.7,
+    "other": 0.3
+   }
+  },
+  "noProduction": [
+   "vanilla:water_well_big",
+   "vanilla:water_well_small",
+   "vanilla:water_to_water",
+   "dlc3:water_well",
+   "dlc3:water_well_small",
+   "vanilla:woodcutting_post",
+   "dlc3:h_woodcutting_post",
+   "cwc:woodcutting_post_big"
+  ],
+  "livestockStorage": {
+   "comment": "Хранение скота (здания со складом RESOURCE_TRANSPORT_LIVESTOCK: ферма — вывоз, бойня — ввоз): за сутки 0.3 % запаса → BIO, 1.5 % → fertiliser (гайд: 0.05 % и 0.25 % за такт, 6 тактов/сут; на бойне подтверждено соотношение 1:5). Максимум при полном складе; показывается отдельно, в итоги контейнеров не входит.",
+   "bioPerDay": 0.003,
+   "fertiliserPerDay": 0.015
+  },
+  "mines": {
+   "TYPE_MINE_COAL": {
+    "construction": 0.5,
+    "other": 0.5
+   },
+   "TYPE_MINE_IRON": {
+    "construction": 0.5,
+    "other": 0.5
+   },
+   "TYPE_MINE_BAUXITE": {
+    "construction": 0.5,
+    "other": 0.5
+   },
+   "TYPE_MINE_GRAVEL": {
+    "construction": 0.5,
+    "other": 0.5
+   },
+   "TYPE_MINE_URANIUM": {
+    "other": 1
+   }
+  }
  }
 }

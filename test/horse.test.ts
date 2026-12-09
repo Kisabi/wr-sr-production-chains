@@ -77,8 +77,8 @@ describe("автовыбор и гужевые здания", () => {
     expect(rankCandidates(data, "wood", 20, () => 1).map((c) => c.buildingId)).not.toContain(WOOD);
     expect(defaultProducer(ps, "wood", undefined, {})?.id).toBe(V_WOOD);
   });
-  it("с настройкой horseInAuto — берутся (меньше работников у гужевой базы)", () => {
-    expect(wood({ horseInAuto: true, producerMode: "minWorkers" }).nodes.wood!.producerId).toBe(WOOD);
+  it("с настройкой horseInAuto — гужевое попадает в кандидаты; wood — шахта, поэтому берётся умолчание (SPEC, правило шахт)", () => {
+    expect(wood({ horseInAuto: true, producerMode: "minWorkers" }).nodes.wood!.producerId).toBe(V_WOOD);
     expect(wood({ producerMode: "minWorkers" }).nodes.wood!.producerId).toBe(V_WOOD);
     expect(rankCandidates(data, "wood", 20, () => 6.25, undefined, { horse: true }).map((c) => c.buildingId)).toContain(WOOD);
   });

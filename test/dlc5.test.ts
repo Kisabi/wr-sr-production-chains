@@ -126,7 +126,7 @@ describe("dlc5: имена и метка", () => {
     expect(v.dlc).toBeUndefined();
     expect(d.name).toBe(d.short);
     const twin = buildingLabels({ buildings: { "dlc5:a": { ...refinery, id: "dlc5:a", names: { ru: "НПЗ" } }, "dlc5:b": { ...refinery, id: "dlc5:b", names: { ru: "НПЗ" }, workers: 100, professors: undefined } } }, "ru");
-    expect(twin["dlc5:a"]!.name).toBe("НПЗ · 450 раб.");
+    expect(twin["dlc5:a"]!.name).toBe("НПЗ · 450 раб., в т. ч. 50 с высшим образованием");
     expect(twin["dlc5:b"]!.name).toBe("НПЗ · 100 раб.");
   });
   it("названия ресурсов dlc5 из .btf; kerosene — «Kerosene» (в игре опечатка)", () => {

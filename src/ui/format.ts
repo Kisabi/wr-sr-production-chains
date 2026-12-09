@@ -25,6 +25,13 @@ export function formatNumber(v: number, digits: number, lang: Lang): string {
 }
 
 export const formatTons = (v: number, lang: Lang) => formatNumber(v, 2, lang);
+/** Мусор, т/день: ноль → «—»; 0 < x < 0,005 (округлилось бы в «0,00») → «< 0,01». */
+export const formatWasteTons = (v: number, lang: Lang) => (!(v > 0) ? DASH : v < 0.005 ? `< ${formatNumber(0.01, 2, lang)}` : formatTons(v, lang));
+/** Доля в составе: 0 < x < 0,05 % (округлилось бы в «0 %») → «< 0,1 %». */
+export function formatWastePercent(share: number, lang: Lang): string {
+  if (share > 0 && share < 0.0005) return `< ${formatNumber(0.1, 1, lang)}${lang === "ru" ? " %" : "%"}`;
+  return formatPercent(share, lang);
+}
 /** Тонны без хвостовых нулей: «375», «12,5» — компактная запись, когда полная не помещается в колонку. */
 export const formatTonsCompact = (v: number, lang: Lang) => {
   const f = new Intl.NumberFormat(LOCALE[lang], { maximumFractionDigits: 2 });

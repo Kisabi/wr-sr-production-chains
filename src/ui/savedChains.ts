@@ -17,7 +17,7 @@ import {
   type Saved,
   type SavedDeposits,
 } from "./storage";
-import { defaultTarget, MAX_TARGETS, parseChain, parseTarget, pruneExactOverrides, serializeChain, type TargetInput } from "./targets";
+import { defaultTarget, MAX_TARGETS, parseChain, parseTarget, pruneExactOverrides, pruneModes, serializeChain, type ResourceModes, type TargetInput } from "./targets";
 
 export const SAVED_CHAINS_KEY = "wrsr-chains:saved.v1";
 export const CHAIN_FORMAT = "wrsr-chains/chain";
@@ -33,6 +33,8 @@ export interface ChainSnapshotState {
   recipe: Record<string, string>;
   /** «Без излишков» по ресурсам поверх общего (targets.v2.exactLoad). */
   exactLoadByResource: Record<string, boolean>;
+  /** «Уже есть» и «Импорт» по ресурсам (targets.v2.modes). Нет поля в старом снимке — {} без предупреждения. */
+  modeByResource: ResourceModes;
   excludeRaw: boolean;
   exactLoad: boolean;
   excludeTreatmentChemicals: boolean;
@@ -79,7 +81,7 @@ export { requiredMods };
 // Предупреждения и ошибки разбора
 // ---------------------------------------------------------------------------
 
-export type StateField = "targets" | "recipe" | "exactLoadByResource" | "excludeRaw" | "exactLoad" | "excludeTreatmentChemicals" | "year" | "quality" | "deposits";
+export type StateField = "targets" | "recipe" | "exactLoadByResource" | "modeByResource" | "excludeRaw" | "exactLoad" | "excludeTreatmentChemicals" | "year" | "quality" | "deposits";
 
 /** Что отброшено при разборе снимка (показывается списком в диалоге). */
 export type ChainWarning =
@@ -97,6 +99,8 @@ export type ChainWarning =
   | { kind: "unknownBuilding"; resource: string; building: string }
   /** «Без излишков» для ресурса, которого нет в data.json. */
   | { kind: "unknownExactResource"; resource: string }
+  /** «Уже есть» / «Импорт» для ресурса, которого нет в data.json. */
+  | { kind: "unknownModeResource"; resource: string }
   /** Залежи шахты, которой нет в данных (id vanilla / dlc3 / cwc), отброшены; у модов — «в ожидании», не отбрасываются. */
   | { kind: "unknownDepositBuilding"; building: string }
   /** У залежей типа шахты отброшены неверные группы или «остальные». */
@@ -124,7 +128,7 @@ const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !
  */
 export function normalizeState(raw: Obj): { state: ChainSnapshotState; warnings: ChainWarning[] } {
   const warnings: ChainWarning[] = [];
-  const chain = parseChain(JSON.stringify({ targets: raw.targets, recipe: raw.recipe, exactLoad: raw.exactLoadByResource }));
+  const chain = parseChain(JSON.stringify({ targets: raw.targets, recipe: raw.recipe, exactLoad: raw.exactLoadByResource, modes: raw.modeByResource }));
   const rawTargets = Array.isArray(raw.targets) ? raw.targets : null;
   if (rawTargets === null) warnings.push({ kind: "badField", field: "targets" });
   else {
@@ -133,13 +137,14 @@ export function normalizeState(raw: Obj): { state: ChainSnapshotState; warnings:
     if (valid > MAX_TARGETS) warnings.push({ kind: "tooManyTargets", max: MAX_TARGETS });
     if (valid === 0) warnings.push({ kind: "noTargets" });
   }
-  const entries = (field: "recipe" | "exactLoadByResource", parsed: object) => {
+  const entries = (field: "recipe" | "exactLoadByResource" | "modeByResource", parsed: object) => {
     const v = raw[field];
     if (v === undefined) return;
     if (!isObj(v) || Object.keys(v).length !== Object.keys(parsed).length) warnings.push({ kind: "badField", field });
   };
   entries("recipe", chain.recipe);
   entries("exactLoadByResource", chain.exactLoad);
+  entries("modeByResource", chain.modes);
 
   const v1 = parseSaved(
     JSON.stringify({ year: raw.year, quality: raw.quality, excludeRaw: raw.excludeRaw, exactLoad: raw.exactLoad, excludeTreatmentChemicals: raw.excludeTreatmentChemicals, deposits: raw.deposits }),
@@ -170,7 +175,7 @@ export function normalizeState(raw: Obj): { state: ChainSnapshotState; warnings:
   }
 
   return {
-    state: { targets: chain.targets, recipe: chain.recipe, exactLoadByResource: chain.exactLoad, excludeRaw, exactLoad, excludeTreatmentChemicals, year, quality, deposits },
+    state: { targets: chain.targets, recipe: chain.recipe, exactLoadByResource: chain.exactLoad, modeByResource: chain.modes, excludeRaw, exactLoad, excludeTreatmentChemicals, year, quality, deposits },
     warnings,
   };
 }
@@ -206,6 +211,13 @@ export function checkState(data: GameData, state: ChainSnapshotState): { state: 
       return ok;
     }),
   );
+  const modeByResource = Object.fromEntries(
+    Object.entries(state.modeByResource).filter(([r]) => {
+      const ok = data.resources[r] !== undefined;
+      if (!ok) warnings.push({ kind: "unknownModeResource", resource: r });
+      return ok;
+    }),
+  );
   const deposits = Object.fromEntries(
     Object.entries(state.deposits).filter(([id]) => {
       const ok = choiceStatus(data, id, (x) => x in data.buildings) !== "drop";
@@ -213,7 +225,7 @@ export function checkState(data: GameData, state: ChainSnapshotState): { state: 
       return ok;
     }),
   );
-  return { state: { ...state, targets, recipe, exactLoadByResource, deposits }, warnings };
+  return { state: { ...state, targets, recipe, exactLoadByResource, modeByResource, deposits }, warnings };
 }
 
 // ---------------------------------------------------------------------------
@@ -345,6 +357,7 @@ const cleanState = (s: ChainSnapshotState): ChainSnapshotState => ({
   targets: s.targets.map(({ resource, targetMode, perDay, buildings }) => ({ resource, targetMode, perDay, buildings })),
   recipe: { ...s.recipe },
   exactLoadByResource: { ...s.exactLoadByResource },
+  modeByResource: JSON.parse(JSON.stringify(s.modeByResource)) as ResourceModes,
   excludeRaw: s.excludeRaw,
   exactLoad: s.exactLoad,
   excludeTreatmentChemicals: s.excludeTreatmentChemicals,
@@ -448,7 +461,7 @@ function stableJson(v: unknown): string {
  */
 export function normalizedState(s: ChainSnapshotState, pruneRecipe?: (r: Record<string, string>) => Record<string, string>): string {
   const c = cleanState(s);
-  return stableJson({ ...c, recipe: pruneRecipe ? pruneRecipe(c.recipe) : c.recipe, exactLoadByResource: pruneExactOverrides(c.exactLoadByResource, c.exactLoad) });
+  return stableJson({ ...c, recipe: pruneRecipe ? pruneRecipe(c.recipe) : c.recipe, exactLoadByResource: pruneExactOverrides(c.exactLoadByResource, c.exactLoad), modeByResource: pruneModes(c.modeByResource) });
 }
 
 /** Признак «изменено»: текущее состояние ≠ состояние снимка. */
@@ -462,12 +475,13 @@ export const isChainModified = (current: ChainSnapshotState, saved: ChainSnapsho
 /** Состояние цепочки из полей wrsr-chains:v1 и targets.v2 (как их держит интерфейс). */
 export function chainStateOf(
   v1: Pick<Saved, "year" | "quality" | "excludeRaw" | "exactLoad" | "excludeTreatmentChemicals" | "deposits">,
-  chain: { targets: readonly TargetInput[]; recipe: Record<string, string>; exactLoad: Record<string, boolean> },
+  chain: { targets: readonly TargetInput[]; recipe: Record<string, string>; exactLoad: Record<string, boolean>; modes?: ResourceModes },
 ): ChainSnapshotState {
   return cleanState({
     targets: [...chain.targets],
     recipe: chain.recipe,
     exactLoadByResource: chain.exactLoad,
+    modeByResource: chain.modes ?? {},
     excludeRaw: v1.excludeRaw ?? DEFAULT_EXCLUDE_RAW,
     exactLoad: v1.exactLoad ?? DEFAULT_EXACT_LOAD,
     excludeTreatmentChemicals: v1.excludeTreatmentChemicals ?? DEFAULT_EXCLUDE_TREATMENT_CHEMICALS,
@@ -501,7 +515,7 @@ export function applySnapshot(v1: Saved, s: ChainSnapshot): { v1: Saved; targets
       deposits: st.deposits,
       currentChainId: s.id,
     },
-    targetsV2: serializeChain(st.targets, st.recipe, st.exactLoadByResource),
+    targetsV2: serializeChain(st.targets, st.recipe, st.exactLoadByResource, st.modeByResource),
   };
 }
 
@@ -542,6 +556,7 @@ const FIELD_LABEL: Record<StateField, keyof (typeof dicts)["ru"]> = {
   targets: "targetsTitle",
   recipe: "chainsFieldRecipe",
   exactLoadByResource: "chainsFieldExactRows",
+  modeByResource: "chainsFieldModes",
   excludeRaw: "toggleExcludeRaw",
   exactLoad: "toggleExactLoad",
   excludeTreatmentChemicals: "toggleExcludeTreatmentChemicals",
@@ -568,6 +583,8 @@ export function warningText(w: ChainWarning, data: GameData | null, lang: Lang):
       return fill(t.chainsWarnUnknownBuilding, { resource: res(w.resource), building: w.building });
     case "unknownExactResource":
       return fill(t.chainsWarnUnknownExact, { resource: w.resource });
+    case "unknownModeResource":
+      return fill(t.chainsWarnUnknownMode, { resource: w.resource });
     case "badDeposits":
       return fill(t.chainsWarnDeposits, { building: w.building });
     case "unknownDepositBuilding":

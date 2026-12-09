@@ -13,7 +13,7 @@ const BIG = "vanilla:gravel_mine_big";
 /** Вода по умолчанию: очистка включена, скважины 90 %. */
 const W = { quality: 90 };
 /** Таблица по умолчанию: иконка и название. */
-const T = { buildingName: "iconName" as const };
+const T = { buildingName: "iconName" as const, detail: false };
 const E10011 = "vanilla:service_exvacator_e10011";
 const CAT330B = "vanilla:service_caterpilar_big";
 
@@ -109,10 +109,10 @@ describe("настройки", () => {
   });
 
   it("parseSettings: вид таблицы — неизвестный режим → «иконка и название»", () => {
-    expect(parseSettings(JSON.stringify({ table: { buildingName: "icon" } })).table).toEqual({ buildingName: "icon" });
+    expect(parseSettings(JSON.stringify({ table: { buildingName: "icon" } })).table).toEqual({ buildingName: "icon", detail: false });
     expect(parseSettings(JSON.stringify({ table: { buildingName: "huge" } })).table).toEqual(T);
     expect(parseSettings(JSON.stringify({ table: 5 })).table).toEqual(T);
-    expect(settingsChanged({ ...emptySettings(), table: { buildingName: "icon" } })).toBe(true);
+    expect(settingsChanged({ ...emptySettings(), table: { buildingName: "icon", detail: false } })).toBe(true);
     expect(settingsChanged(emptySettings())).toBe(false);
   });
 

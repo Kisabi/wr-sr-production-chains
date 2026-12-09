@@ -2,7 +2,8 @@
 //   новый формат: <res>:<значение>[b] [<res>:<значение>[b] ...] [год] [качество%]   (b — зданий, без суффикса — т/день)
 //   старый формат: <res> <т/день> [год] [качество%]
 //   залежи (в любом месте): dep:<buildingId>=<N>x<%>[,<N>x<%>...]  rest:<buildingId>=<%>
-import type { SavedDeposits, TargetMode } from "../../src/ui/storage";
+//   режим ресурса (в любом месте): have:<ресурс>=<N|all> — «Уже есть» (т/день, м³/сут.; all — весь спрос), import:<ресурс> — «Импорт»
+import { DEFAULT_QUALITY, DEFAULT_YEAR, type SavedDeposits, type TargetMode } from "../../src/ui/storage";
 
 export interface CliTarget {
   resource: string;
@@ -18,12 +19,17 @@ export interface ChainArgs {
   quality: number;
   /** Залежи по шахтам, богатство в % (как в хранилище сайта); нет аргументов dep:/rest: — {}. */
   deposits: SavedDeposits;
+  /** «Уже есть»: ресурс → число (> 0) или "all". */
+  existing: Record<string, number | "all">;
+  /** «Импорт»: ресурсы, которые ввозятся целиком. */
+  imports: string[];
 }
 
 export type ChainArgsResult = { ok: true; args: ChainArgs } | { ok: false; error: string };
 
-export const DEFAULT_CLI_YEAR = 1960;
-export const DEFAULT_CLI_QUALITY = 100;
+/** Умолчания — как на сайте (одно место: ui/storage.ts). */
+export const DEFAULT_CLI_YEAR = Number(DEFAULT_YEAR);
+export const DEFAULT_CLI_QUALITY = Number(DEFAULT_QUALITY);
 /** Как в интерфейсе: не больше 10 целей. */
 export const MAX_CLI_TARGETS = 10;
 
@@ -45,6 +51,38 @@ export function parseTargetArg(arg: string): CliTarget | string {
 }
 
 const isDepositArg = (a: string) => a.startsWith("dep:") || a.startsWith("rest:");
+const isModeArg = (a: string) => a.startsWith("have:") || a.startsWith("import:");
+
+/**
+ * Режимы ресурсов: «have:bauxite=50», «have:bauxite=all» («Уже есть»), «import:chemicals» («Импорт»). По одному режиму на ресурс:
+ * повтор «have:» для того же ресурса заменяет значение, «have:» и «import:» для одного ресурса — ошибка. Ресурс не сверяется
+ * с data.json (это делает scripts/chain.ts).
+ */
+export function parseModeArgs(args: readonly string[]): { existing: Record<string, number | "all">; imports: string[] } | string {
+  const existing: Record<string, number | "all"> = {};
+  const imports: string[] = [];
+  for (const arg of args) {
+    const isHave = arg.startsWith("have:");
+    const body = arg.slice(isHave ? 5 : 7);
+    if (!isHave) {
+      if (body === "") return `«${arg}»: ожидается import:<ресурс>`;
+      if (!imports.includes(body)) imports.push(body);
+      continue;
+    }
+    const eq = body.indexOf("=");
+    const resource = body.slice(0, eq);
+    const value = body.slice(eq + 1);
+    if (eq <= 0 || value === "") return `«${arg}»: ожидается have:<ресурс>=<число|all>`;
+    if (value === "all") existing[resource] = "all";
+    else {
+      const n = Number(value);
+      if (!Number.isFinite(n) || n <= 0) return `«${arg}»: «уже есть» — число > 0 или all, получено «${value}»`;
+      existing[resource] = n;
+    }
+  }
+  for (const r of imports) if (r in existing) return `ресурс «${r}»: нельзя одновременно have: и import: (один режим на ресурс)`;
+  return { existing, imports };
+}
 
 /**
  * Аргументы залежей: «dep:vanilla:bauxite_mine=2x80,1x40» — группы (шахт — целое ≥ 1, богатство 0–100 %),
@@ -83,7 +121,9 @@ export function parseChainArgs(all: readonly string[]): ChainArgsResult {
   const fail = (error: string): ChainArgsResult => ({ ok: false, error });
   const deposits = parseDepositArgs(all.filter(isDepositArg));
   if (typeof deposits === "string") return fail(deposits);
-  const positional = all.filter((a) => !isDepositArg(a));
+  const modeArgs = parseModeArgs(all.filter(isModeArg));
+  if (typeof modeArgs === "string") return fail(modeArgs);
+  const positional = all.filter((a) => !isDepositArg(a) && !isModeArg(a));
   if (positional.length === 0) return fail("не указана цель");
 
   let targets: CliTarget[];
@@ -113,5 +153,5 @@ export function parseChainArgs(all: readonly string[]): ChainArgsResult {
   const quality = qualityArg === undefined ? DEFAULT_CLI_QUALITY : Number(qualityArg);
   if (!Number.isInteger(year)) return fail(`год должен быть целым, получено «${yearArg}»`);
   if (!(quality >= 0 && quality <= 100)) return fail(`качество 0–100 %, получено «${qualityArg}»`);
-  return { ok: true, args: { targets, year, quality, deposits } };
+  return { ok: true, args: { targets, year, quality, deposits, existing: modeArgs.existing, imports: modeArgs.imports } };
 }

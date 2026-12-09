@@ -1,3 +1,4 @@
+import { baselineInput, buildChainInput } from "../chainInput";
 import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
 import { calculateChain, hasDepositGroups, outputPerBuilding, selectedProducer, type ChainInput, type ChainResult, type GameData, type MachineChoice } from "../../core";
 import { dicts, fill, type Dict, type Lang } from "../../i18n";
@@ -10,8 +11,12 @@ import { mergeMods, storedBuildingName } from "../mods/merge";
 import { activeChoices, pendingChoices } from "../mods/pending";
 import { ModStore, type StoredMod } from "../mods/store";
 import { modViews, neededModsNotice, reportView } from "../mods/view";
+import { statsLayer } from "../stats/fill";
+import { readStatsBlob } from "../stats/load";
+import { loadStatsState, saveStatsState, type StatsState } from "../stats/store";
+import { statsDateText, statsView } from "../stats/view";
 import { formatBuildings, formatTons } from "../format";
-import { buildingLabels, defaultLang, perDayUnit, resourceName } from "../names";
+import { buildingLabels, defaultLang, perDayUnit, resourceName, shortUnit } from "../names";
 import { RESOURCE_GROUPS, resourceGroups, type ResourceGroup } from "../resourceGroups";
 import {
   emptySettings,
@@ -72,27 +77,32 @@ import {
   loadChain,
   mergeDuplicateTargets,
   newTarget,
+  noProducerResources,
   pruneExactOverrides,
   pruneOverrides,
   resolveInput,
   saveChain,
   setExactOverride,
+  setMode,
   setOverride,
   switchMode,
   targetRaw,
   totalBuilt,
+  type ModeEntry,
   type ResolvedTarget,
+  type ResourceModes,
   type TargetInput,
 } from "../targets";
 import { applyTheme, type Theme } from "../theme";
-import { targetProducerView, toViewModel } from "../viewModel";
+import { buildingCard, pickSide, targetProducerView, toViewModel } from "../viewModel";
 import { Header, type Section } from "./Header";
 import { ChainsDialog, type DialogMessage } from "./Chains";
 import { InputPanel, PanelRail, type Inputs, type Invalid, type TargetRowView } from "./InputPanel";
 import type { ResourceGroupView } from "./ResourcePicker";
-import { BuildingsTable, Extras, RawInputs, Summary, TableOptions, Tabs } from "./Results";
+import { BuildingsTable, ResourcesTab, Summary, TableOptions, TableView, Tabs, WarningsList, WasteTab, type StatsLineView, type StatsMark } from "./Results";
 import { Scheme } from "./Scheme";
-import { MACHINES_ANCHOR, Settings } from "./Settings";
+import { Settings, SETTINGS_ANCHORS } from "./Settings";
+import { STATS_ANCHOR } from "./SaveStats";
 
 const STEAM_URL = "https://store.steampowered.com/app/784150";
 const DEFAULT_YEAR = Number(DEFAULT_YEAR_FIELD);
@@ -141,7 +151,7 @@ const withKey = (t: TargetInput): TargetState => ({ ...t, key: nextKey++ });
 export function App({ saved }: { saved: Saved }) {
   const [lang, setLang] = useState<Lang>(saved.lang ?? defaultLang(navigator.language));
   const [theme, setTheme] = useState<Theme>(saved.theme ?? "system");
-  const [tab, setTab] = useState<Tab>(saved.tab ?? "table");
+  const [tab, setTab] = useState<Tab>(saved.tab ?? "buildings");
   const [section, setSection] = useState<Section>(sectionOf(location.hash));
   const [inputs, setInputs] = useState<Inputs>({
     year: saved.year ?? DEFAULT_YEAR_FIELD,
@@ -152,10 +162,18 @@ export function App({ saved }: { saved: Saved }) {
   const [targets, setTargets] = useState<TargetState[]>(() => initialChain.targets.map(withKey));
   const [overrides, setOverrides] = useState<Record<string, string>>(initialChain.recipe);
   const [exactOverrides, setExactOverrides] = useState<Record<string, boolean>>(initialChain.exactLoad);
+  // Ручные записи режима: «Уже есть», «Импорт», «Производить» поверх статистики; нет записи — статистика или «Производить».
+  const [modes, setModes] = useState<ResourceModes>(initialChain.modes);
+  // Статистика сохранения (2.2b): итог в wrsr-chains:stats.v1; «Уже есть» из неё накладывается при расчёте (statsLayer, S-62).
+  const [statsState, setStatsState] = useState<StatsState>(() => loadStatsState());
+  const [statsLoading, setStatsLoading] = useState(false);
+  const [statsError, setStatsError] = useState("");
   const [excludeRaw, setExcludeRaw] = useState(saved.excludeRaw ?? DEFAULT_EXCLUDE_RAW);
   const [exactLoad, setExactLoad] = useState(saved.exactLoad ?? DEFAULT_EXACT_LOAD);
   const [excludeTreatmentChemicals, setExcludeTreatmentChemicals] = useState(saved.excludeTreatmentChemicals ?? DEFAULT_EXCLUDE_TREATMENT_CHEMICALS);
   const [showWater, setShowWater] = useState(saved.showWater ?? DEFAULT_SHOW_WATER);
+  const [warningsOpen, setWarningsOpen] = useState(saved.warningsOpen ?? false);
+  const warningsId = useId();
   // Вкладка «Схема» (M6.3): панель свёрнута в полосу (хранится) и открыта поверх схемы (не хранится).
   const [schemePanelCollapsed, setSchemePanelCollapsed] = useState(saved.schemePanelCollapsed ?? DEFAULT_SCHEME_PANEL_COLLAPSED);
   const [panelOverlay, setPanelOverlay] = useState(false);
@@ -204,7 +222,7 @@ export function App({ saved }: { saved: Saved }) {
     });
   }, []);
 
-  // Раздел — из адреса (#calc, #settings, #settings-machines): работают «назад» и прямые ссылки.
+  // Раздел — из адреса (#calc, #settings, #settings-<раздел>): работают «назад» и прямые ссылки.
   useEffect(() => {
     const onHash = () => setSection(sectionOf(location.hash));
     window.addEventListener("hashchange", onHash);
@@ -212,7 +230,7 @@ export function App({ saved }: { saved: Saved }) {
   }, []);
   useEffect(() => {
     const anchor = location.hash.slice(1);
-    const el = anchor === MACHINES_ANCHOR ? document.getElementById(anchor) : null;
+    const el = (SETTINGS_ANCHORS as readonly string[]).includes(anchor) ? document.getElementById(anchor) : null;
     if (el) {
       el.scrollIntoView({ block: "start" });
       el.focus({ preventScroll: true });
@@ -225,11 +243,11 @@ export function App({ saved }: { saved: Saved }) {
   }, [lang]);
   useEffect(() => applyTheme(theme), [theme]);
   useEffect(
-    () => save({ lang, theme, tab, ...inputs, excludeRaw, exactLoad, excludeTreatmentChemicals, showWater, schemePanelCollapsed, deposits: depositsToSaved(depositsInput), currentChainId }),
-    [lang, theme, tab, inputs, excludeRaw, exactLoad, excludeTreatmentChemicals, showWater, schemePanelCollapsed, depositsInput, currentChainId],
+    () => save({ lang, theme, tab, ...inputs, excludeRaw, exactLoad, excludeTreatmentChemicals, showWater, schemePanelCollapsed, warningsOpen, deposits: depositsToSaved(depositsInput), currentChainId }),
+    [lang, theme, tab, inputs, excludeRaw, exactLoad, excludeTreatmentChemicals, showWater, schemePanelCollapsed, warningsOpen, depositsInput, currentChainId],
   );
   // Пока данные не загружены, переопределения не сверены — цели пишем, а переопределения берём как прочитали.
-  useEffect(() => saveChain(targets, overrides, exactOverrides), [targets, overrides, exactOverrides]);
+  useEffect(() => saveChain(targets, overrides, exactOverrides, modes), [targets, overrides, exactOverrides, modes]);
   // Пока данные не загружены, настройки не сверены — не перезаписываем ими хранилище.
   useEffect(() => {
     if (data) saveSettings(settings);
@@ -310,7 +328,7 @@ export function App({ saved }: { saved: Saved }) {
     const producerId = data && outOpts && tg.targetMode === "buildings" && out > 0 ? selectedProducer(data, resource, recipe, outOpts)?.id : undefined;
     const producer = producerId && data ? targetProducerView(data, resource, producerId, lang, settings.machines, labels ?? undefined, { ...outOpts!, wellQuality: settings.water.quality / 100 }) : undefined;
     rows.push({
-      key: tg.key, input: { ...tg, resource }, name, icon: data?.resources[resource]?.icon, hint, invalid: target.perDay === null, unitPerDay,
+      key: tg.key, input: { ...tg, resource }, name, icon: data?.resources[resource]?.icon, hint, invalid: target.perDay === null, unitPerDay, unitShort: data ? shortUnit(data, resource, lang) : t.unitT,
       ...(producer ? { producer, overridden: overrides[resource] !== undefined } : {}),
     });
     shortParts.push(
@@ -340,17 +358,24 @@ export function App({ saved }: { saved: Saved }) {
   };
 
   /** Последний верный результат: остаётся на экране при некорректном вводе. */
-  const last = useRef<{ result: ChainResult; targets: ResolvedTarget[] } | null>(null);
+  const last = useRef<{ result: ChainResult; baseline?: ChainResult; targets: ResolvedTarget[] } | null>(null);
   const resolvedKey = resolved ? JSON.stringify(resolved) : null;
+  /** «Уже есть» из статистики (автозаполнение вкл.): ресурс → остаток; накладывается под ручные записи. */
+  const stats = useMemo(
+    () => (statsState.autofill && statsState.stats ? statsLayer(statsState.stats.summary, statsState.exportFree) : {}),
+    [statsState],
+  );
   const calc = useMemo(() => {
     if (!data || resolved === null || resolved.length === 0 || year === null || quality === null || dep.invalid) return null;
     const chainTargets = resolved.map(({ resource, perDay }) => ({ resource, perDay }));
-    const input: ChainInput = {
-      targets: chainTargets, year, quality: quality / 100, recipe, imports: [], machines: settings.machines, water: waterOptions(settings.water, excludeTreatmentChemicals),
-      excludeRaw, exactLoad, exactLoadOverrides: exactOverrides, producerMode: settings.producerMode, deposits: chainDeposits, modsInAuto: settings.modsInAuto, horseInAuto: settings.horseInAuto,
-    };
-    return { result: calculateChain(data, input), targets: resolved };
-  }, [data, resolvedKey, year, quality, settings, recipe, excludeRaw, exactLoad, exactOverrides, excludeTreatmentChemicals, dep]);
+    const state = { targets: chainTargets, year, quality: quality / 100, settings, recipe, excludeRaw, exactLoad, exactLoadOverrides: exactOverrides, excludeTreatmentChemicals, deposits: chainDeposits };
+    const input: ChainInput = buildChainInput({ ...state, modes, stats });
+    const result = calculateChain(data, input);
+    // «Не учтено × N»: тот же расчёт с «Производить» у всех ресурсов; без режимов и статистики он совпадает с основным.
+    const anyMode = Object.keys(modes).length > 0 || Object.keys(stats).length > 0;
+    const baseline = anyMode ? calculateChain(data, baselineInput(state, result)) : undefined;
+    return { result, baseline, targets: resolved };
+  }, [data, resolvedKey, year, quality, settings, recipe, excludeRaw, exactLoad, exactOverrides, excludeTreatmentChemicals, dep, modes, stats]);
   if (calc) last.current = calc;
   const shownCalc = calc ?? last.current;
   const result = shownCalc?.result ?? null;
@@ -365,13 +390,17 @@ export function App({ saved }: { saved: Saved }) {
     () => (year !== null && quality !== null ? { year, quality: quality / 100, machines: settings.machines, wellQuality: settings.water.quality / 100, deposits: chainDeposits } : undefined),
     [year, quality, settings.machines, settings.water, chainDeposits],
   );
+  const baseline = shownCalc?.baseline;
   const vm = useMemo(
-    () => (shown && data ? toViewModel(shown, data, lang, { overrides: activeOverrides, flow, pending: { recipe: pending, name: (id) => storedBuildingName(mods, id, lang) } }) : null),
-    [shown, data, lang, activeOverrides, flow, pending, mods],
+    () => (shown && data ? toViewModel(shown, data, lang, { overrides: activeOverrides, flow, modes, stats, ...(baseline ? { baseline } : {}), pending: { recipe: pending, name: (id) => storedBuildingName(mods, id, lang) } }) : null),
+    [shown, baseline, data, lang, activeOverrides, flow, modes, stats, pending, mods],
   );
   const onProducer = (r: string, id: string) => {
     if (data && outOpts) setOverrides((o) => setOverride(data, o, r, id, baseRecipe, outOpts, mode));
   };
+  const onMode = (r: string, e: ModeEntry | null) => setModes((m) => setMode(m, r, e));
+  const noProducer = useMemo(() => (data ? noProducerResources(data) : new Set<string>()), [data]);
+  const modeActions = useMemo(() => ({ modes, stats, format: (v: number) => formatTons(v, lang), goals: new Set(vm?.goals ?? []), noProducer, onMode }), [modes, stats, lang, vm, noProducer]);
   const onExactRow = (r: string, v: boolean) => setExactOverrides((o) => setExactOverride(o, r, v, exactLoad));
   // Общий переключатель: переопределения строк, совпавшие с новым значением, больше не нужны.
   const onExactLoad = (v: boolean) => {
@@ -422,11 +451,53 @@ export function App({ saved }: { saved: Saved }) {
     refreshMods(store);
   };
 
+  // ---- Статистика сохранения (2.2b) ----
+  useEffect(() => saveStatsState(statsState), [statsState]);
+  const onStatsFile = async (file: File) => {
+    if (!data || statsLoading) return;
+    setStatsLoading(true);
+    setStatsError("");
+    try {
+      await nextFrame();
+      const r = await readStatsBlob(file, new Set(Object.keys(data.resources)));
+      if (r.kind === "ok") setStatsState((s) => ({ ...s, stats: { fileName: file.name, summary: r.summary } }));
+      else setStatsError(r.kind === "empty" ? t.statsErrEmpty : t.statsErrNotStats);
+    } catch {
+      setStatsError(t.statsErrRead);
+    } finally {
+      setStatsLoading(false);
+    }
+  };
+  // Значения из статистики не хранятся в modes: смена файла, экспорта или автозаполнения пересчитывает слой сама.
+  const onStatsExportFree = (on: boolean) => setStatsState((s) => ({ ...s, exportFree: on }));
+  const onStatsAutofill = (on: boolean) => setStatsState((s) => ({ ...s, autofill: on }));
+  const onStatsForget = () => setStatsState((s) => ({ ...s, stats: null }));
+  const statsDate = statsState.stats ? statsDateText(statsState.stats.summary.last, lang) : "";
+  const statsLine: StatsLineView | null = statsState.stats
+    ? {
+        text: fill(t.statsLine, { date: statsDate, file: statsState.stats.fileName, days: statsState.stats.summary.days }),
+        ...(statsState.stats.summary.short ? { short: fill(t.statsStatusShort, { days: statsState.stats.summary.days }) } : {}),
+        autofill: statsState.autofill,
+        onAutofill: onStatsAutofill,
+      }
+    : null;
+  const statsMark: StatsMark | undefined = !statsState.stats
+    ? undefined
+    : statsState.stats.summary.short
+      ? { kind: "short", text: fill(t.statsStatusShort, { days: statsState.stats.summary.days }) }
+      : statsState.autofill
+        ? { kind: "on", text: fill(t.statsStatusOn, { date: statsDate }) }
+        : { kind: "off", text: fill(t.statsStatusOff, { date: statsDate }) };
+  const statsShown = useMemo(
+    () => (data && statsState.stats && section === "settings" ? statsView(data, statsState.stats, statsState.exportFree, lang) : null),
+    [data, statsState, section, lang],
+  );
+
   // ---- Сохранённые цепочки (v2, этап 2) ----
   /** Текущее состояние цепочки в формах хранилища (как в снимке). */
   const chainState: ChainSnapshotState = chainStateOf(
     { ...inputs, excludeRaw, exactLoad, excludeTreatmentChemicals, deposits: depositsToSaved(depositsInput) },
-    { targets, recipe: overrides, exactLoad: exactOverrides },
+    { targets, recipe: overrides, exactLoad: exactOverrides, modes },
   );
   const currentChain = currentChainId !== undefined ? savedChains.chains.find((c) => c.id === currentChainId) : undefined;
   /** Переопределение, совпавшее с умолчанием при текущих настройках, не делает цепочку изменённой. */
@@ -473,6 +544,7 @@ export function App({ saved }: { saved: Saved }) {
     setTargets(mergeDuplicateTargets(st.targets.map(withKey), outOf));
     setOverrides(st.recipe);
     setExactOverrides(st.exactLoadByResource);
+    setModes(st.modeByResource);
     setExcludeRaw(st.excludeRaw);
     setExactLoad(st.exactLoad);
     setExcludeTreatmentChemicals(st.excludeTreatmentChemicals);
@@ -609,6 +681,9 @@ export function App({ saved }: { saved: Saved }) {
     }
     return { chainIds, unused };
   }, [data, result, recipe, outKey, chainDeposits]);
+  // «Добавить шахту…»: справа работники и выпуск, рядом карточка здания — как в списке производителей (2.2c).
+  const depositPick = (id: string) =>
+    data ? { side: pickSide(data, id, undefined, flow, lang), ...(flow ? { card: buildingCard(data, id, undefined, flow, lang) } : {}) } : {};
   const depositsBlock = useMemo(
     () => (data ? depositsView(data, depositsInput, depositChain.chainIds, inputs.quality, dep.errors, depositChain.unused, lang) : null),
     [data, depositsInput, depositChain, inputs.quality, dep, lang],
@@ -656,7 +731,7 @@ export function App({ saved }: { saved: Saved }) {
   const settingsQuality = (quality ?? DEFAULT_QUALITY) / 100;
   const machineRows = useMemo(() => (data ? machineSettingsRows(data, settings.machines, lang) : []), [data, settings, lang]);
   const producers = useMemo(
-    () => (data && section === "settings" ? producerChoices(data, settings, { year: settingsYear, quality: settingsQuality }, lang, (id) => storedBuildingName(mods, id, lang)) : []),
+    () => (data && section === "settings" ? producerChoices(data, settings, { year: settingsYear, quality: settingsQuality }, lang, (id) => storedBuildingName(mods, id, lang), true) : []),
     [data, settings, settingsYear, settingsQuality, lang, section, mods],
   );
   const modList = useMemo(() => (base ? modViews(mods, base, lang) : []), [mods, base, lang]);
@@ -694,14 +769,27 @@ export function App({ saved }: { saved: Saved }) {
             onProducer={(r, id) => setSettings((s) => setRecipe(data!, s, r, id, { year: settingsYear, quality: settingsQuality }))}
             onClearProducer={(r) => setSettings((s) => ({ ...s, recipe: Object.fromEntries(Object.entries(s.recipe).filter(([k]) => k !== r)) }))}
             onReset={() => setSettings(emptySettings())}
+            modsInAuto={settings.modsInAuto}
+            onModsInAuto={(on) => setSettings((s) => ({ ...s, modsInAuto: on }))}
+            horseInAuto={settings.horseInAuto}
+            onHorseInAuto={(on) => setSettings((s) => ({ ...s, horseInAuto: on }))}
             mods={{
-              mods: modList, notPersistent: modsFailed, loading: modsLoading, report: modReportView, modsInAuto: settings.modsInAuto, horseInAuto: settings.horseInAuto,
-              onModsInAuto: (on) => setSettings((s) => ({ ...s, modsInAuto: on })),
-              onHorseInAuto: (on) => setSettings((s) => ({ ...s, horseInAuto: on })),
+              mods: modList, notPersistent: modsFailed, loading: modsLoading, report: modReportView,
               onEntries: (entries) => void onLoadMods(() => sourcesFromEntries(entries)),
               onFiles: (files) => void onLoadMods(async () => sourcesFromIndex(indexFileList(files))),
               onToggle: (id, on) => void onToggleMod(id, on),
               onRemove: (id) => void onRemoveMod(id),
+            }}
+            stats={{
+              view: statsShown,
+              loading: statsLoading,
+              ...(statsError ? { error: statsError } : {}),
+              exportFree: statsState.exportFree,
+              onExportFree: onStatsExportFree,
+              autofill: statsState.autofill,
+              onAutofill: onStatsAutofill,
+              onFile: (f) => void onStatsFile(f),
+              onForget: onStatsForget,
             }}
           />
         )}
@@ -710,25 +798,44 @@ export function App({ saved }: { saved: Saved }) {
   } else {
     const body = notReady ?? (!vm ? <p class="muted" role="status">{t.loading}</p> : (
       <>
-        <Summary t={t} vm={vm} />
+        <Summary t={t} vm={vm} warnings={{ open: warningsOpen, onToggle: setWarningsOpen, id: warningsId }} />
+        {warningsOpen && vm.warningItems.length > 0 && <WarningsList t={t} items={vm.warningItems} id={warningsId} />}
         <TableOptions t={t} excludeRaw={excludeRaw} exactLoad={exactLoad} excludeTreatmentChemicals={excludeTreatmentChemicals} skippedChemicals={vm.skippedChemicals} onExcludeRaw={setExcludeRaw} onExactLoad={onExactLoad} onExcludeTreatmentChemicals={setExcludeTreatmentChemicals} />
-        <Tabs t={t} tab={tab} onTab={setTab}>
+        <Tabs
+          t={t}
+          tab={tab}
+          onTab={setTab}
+          statsMark={statsMark}
+          extra={{ buildings: <TableView t={t} detail={settings.table.detail} onDetail={(d) => setSettings((s) => ({ ...s, table: { ...s.table, detail: d } }))} /> }}
+        >
           {{
             scheme: shown && data ? (
               <Scheme t={t} lang={lang} data={data} result={shown} cards={cards} nameMode={settings.table.buildingName} showWater={showWater} onShowWater={setShowWater} />
             ) : null,
-            table: (
-              <>
-                <BuildingsTable t={t} vm={vm} nameMode={settings.table.buildingName} onProducer={onProducer} onResetProducer={onResetProducer} onExactRow={onExactRow} />
-                {excludeRaw && <RawInputs t={t} vm={vm} />}
-              </>
+            buildings: (
+              <BuildingsTable t={t} vm={vm} nameMode={settings.table.buildingName} detail={settings.table.detail} onProducer={onProducer} onResetProducer={onResetProducer} onExactRow={onExactRow} mode={modeActions} />
             ),
+            resources: <ResourcesTab t={t} rows={vm.resources} mode={modeActions} stats={statsLine} settingsHref={`#${STATS_ANCHOR}`} />,
+            waste: vm.waste ? <WasteTab t={t} w={vm.waste} /> : <p class="muted">{t.wasteNone}</p>,
           }}
         </Tabs>
-        <Extras t={t} vm={vm} />
         <details class="how">
           <summary>{t.howTitle}</summary>
-          <ul>{[t.how1, t.how2, t.howProfessors, t.how3, t.how10, t.how9, t.how4, t.how5, t.how11, t.how8, t.how7, t.how6, t.how13, t.howForestry, t.how12, t.how14, t.howMods].map((s) => <li key={s}>{s}</li>)}</ul>
+          {(
+            [
+              [t.howGroupBuildings, [t.how1, t.how2, t.howProfessors, t.how3, t.how10, t.how9, t.how6, t.how13, t.howForestry]],
+              [t.howGroupPower, [t.how4]],
+              [t.howGroupWater, [t.how5, t.how11, t.how8, t.how7, t.how12]],
+              [t.howGroupModes, [t.howModes]],
+              [t.howGroupWaste, [t.howWaste]],
+              [t.howGroupStorage, [t.how14, t.howMods]],
+            ] as const
+          ).map(([title, items]) => (
+            <section key={title} class="how-group">
+              <h3>{title}</h3>
+              <ul>{items.map((x) => <li key={x}>{x}</li>)}</ul>
+            </section>
+          ))}
         </details>
       </>
     ));
@@ -769,7 +876,7 @@ export function App({ saved }: { saved: Saved }) {
             }
             deposits={
               depositsBlock
-                ? { view: depositsBlock, general: inputs.quality, rawExcluded: excludeRaw && depositsBlock.setCount > 0, onChange: setDepositsInput }
+                ? { view: depositsBlock, general: inputs.quality, rawExcluded: excludeRaw && depositsBlock.setCount > 0, onChange: setDepositsInput, pick: depositPick }
                 : undefined
             }
           />
