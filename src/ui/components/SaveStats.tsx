@@ -17,15 +17,13 @@ export interface SaveStatsProps {
   loading: boolean;
   /** Ошибка последней загрузки (уже текст). */
   error?: string;
-  exportFree: boolean;
-  onExportFree: (on: boolean) => void;
   autofill: boolean;
   onAutofill: (on: boolean) => void;
   onFile: (file: File) => void;
   onForget: () => void;
 }
 
-export function SaveStats({ t, view, loading, error, exportFree, onExportFree, autofill, onAutofill, onFile, onForget }: SaveStatsProps) {
+export function SaveStats({ t, view, loading, error, autofill, onAutofill, onFile, onForget }: SaveStatsProps) {
   const [over, setOver] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const input = (
@@ -92,7 +90,6 @@ export function SaveStats({ t, view, loading, error, exportFree, onExportFree, a
       {error && <p class="mods-warn" role="alert">{error}</p>}
       {view?.shortWarning && <p class="mods-warn">{view.shortWarning}</p>}
 
-      <SettingSwitch label={t.statsExportFree} hint={t.statsExportFreeHint} checked={exportFree} disabled={!view} onChange={onExportFree} />
       <SettingSwitch label={t.statsAutofill} hint={t.statsAutofillHint} checked={autofill} disabled={!view} onChange={onAutofill} />
       {!view && <small class="hint">{t.statsNeedFile}</small>}
 

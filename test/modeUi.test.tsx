@@ -89,14 +89,14 @@ describe("вкладка «Ресурсы»", () => {
     expect(html).not.toContain(`aria-label="${label("alumina", "Производить")}"`);
   });
 
-  it("«Уже есть»: «есть X, взято Y» и источник «вручную»; «Всё» — «своё, ветка не строится»", () => {
+  it("«Уже есть»: «есть X, взято Y» и источник «вручную»; «Всё» — «всё своё»", () => {
     const bauxite = vm.resources.find((r) => r.resource === "bauxite")!;
     expect(bauxite.existing).toMatchObject({ src: "manual", all: false });
     expect(bauxite.existing!.sub).toMatch(/^есть 100,00, взято /);
     const coal = vm.resources.find((r) => r.resource === "coal");
     if (coal?.existing) {
       expect(coal.existing.all).toBe(true);
-      expect(html).toContain("своё, ветка не строится");
+      expect(html).toContain("всё своё");
     }
   });
 

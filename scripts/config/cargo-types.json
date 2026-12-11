@@ -1,0 +1,393 @@
+{
+ "_comment": "Типы груза: токен $RESOURCE_TRANSPORT_TYPE (без префикса) → номер строки .btf с названием типа (то же название игра пишет в «Rodzaj ładunku», № 1713) → ресурсы { d: плотность — доля вместимости модели, src: источник }. src: file — пара «тип + ресурс» есть в SPECIAL-токене склада здания игры ($STORAGE*_SPECIAL); measure — замер автора по тултипу игры; table — таблица сообщества (гайд по ресурсам), замера нет; unconfirmed — не подтверждено, в карточке не показывается (остаётся здесь и в отчёте сборки); несколько через «+». Плотностей в файлах игры нет (reports/cargo-types-recon.md, п. 3). Ресурс может быть в нескольких типах (лом в GRAVEL и WASTE, скот в LIVESTOCK, COVERED и GENERAL): плотность — своя в каждом типе. hideName: true — строку «Тип груза» в карточке не показывать (WASTE: игра пишет «Brak ładunku/pasażerów», S-108). Ресурсов вне конфига в карточке нет: waste_ash, waste_burnable, waste_other — только составляющие waste_mixed, не возятся отдельно (SPEC, решение 2026-12-11); ядерные материалы (nuclearfuel, nuclearfuelburned, uf6) — только контейнеры, у обычной техники такого типа нет. Пассажирские модели (PASSANGER) сюда не входят.",
+ "source": "SPECIAL-токены складов игры (file) + замеры автора по тултипам (measure) + таблица сообщества (table)",
+ "types": {
+  "COVERED": {
+   "btf": 1780,
+   "resources": {
+    "alcohol": {
+     "d": 0.5,
+     "src": "file+measure"
+    },
+    "chemicals": {
+     "d": 0.3,
+     "src": "file+measure"
+    },
+    "clothes": {
+     "d": 0.5,
+     "src": "measure"
+    },
+    "plants": {
+     "d": 0.8,
+     "src": "file+measure"
+    },
+    "ecomponents": {
+     "d": 0.35,
+     "src": "file+measure"
+    },
+    "eletronics": {
+     "d": 0.35,
+     "src": "measure"
+    },
+    "explosives": {
+     "d": 0.4,
+     "src": "measure"
+    },
+    "fabric": {
+     "d": 0.7,
+     "src": "measure"
+    },
+    "food": {
+     "d": 0.5,
+     "src": "measure"
+    },
+    "mcomponents": {
+     "d": 0.5,
+     "src": "file+measure"
+    },
+    "plastics": {
+     "d": 0.25,
+     "src": "file+measure"
+    },
+    "livestock": {
+     "d": 0.35,
+     "src": "measure"
+    }
+   }
+  },
+  "OPEN": {
+   "btf": 1781,
+   "resources": {
+    "steel": {
+     "d": 1,
+     "src": "file+measure"
+    },
+    "aluminium": {
+     "d": 1,
+     "src": "measure"
+    },
+    "wood": {
+     "d": 1,
+     "src": "measure"
+    },
+    "boards": {
+     "d": 1,
+     "src": "file+measure"
+    },
+    "prefabpanels": {
+     "d": 0.9,
+     "src": "measure"
+    },
+    "bricks": {
+     "d": 0.8,
+     "src": "measure"
+    },
+    "waste_plastic": {
+     "d": 0.8,
+     "src": "file+measure"
+    },
+    "yellowcake": {
+     "d": 0.6,
+     "src": "measure"
+    }
+   }
+  },
+  "GRAVEL": {
+   "btf": 1782,
+   "resources": {
+    "gravel": {
+     "d": 1,
+     "src": "file+measure"
+    },
+    "rawgravel": {
+     "d": 1,
+     "src": "measure"
+    },
+    "coal": {
+     "d": 1,
+     "src": "file+measure"
+    },
+    "rawcoal": {
+     "d": 1,
+     "src": "measure"
+    },
+    "iron": {
+     "d": 1,
+     "src": "file+measure"
+    },
+    "rawiron": {
+     "d": 1,
+     "src": "measure"
+    },
+    "bauxite": {
+     "d": 1,
+     "src": "file+measure"
+    },
+    "rawbauxite": {
+     "d": 1,
+     "src": "measure"
+    },
+    "uranium": {
+     "d": 1,
+     "src": "measure"
+    },
+    "asphalt": {
+     "d": 1,
+     "src": "measure"
+    },
+    "waste_gravel": {
+     "d": 1,
+     "src": "file+measure"
+    },
+    "waste_steel": {
+     "d": 0.6,
+     "src": "file+measure"
+    },
+    "waste_aluminium": {
+     "d": 0.7,
+     "src": "file+measure"
+    }
+   }
+  },
+  "OIL": {
+   "btf": 1783,
+   "resources": {
+    "oil": {
+     "d": 1,
+     "src": "file+measure"
+    },
+    "bitumen": {
+     "d": 1,
+     "src": "file+measure"
+    },
+    "fuel": {
+     "d": 1,
+     "src": "file+measure"
+    },
+    "kerosene": {
+     "d": 1,
+     "src": "file+measure"
+    },
+    "fertiliser_liquid": {
+     "d": 1,
+     "src": "file+measure"
+    }
+   }
+  },
+  "CEMENT": {
+   "btf": 3050,
+   "resources": {
+    "cement": {
+     "d": 1,
+     "src": "file+measure"
+    },
+    "alumina": {
+     "d": 1,
+     "src": "measure"
+    }
+   }
+  },
+  "COOLER": {
+   "btf": 1785,
+   "resources": {
+    "meat": {
+     "d": 0.5,
+     "src": "measure"
+    }
+   }
+  },
+  "LIVESTOCK": {
+   "btf": 1788,
+   "resources": {
+    "livestock": {
+     "d": 0.75,
+     "src": "measure"
+    }
+   }
+  },
+  "CONCRETE": {
+   "btf": 1789,
+   "resources": {
+    "concrete": {
+     "d": 1,
+     "src": "table"
+    }
+   }
+  },
+  "WASTE": {
+   "btf": 3090,
+   "hideName": true,
+   "resources": {
+    "waste_mixed": {
+     "d": 1,
+     "src": "file+measure"
+    },
+    "waste_toxic": {
+     "d": 1,
+     "src": "file+measure"
+    },
+    "waste_bio": {
+     "d": 1,
+     "src": "file+measure"
+    },
+    "fertiliser": {
+     "d": 1,
+     "src": "file+measure"
+    },
+    "waste_gravel": {
+     "d": 1,
+     "src": "file+measure"
+    },
+    "waste_steel": {
+     "d": 1,
+     "src": "file+measure"
+    },
+    "waste_aluminium": {
+     "d": 1,
+     "src": "file+measure"
+    },
+    "waste_plastic": {
+     "d": 1,
+     "src": "file+measure"
+    },
+    "waste": {
+     "d": 1,
+     "src": "unconfirmed"
+    }
+   }
+  },
+  "WATER": {
+   "btf": 3091,
+   "resources": {
+    "water": {
+     "d": 1,
+     "src": "table"
+    }
+   }
+  },
+  "SEWAGE": {
+   "btf": 3092,
+   "resources": {
+    "usagewater": {
+     "d": 1,
+     "src": "table"
+    }
+   }
+  },
+  "CRYO": {
+   "btf": 2193,
+   "resources": {
+    "lox": {
+     "d": 1,
+     "src": "file+measure"
+    }
+   }
+  },
+  "HYPERGOLIC": {
+   "btf": 2194,
+   "resources": {
+    "udmh": {
+     "d": 1,
+     "src": "file+measure"
+    },
+    "n2o4": {
+     "d": 1,
+     "src": "file+measure"
+    }
+   }
+  },
+  "GENERAL": {
+   "btf": 1793,
+   "resources": {
+    "steel": {
+     "d": 1,
+     "src": "measure"
+    },
+    "aluminium": {
+     "d": 1,
+     "src": "measure"
+    },
+    "wood": {
+     "d": 1,
+     "src": "measure"
+    },
+    "boards": {
+     "d": 1,
+     "src": "measure"
+    },
+    "prefabpanels": {
+     "d": 0.9,
+     "src": "measure"
+    },
+    "plants": {
+     "d": 0.8,
+     "src": "measure"
+    },
+    "bricks": {
+     "d": 0.8,
+     "src": "measure"
+    },
+    "fabric": {
+     "d": 0.7,
+     "src": "measure"
+    },
+    "alcohol": {
+     "d": 0.5,
+     "src": "measure"
+    },
+    "food": {
+     "d": 0.5,
+     "src": "measure"
+    },
+    "clothes": {
+     "d": 0.5,
+     "src": "measure"
+    },
+    "mcomponents": {
+     "d": 0.5,
+     "src": "measure"
+    },
+    "yellowcake": {
+     "d": 0.5,
+     "src": "measure"
+    },
+    "cement": {
+     "d": 0.45,
+     "src": "measure"
+    },
+    "alumina": {
+     "d": 0.45,
+     "src": "measure"
+    },
+    "explosives": {
+     "d": 0.4,
+     "src": "measure"
+    },
+    "livestock": {
+     "d": 0.35,
+     "src": "measure"
+    },
+    "ecomponents": {
+     "d": 0.35,
+     "src": "measure"
+    },
+    "eletronics": {
+     "d": 0.35,
+     "src": "measure"
+    },
+    "chemicals": {
+     "d": 0.3,
+     "src": "measure"
+    },
+    "meat": {
+     "d": 0.25,
+     "src": "measure"
+    },
+    "plastics": {
+     "d": 0.25,
+     "src": "measure"
+    }
+   }
+  }
+ }
+}

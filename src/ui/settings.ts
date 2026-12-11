@@ -325,6 +325,8 @@ export function producerChoices(
   const flow: CardFlowOptions = { ...opts, machines: s.machines, wellQuality: s.water.quality / 100 };
   const out: ProducerChoice[] = [];
   for (const resource of Object.keys(data.resources)) {
+    // Трудодни линий (line:*) — строки «Трудодни: <линия>» с выбором vanilla / ES (S-75, этап 5); у сухого дока выбора нет —
+    // строка только в «Все ресурсы». Это список производителей, не выбор ресурса: isLineResource здесь не фильтрует.
     const producers = producersOf(data, resource);
     // Выбор «в ожидании» держит строку, даже если производитель теперь один: снять выбор можно только здесь.
     const wanted = s.recipe[resource];
@@ -355,7 +357,10 @@ export function producerChoices(
       ? fill(t.pendingChoice, { building: pendingName(pendingId), id: workshopItemId(pendingId) ?? pendingId, producer: used ?? t.autoBadge })
       : undefined;
     const changed = producers.some((b) => b.id === s.recipe[resource]);
-    out.push({ resource, name: resourceName(data, resource, lang), icon: data.resources[resource]?.icon, selected, auto, options, changed, single: producers.length < 2, ...(pending ? { pending } : {}) });
+    // У трудодней линии своей иконки нет — иконка линии по умолчанию (vanilla первой).
+    // Строка линии — это здание линии (название без «Трудодни:»), значок — здание; значок рабочих игры — только у самого ресурса (итерация 3, п. 2).
+    const icon = data.resources[resource]?.unit === "workday" && def ? (data.buildings[def]?.icon ?? data.resources[resource]?.icon) : data.resources[resource]?.icon;
+    out.push({ resource, name: resourceName(data, resource, lang), icon, selected, auto, options, changed, single: producers.length < 2, ...(pending ? { pending } : {}) });
   }
   return out.sort((x, y) => x.name.localeCompare(y.name, lang));
 }

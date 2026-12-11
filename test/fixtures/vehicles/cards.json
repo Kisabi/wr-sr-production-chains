@@ -1,0 +1,926 @@
+{
+ "vanilla:snow_kaz_256b": {
+  "pl": "Kaz 256 pług śnieżny",
+  "costGroup": "road",
+  "card": {
+   "workDays": 764,
+   "steel": 11,
+   "plastics": 0.48,
+   "mcomponents": 1.4,
+   "ecomponents": 0.2,
+   "fabric": 0.005
+  }
+ },
+ "vanilla:personal_f125": {
+  "pl": "F 125p",
+  "costGroup": "road",
+  "card": {
+   "workDays": 88,
+   "steel": 1.1,
+   "plastics": 0.042,
+   "mcomponents": 0.27,
+   "ecomponents": 0.034,
+   "fabric": 0.014
+  }
+ },
+ "vanilla:open_skd_706rttn": {
+  "pl": "Skd 706 RTTN otwarta skrzynia",
+  "costGroup": "road",
+  "card": {
+   "workDays": 544,
+   "steel": 7.8,
+   "plastics": 0.34,
+   "mcomponents": 1,
+   "ecomponents": 0.14,
+   "fabric": 0.005
+  }
+ },
+ "vanilla:open_t813_6x6tp": {
+  "pl": "T813 6x6 platforma",
+  "costGroup": "road",
+  "card": {
+   "workDays": 1286,
+   "steel": 18,
+   "plastics": 0.84,
+   "mcomponents": 2.2,
+   "ecomponents": 0.31,
+   "fabric": 0.005
+  }
+ },
+ "vanilla:oil_rmn_19256_trail": {
+  "pl": "Rmd 19-256 cysterna",
+  "costGroup": "road",
+  "card": {
+   "workDays": 875,
+   "steel": 12,
+   "plastics": 0.55,
+   "mcomponents": 1.7,
+   "ecomponents": 0.23,
+   "fabric": 0.005
+  }
+ },
+ "dlc5:covered_mz_2000": {
+  "pl": "MZ-2000 kryty",
+  "costGroup": "road",
+  "card": {
+   "workDays": 798,
+   "steel": 11,
+   "plastics": 0.48,
+   "mcomponents": 1.7,
+   "ecomponents": 0.23,
+   "fabric": 0.005
+  }
+ },
+ "vanilla:combine_e512": {
+  "pl": "Kombajn E512",
+  "costGroup": "road",
+  "card": {
+   "workDays": 459,
+   "steel": 6.7,
+   "plastics": 0.29,
+   "mcomponents": 0.8,
+   "ecomponents": 0.12,
+   "fabric": 0.005
+  }
+ },
+ "dlc3:bus_skoda706ro_mtz": {
+  "pl": "Skd 706 RO MZT",
+  "costGroup": "road",
+  "card": {
+   "workDays": 537,
+   "steel": 7.8,
+   "plastics": 0.34,
+   "mcomponents": 0.99,
+   "ecomponents": 0.14,
+   "fabric": 0.26
+  }
+ },
+ "vanilla:russian_vagon_tank_15_871": {
+  "pl": "Cysterna 15 871",
+  "costGroup": "railWagon",
+  "card": {
+   "workDays": 2160,
+   "steel": 40,
+   "plastics": 1.9,
+   "mcomponents": 2.9,
+   "ecomponents": 0.48,
+   "fabric": 0.005
+  }
+ },
+ "vanilla:russian_vagon_open_12_132": {
+  "pl": "12-132 bez dachu",
+  "costGroup": "railWagon",
+  "card": {
+   "workDays": 1057,
+   "steel": 19,
+   "plastics": 0.94,
+   "mcomponents": 1.4,
+   "ecomponents": 0.23,
+   "fabric": 0.005
+  }
+ },
+ "vanilla:russian_vagon_armen": {
+  "pl": "Wagon Ammd",
+  "costGroup": "railWagon",
+  "card": {
+   "workDays": 2025,
+   "steel": 38,
+   "plastics": 1.8,
+   "mcomponents": 2.7,
+   "ecomponents": 0.45,
+   "fabric": 0.4
+  }
+ },
+ "vanilla:russian_set_er2": {
+  "pl": "ER2 jednostka EZT",
+  "costGroup": "trainset",
+  "card": {
+   "workDays": 13260,
+   "steel": 250,
+   "plastics": 5.8,
+   "mcomponents": 21,
+   "ecomponents": 5.9,
+   "fabric": 1.5
+  }
+ },
+ "vanilla:russian_loco_163": {
+  "pl": "Elekt. lokomotywa typ 163",
+  "costGroup": "railE",
+  "card": {
+   "workDays": 4695,
+   "steel": 89,
+   "plastics": 3.4,
+   "mcomponents": 17,
+   "ecomponents": 9.6,
+   "fabric": 0.005
+  }
+ },
+ "vanilla:russian_loco_chs2r": {
+  "pl": "CS2r (53E)",
+  "costGroup": "railE",
+  "card": {
+   "workDays": 6720,
+   "steel": 128,
+   "plastics": 5,
+   "mcomponents": 22,
+   "ecomponents": 11,
+   "fabric": 0.005
+  }
+ },
+ "vanilla:russian_loco_chs2": {
+  "pl": "ChS2 (25E)",
+  "costGroup": "railE",
+  "card": {
+   "workDays": 6197,
+   "steel": 117,
+   "plastics": 4.8,
+   "mcomponents": 18,
+   "ecomponents": 9.2,
+   "fabric": 0.005
+  }
+ },
+ "vanilla:russian_loco_753": {
+  "pl": "Seria 753 \"Nurek\"",
+  "costGroup": "railD",
+  "card": {
+   "workDays": 3625,
+   "steel": 70,
+   "plastics": 2.9,
+   "mcomponents": 13,
+   "ecomponents": 1.5,
+   "fabric": 0.005
+  }
+ },
+ "vanilla:russian_loco_060da": {
+  "pl": "060 DA",
+  "costGroup": "railD",
+  "card": {
+   "workDays": 5622,
+   "steel": 107,
+   "plastics": 4.7,
+   "mcomponents": 15,
+   "ecomponents": 1.9,
+   "fabric": 0.005
+  }
+ },
+ "vanilla:russian_loco_dr100": {
+  "pl": "DR Class V 100",
+  "costGroup": "railD",
+  "card": {
+   "workDays": 3064,
+   "steel": 58,
+   "plastics": 2.6,
+   "mcomponents": 8.6,
+   "ecomponents": 1.1,
+   "fabric": 0.005
+  }
+ },
+ "vanilla:tanker": {
+  "pl": "Duma (tankowiec)",
+  "costGroup": "ship",
+  "card": {
+   "workDays": 221305,
+   "steel": 4498,
+   "plastics": 87,
+   "mcomponents": 643,
+   "ecomponents": 45,
+   "fabric": 0.002
+  }
+ },
+ "vanilla:lubbenau": {
+  "pl": "Lubbernau (masowiec)",
+  "costGroup": "ship",
+  "card": {
+   "workDays": 159950,
+   "steel": 3216,
+   "plastics": 63,
+   "mcomponents": 411,
+   "ecomponents": 32,
+   "fabric": 0.002
+  }
+ },
+ "vanilla:lapominka": {
+  "pl": "Barka",
+  "costGroup": "ship",
+  "card": {
+   "workDays": 16179,
+   "steel": 327,
+   "plastics": 6.4,
+   "mcomponents": 45,
+   "ecomponents": 3.3,
+   "fabric": 0.002
+  }
+ },
+ "vanilla:container_ship_medium": {
+  "pl": "Container express",
+  "costGroup": "ship",
+  "card": {
+   "workDays": 39524,
+   "steel": 797,
+   "plastics": 15,
+   "mcomponents": 105,
+   "ecomponents": 8,
+   "fabric": 0.002
+  }
+ },
+ "vanilla:container_ship": {
+  "pl": "Kontenerowiec",
+  "costGroup": "ship",
+  "card": {
+   "workDays": 214055,
+   "steel": 4363,
+   "plastics": 84,
+   "mcomponents": 642,
+   "ecomponents": 44,
+   "fabric": 0.002
+  }
+ },
+ "vanilla:s64": {
+  "pl": "S62 Skycrane",
+  "costGroup": "air",
+  "card": {
+   "workDays": 2587,
+   "steel": 0.44,
+   "aluminium": 6.5,
+   "plastics": 0.13,
+   "fabric": 0.004,
+   "mcomponents": 6.4,
+   "ecomponents": 0.87,
+   "eletronics": 0.27
+  }
+ },
+ "vanilla:mi8": {
+  "pl": "Mi-8",
+  "costGroup": "air",
+  "card": {
+   "workDays": 1428,
+   "steel": 0.36,
+   "aluminium": 5.4,
+   "plastics": 0.11,
+   "fabric": 0.004,
+   "mcomponents": 2,
+   "ecomponents": 0.34,
+   "eletronics": 0.13
+  }
+ },
+ "vanilla:tu154": {
+  "pl": "Tu-154",
+  "costGroup": "air",
+  "card": {
+   "workDays": 13057,
+   "steel": 2.5,
+   "aluminium": 38,
+   "plastics": 0.76,
+   "fabric": 0.004,
+   "mcomponents": 28,
+   "ecomponents": 4,
+   "eletronics": 1.3
+  }
+ },
+ "vanilla:il38": {
+  "pl": "Ił-38",
+  "costGroup": "air",
+  "card": {
+   "workDays": 7717,
+   "steel": 1.7,
+   "aluminium": 24,
+   "plastics": 0.5,
+   "fabric": 0.004,
+   "mcomponents": 14,
+   "ecomponents": 2.2,
+   "eletronics": 0.75
+  }
+ },
+ "vanilla:b737_4": {
+  "pl": "C 626 - 400",
+  "costGroup": "air",
+  "card": {
+   "workDays": 9657,
+   "steel": 1.8,
+   "aluminium": 26,
+   "plastics": 0.54,
+   "fabric": 0.004,
+   "mcomponents": 21,
+   "ecomponents": 3.1,
+   "eletronics": 0.99
+  }
+ },
+ "dlc3:br80": {
+  "pl": "Br80",
+  "costGroup": "steam",
+  "card": {
+   "workDays": 2085,
+   "steel": 39,
+   "plastics": 0,
+   "mcomponents": 5.4,
+   "ecomponents": 0.69,
+   "fabric": 0.005
+  }
+ },
+ "dlc3:br81": {
+  "pl": "Br81",
+  "costGroup": "steam",
+  "card": {
+   "workDays": 2498,
+   "steel": 47,
+   "plastics": 0,
+   "mcomponents": 7.2,
+   "ecomponents": 0.9,
+   "fabric": 0.005
+  }
+ },
+ "dlc3:isseries": {
+  "pl": "IS",
+  "costGroup": "steam",
+  "card": {
+   "workDays": 7373,
+   "steel": 142,
+   "plastics": 0,
+   "mcomponents": 22,
+   "ecomponents": 2.8,
+   "fabric": 0.01
+  }
+ },
+ "dlc3:pm3": {
+  "pl": "Pm3",
+  "costGroup": "steam",
+  "card": {
+   "workDays": 6056,
+   "steel": 116,
+   "plastics": 0,
+   "mcomponents": 17,
+   "ecomponents": 2.2,
+   "fabric": 0.01
+  }
+ },
+ "dlc3:russian_service_tbm_9p": {
+  "pl": "9P tunnel boring machine",
+  "costGroup": "track",
+  "card": {
+   "workDays": 9198,
+   "steel": 174,
+   "plastics": 0,
+   "mcomponents": 15,
+   "ecomponents": 2.3,
+   "fabric": 0.02
+  }
+ },
+ "dlc3:russian_steam_mv_parni_vuz_m124": {
+  "pl": "M 124.0 Komarek",
+  "costGroup": "motorvagon",
+  "card": {
+   "workDays": 1269,
+   "steel": 24,
+   "plastics": 0,
+   "mcomponents": 1.9,
+   "ecomponents": 0.3,
+   "fabric": 0.15
+  }
+ },
+ "dlc3:tkh491": {
+  "pl": "TKh48",
+  "costGroup": "steam",
+  "card": {
+   "workDays": 1604,
+   "steel": 30,
+   "plastics": 1.4,
+   "mcomponents": 4,
+   "ecomponents": 0.52,
+   "fabric": 0.005
+  }
+ },
+ "dlc3:ty45": {
+  "pl": "Ty45",
+  "costGroup": "steam",
+  "card": {
+   "workDays": 5311,
+   "steel": 101,
+   "plastics": 4.4,
+   "mcomponents": 14,
+   "ecomponents": 1.9,
+   "fabric": 0.01
+  }
+ },
+ "dlc3:soseries": {
+  "pl": "Seria SO mod.1928",
+  "costGroup": "steam",
+  "card": {
+   "workDays": 5622,
+   "steel": 108,
+   "plastics": 0,
+   "mcomponents": 16,
+   "ecomponents": 2,
+   "fabric": 0.01
+  }
+ },
+ "dlc3:russian_steam_p36": {
+  "pl": "Lokomotywa P36",
+  "costGroup": "steam",
+  "card": {
+   "workDays": 7182,
+   "steel": 138,
+   "plastics": 5.3,
+   "mcomponents": 22,
+   "ecomponents": 2.7,
+   "fabric": 0.01
+  }
+ },
+ "dlc3:russian_steam_su": {
+  "pl": "Lokomotywa Su 250",
+  "costGroup": "steam",
+  "card": {
+   "workDays": 4975,
+   "steel": 95,
+   "plastics": 0,
+   "mcomponents": 15,
+   "ecomponents": 1.8,
+   "fabric": 0.01
+  }
+ },
+ "vanilla:west_metro_tube": {
+  "pl": "Metro londyńskie, prod. 1938",
+  "costGroup": "metro",
+  "card": {
+   "workDays": 5850,
+   "steel": 110,
+   "plastics": 0,
+   "mcomponents": 8.9,
+   "ecomponents": 2.2,
+   "fabric": 1.1
+  }
+ },
+ "vanilla:russian_set_er1": {
+  "pl": "Zespół ER1",
+  "costGroup": "trainset",
+  "card": {
+   "workDays": 16305,
+   "steel": 308,
+   "plastics": 3,
+   "mcomponents": 23,
+   "ecomponents": 5.1,
+   "fabric": 2.1
+  }
+ },
+ "cwc:twin40": {
+  "pl": "Lokomotywa podwójna ET 40",
+  "costGroup": "railE",
+  "card": {
+   "workDays": 8670,
+   "steel": 164,
+   "plastics": 3.4,
+   "mcomponents": 24,
+   "ecomponents": 11,
+   "fabric": 0.01
+  }
+ },
+ "dlc3:russian_tram_rh30692": {
+  "pl": "RH 3069 + przyczepa",
+  "costGroup": "tram",
+  "card": {
+   "workDays": 846,
+   "steel": 16,
+   "plastics": 0.46,
+   "mcomponents": 1.5,
+   "ecomponents": 0.46,
+   "fabric": 0.48
+  }
+ },
+ "dlc3:west_diesel_rsd1": {
+  "pl": "RSD-1",
+  "costGroup": "railD",
+  "card": {
+   "workDays": 5631,
+   "steel": 107,
+   "plastics": 0,
+   "mcomponents": 12,
+   "ecomponents": 1.7,
+   "fabric": 0.005
+  }
+ },
+ "dlc3:russian_tram_km": {
+  "pl": "KM",
+  "costGroup": "tram",
+  "card": {
+   "workDays": 1013,
+   "steel": 19,
+   "plastics": 0,
+   "mcomponents": 2,
+   "ecomponents": 0.76,
+   "fabric": 0.3
+  }
+ },
+ "vanilla:russian_tram_t3": {
+  "pl": "Tatra T3",
+  "costGroup": "tram",
+  "card": {
+   "workDays": 760,
+   "steel": 14,
+   "plastics": 0.64,
+   "mcomponents": 1.5,
+   "ecomponents": 0.56,
+   "fabric": 0.39
+  }
+ },
+ "vanilla:russian_metro_717": {
+  "pl": "Metro 81-717",
+  "costGroup": "metro",
+  "card": {
+   "workDays": 4464,
+   "steel": 84,
+   "plastics": 3.8,
+   "mcomponents": 7.8,
+   "ecomponents": 2.4,
+   "fabric": 1.8
+  }
+ },
+ "dlc3:russian_tram_ksb362": {
+  "pl": "KSB 36 + przyczepa",
+  "costGroup": "tram",
+  "card": {
+   "workDays": 973,
+   "steel": 18,
+   "plastics": 0,
+   "mcomponents": 1.6,
+   "ecomponents": 0.45,
+   "fabric": 0.53
+  }
+ },
+ "vanilla:russian_metro_astra": {
+  "pl": "Metro Astra IVA",
+  "costGroup": "metro",
+  "card": {
+   "workDays": 9935,
+   "steel": 187,
+   "plastics": 8.6,
+   "mcomponents": 15,
+   "ecomponents": 4.3,
+   "fabric": 2.3
+  }
+ },
+ "vanilla:russian_set_d1": {
+  "pl": "Zespół D1",
+  "costGroup": "trainset",
+  "card": {
+   "workDays": 8054,
+   "steel": 153,
+   "plastics": 5.4,
+   "mcomponents": 17,
+   "ecomponents": 2.4,
+   "fabric": 1.2
+  }
+ },
+ "vanilla:russian_mv_853": {
+  "pl": "MV 853",
+  "costGroup": "motorvagon",
+  "card": {
+   "workDays": 2378,
+   "steel": 45,
+   "plastics": 2,
+   "mcomponents": 6.3,
+   "ecomponents": 0.81,
+   "fabric": 0.4
+  }
+ },
+ "vanilla:russian_service_muv69": {
+  "pl": "MUV 69",
+  "costGroup": "track",
+  "card": {
+   "workDays": 1010,
+   "steel": 19,
+   "plastics": 0.88,
+   "mcomponents": 1.8,
+   "ecomponents": 0.27,
+   "fabric": 0.01
+  }
+ },
+ "dlc3:west_set_en80_long": {
+  "pl": "EN80 długi",
+  "costGroup": "trainset",
+  "card": {
+   "workDays": 2503,
+   "steel": 47,
+   "plastics": 0,
+   "mcomponents": 3.7,
+   "ecomponents": 0.83,
+   "fabric": 0.78
+  }
+ },
+ "dlc3:sstrader": {
+  "pl": "S.S. Northland trader",
+  "costGroup": "shipPassenger",
+  "card": {
+   "workDays": 1256,
+   "steel": 25,
+   "plastics": 0,
+   "mcomponents": 3.4,
+   "ecomponents": 0.26,
+   "fabric": 0.42
+  }
+ },
+ "vanilla:express109": {
+  "pl": "Express-9",
+  "costGroup": "shipPassenger",
+  "card": {
+   "workDays": 26709,
+   "steel": 552,
+   "plastics": 10,
+   "mcomponents": 92,
+   "ecomponents": 5.7,
+   "fabric": 2
+  }
+ },
+ "dlc3:bus_zawrat": {
+  "pl": "PZInż Zawrat",
+  "costGroup": "road",
+  "card": {
+   "workDays": 470,
+   "steel": 6.9,
+   "plastics": 0,
+   "mcomponents": 0.82,
+   "ecomponents": 0.12,
+   "fabric": 0.18
+  }
+ },
+ "dlc3:bus_chauss_ap": {
+  "pl": "Chauss AP",
+  "costGroup": "road",
+  "card": {
+   "workDays": 379,
+   "steel": 5.6,
+   "plastics": 0,
+   "mcomponents": 0.64,
+   "ecomponents": 0.091,
+   "fabric": 0.23
+  }
+ },
+ "dlc3:covered_skd706r": {
+  "pl": "Skd 706R kryta",
+  "costGroup": "road",
+  "card": {
+   "workDays": 407,
+   "steel": 5.8,
+   "plastics": 0.25,
+   "mcomponents": 0.82,
+   "ecomponents": 0.11,
+   "fabric": 0.005
+  }
+ },
+ "dlc3:kal5": {
+  "pl": "Kalinin K-5",
+  "costGroup": "air",
+  "card": {
+   "workDays": 585,
+   "steel": 0.15,
+   "aluminium": 2.3,
+   "plastics": 0,
+   "fabric": 0.004,
+   "mcomponents": 0.75,
+   "ecomponents": 0.13,
+   "eletronics": 0
+  }
+ },
+ "dlc3:ant9": {
+  "pl": "Ant-9 Tupolev",
+  "costGroup": "air",
+  "card": {
+   "workDays": 704,
+   "steel": 0.18,
+   "aluminium": 2.7,
+   "plastics": 0,
+   "fabric": 0.004,
+   "mcomponents": 0.93,
+   "ecomponents": 0.16,
+   "eletronics": 0
+  }
+ },
+ "dlc3:chai1": {
+  "pl": "Chai-1",
+  "costGroup": "air",
+  "card": {
+   "workDays": 338,
+   "steel": 0.082,
+   "aluminium": 1.2,
+   "plastics": 0,
+   "fabric": 0.004,
+   "mcomponents": 0.53,
+   "ecomponents": 0.086,
+   "eletronics": 0
+  }
+ },
+ "dlc3:b307": {
+  "pl": "Boeing 307",
+  "costGroup": "air",
+  "card": {
+   "workDays": 832,
+   "steel": 0.2,
+   "aluminium": 3,
+   "plastics": 0,
+   "fabric": 0.004,
+   "mcomponents": 1.3,
+   "ecomponents": 0.21,
+   "eletronics": 0
+  }
+ },
+ "vanilla:an2": {
+  "pl": "An-2",
+  "costGroup": "air",
+  "card": {
+   "workDays": 707,
+   "steel": 0.17,
+   "aluminium": 2.6,
+   "plastics": 0.051,
+   "fabric": 0.004,
+   "mcomponents": 1.1,
+   "ecomponents": 0.18,
+   "eletronics": 0.066
+  }
+ },
+ "vanilla:mi4": {
+  "pl": "Mi-4",
+  "costGroup": "air",
+  "card": {
+   "workDays": 1132,
+   "steel": 0.27,
+   "aluminium": 4.1,
+   "plastics": 0.081,
+   "fabric": 0.004,
+   "mcomponents": 1.8,
+   "ecomponents": 0.29,
+   "eletronics": 0.11
+  }
+ },
+ "vanilla:g31": {
+  "pl": "G-31",
+  "costGroup": "air",
+  "card": {
+   "workDays": 815,
+   "steel": 0.17,
+   "aluminium": 2.6,
+   "plastics": 0.052,
+   "fabric": 0.004,
+   "mcomponents": 1.5,
+   "ecomponents": 0.23,
+   "eletronics": 0.079
+  }
+ },
+ "vanilla:f27": {
+  "pl": "Fo27",
+  "costGroup": "air",
+  "card": {
+   "workDays": 2228,
+   "steel": 0.5,
+   "aluminium": 7.5,
+   "plastics": 0.15,
+   "fabric": 0.004,
+   "mcomponents": 4,
+   "ecomponents": 0.61,
+   "eletronics": 0.21
+  }
+ },
+ "vanilla:tu104": {
+  "pl": "Tu-104",
+  "costGroup": "air",
+  "card": {
+   "workDays": 9977,
+   "steel": 2,
+   "aluminium": 30,
+   "plastics": 0.62,
+   "fabric": 0.004,
+   "mcomponents": 20,
+   "ecomponents": 2.9,
+   "eletronics": 0.99
+  }
+ },
+ "vanilla:il18": {
+  "pl": "Ił-18",
+  "costGroup": "air",
+  "card": {
+   "workDays": 7897,
+   "steel": 1.7,
+   "aluminium": 25,
+   "plastics": 0.52,
+   "fabric": 0.004,
+   "mcomponents": 14,
+   "ecomponents": 2.2,
+   "eletronics": 0.77
+  }
+ },
+ "vanilla:l200": {
+  "pl": "L-200",
+  "costGroup": "air",
+  "card": {
+   "workDays": 326,
+   "steel": 0.08,
+   "aluminium": 1.2,
+   "plastics": 0.024,
+   "fabric": 0.004,
+   "mcomponents": 0.49,
+   "ecomponents": 0.081,
+   "eletronics": 0.03
+  }
+ },
+ "vanilla:an12": {
+  "pl": "An-12",
+  "costGroup": "air",
+  "card": {
+   "workDays": 6752,
+   "steel": 1.4,
+   "aluminium": 21,
+   "plastics": 0.42,
+   "fabric": 0.004,
+   "mcomponents": 13,
+   "ecomponents": 2,
+   "eletronics": 0.66
+  }
+ },
+ "vanilla:c172": {
+  "pl": "C-172",
+  "costGroup": "air",
+  "card": {
+   "workDays": 229,
+   "steel": 0.06,
+   "aluminium": 0.9,
+   "plastics": 0.018,
+   "fabric": 0.004,
+   "mcomponents": 0.3,
+   "ecomponents": 0.053,
+   "eletronics": 0.021
+  }
+ },
+ "dlc3:kamikawa": {
+  "pl": "Zvezda (cargo)",
+  "costGroup": "ship",
+  "card": {
+   "workDays": 71355,
+   "steel": 1431,
+   "plastics": 0,
+   "mcomponents": 177,
+   "ecomponents": 14,
+   "fabric": 0.002
+  }
+ },
+ "dlc3:cherkessia": {
+  "pl": "Cherkessiya (sypkie)",
+  "costGroup": "ship",
+  "card": {
+   "workDays": 16361,
+   "steel": 328,
+   "plastics": 0,
+   "mcomponents": 41,
+   "ecomponents": 3.3,
+   "fabric": 0.002
+  }
+ },
+ "dlc3:abkhazia": {
+  "pl": "Abchazja",
+  "costGroup": "ship",
+  "card": {
+   "workDays": 16361,
+   "steel": 328,
+   "plastics": 0,
+   "mcomponents": 41,
+   "ecomponents": 3.3,
+   "fabric": 0.002
+  }
+ }
+}

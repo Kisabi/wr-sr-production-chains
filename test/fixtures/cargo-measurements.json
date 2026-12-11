@@ -1,0 +1,19 @@
+{
+ "_comment": "Замеры автора по тултипам игры (польский интерфейс, 2026-12-11): модель → вместимость (т, $RESOURCE_CAPACITY) → тип груза → тонны по ресурсам, как показывает игра. Эталон для теста cargoLines (test/cargo.test.ts). waste: «Rodzaj ładunku: Brak ładunku/pasażerów» — тип груза в карточке не показывается.",
+ "models": [
+  { "id": "dlc5:oil_maz537_heptyl", "capacity": 31, "type": "HYPERGOLIC", "tons": { "udmh": 31, "n2o4": 31 } },
+  { "id": "dlc5:oil_maz537_cryo", "capacity": 31, "type": "CRYO", "tons": { "lox": 31 } },
+  { "id": "dlc5:russian_vagon_tank_15_1514", "capacity": 60, "type": "HYPERGOLIC", "tons": { "udmh": 60, "n2o4": 60 } },
+  { "id": "dlc5:russian_vagon_tank_15_1509", "capacity": 60, "type": "CRYO", "tons": { "lox": 60 } },
+  { "id": "vanilla:russian_vagon_tank_15_1547", "capacity": 68, "type": "OIL", "tons": { "oil": 68, "bitumen": 68, "fuel": 68, "kerosene": 68, "fertiliser_liquid": 68 } },
+  { "id": "vanilla:oil_kmz_5410", "capacity": 16, "type": "OIL", "tons": { "oil": 16, "bitumen": 16, "fuel": 16, "kerosene": 16, "fertiliser_liquid": 16 } },
+  { "id": "vanilla:russian_vagon_gravel_12_132", "capacity": 69, "type": "GRAVEL", "tons": { "gravel": 69, "rawgravel": 69, "coal": 69, "rawcoal": 69, "iron": 69, "rawiron": 69, "bauxite": 69, "rawbauxite": 69, "uranium": 69, "asphalt": 69, "waste_gravel": 69, "waste_steel": 41, "waste_aluminium": 48 } },
+  { "id": "vanilla:covered_kmz_5410", "capacity": 17, "type": "COVERED", "tons": { "plants": 13, "fabric": 11, "alcohol": 8.5, "food": 8.5, "clothes": 8.5, "mcomponents": 8.5, "explosives": 6.8, "livestock": 5.9, "ecomponents": 5.9, "eletronics": 5.9, "chemicals": 5.1, "plastics": 4.3 } },
+  { "id": "dlc3:cement_berli_cba", "capacity": 5, "type": "CEMENT", "tons": { "cement": 5, "alumina": 5 } },
+  { "id": "vanilla:russian_vagon_cooler_iso", "capacity": 88, "type": "COOLER", "tons": { "meat": 44 } },
+  { "id": "dlc3:livestock_fi626", "capacity": 3.32, "type": "LIVESTOCK", "tons": { "livestock": 2.5 } },
+  { "id": "cwc:russian_vagon_es_open", "capacity": 29, "type": "OPEN", "tons": { "steel": 29, "aluminium": 29, "wood": 29, "boards": 29, "prefabpanels": 26, "bricks": 23, "waste_plastic": 23, "yellowcake": 17 } },
+  { "id": "vanilla:an12", "capacity": 22, "type": "GENERAL", "tons": { "steel": 22, "aluminium": 22, "wood": 22, "boards": 22, "prefabpanels": 19, "plants": 17, "bricks": 17, "fabric": 15, "alcohol": 11, "food": 11, "clothes": 11, "mcomponents": 11, "yellowcake": 11, "cement": 9.9, "alumina": 9.9, "explosives": 8.8, "livestock": 7.7, "ecomponents": 7.7, "eletronics": 7.7, "chemicals": 6.6, "meat": 5.5, "plastics": 5.5 } },
+  { "id": "dlc3:garbage_big_berli_cba", "capacity": 5, "type": "WASTE", "tons": { "waste_mixed": 5, "waste_toxic": 5, "waste_bio": 5, "fertiliser": 5, "waste_gravel": 5, "waste_steel": 5, "waste_aluminium": 5, "waste_plastic": 5 } }
+ ]
+}

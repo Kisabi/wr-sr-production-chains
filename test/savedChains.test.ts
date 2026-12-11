@@ -5,6 +5,7 @@ import type { GameData } from "../src/core";
 import {
   applySnapshot,
   bundleFileName,
+  checkVehicles,
   BUNDLE_FORMAT,
   chainFileName,
   chainStateOf,
@@ -12,6 +13,7 @@ import {
   defaultChainName,
   exportBundleText,
   exportChainText,
+  groupedWarningItems,
   importChains,
   isChainModified,
   makeSnapshot,
@@ -25,6 +27,7 @@ import {
   renameChain,
   requiredMods,
   resolveSnapshot,
+  resolveSnapshotVehicles,
   saveAsNew,
   SAVED_CHAINS_KEY,
   serializeSavedChains,
@@ -34,8 +37,11 @@ import {
   type ChainSnapshot,
   type ChainSnapshotState,
 } from "../src/ui/savedChains";
+import { en } from "../src/i18n/en";
+import { ru } from "../src/i18n/ru";
 import { parseSaved, type Saved } from "../src/ui/storage";
-import { parseChain } from "../src/ui/targets";
+import { parseChain, type VehicleTargetInput } from "../src/ui/targets";
+import type { VehiclesFile } from "../src/ui/vehiclesData";
 
 const data = JSON.parse(readFileSync("public/data/data.json", "utf8")) as GameData;
 const NOW = new Date("2026-12-05T10:00:00.000Z");
@@ -56,6 +62,7 @@ const state = (patch: Partial<ChainSnapshotState> = {}): ChainSnapshotState => (
   year: "1975",
   quality: "70",
   deposits: { "vanilla:coal_mine": { groups: [{ count: 2, quality: 80 }], rest: 40 }, "workshop:999/mine": { groups: [{ count: 1, quality: 50 }] } },
+  vehicleTargets: [],
   ...patch,
 });
 const roundTrip = (s: ChainSnapshot) => JSON.parse(JSON.stringify(s)) as unknown;
@@ -364,5 +371,181 @@ describe("экспорт", () => {
     expect(bundle.chains).toHaveLength(2);
     const f = parseImportText(exportBundleText([a, b]), data, ctx());
     expect(f.ok && f.value).toEqual([a, b]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Цели-техника в снимке (2.2.0, этап «Техника», шаг 4, этап 6; план п. 5, 7)
+// ---------------------------------------------------------------------------
+
+describe("цели-техника в снимке", () => {
+  const catalog = JSON.parse(readFileSync("public/data/vehicles.json", "utf8")) as VehiclesFile;
+  const F125 = "vanilla:personal_f125";
+  const T813 = "vanilla:open_t813_6x6tp";
+  const HORSE = "dlc3:h_bus1";
+  const veh = (model: string, amount = "30", period: VehicleTargetInput["period"] = "month"): VehicleTargetInput => ({ model, amount, period });
+  const withVeh = (vehicleTargets: VehicleTargetInput[], patch: Partial<ChainSnapshotState> = {}) => state({ vehicleTargets, recipe: { steel: "vanilla:steel_mill_v2", "line:vehicle": "dlc3:production_vehicle" }, ...patch });
+  /** Снимок, у которого state заменён «сырым» объектом (как в файле). */
+  const rawSnap = (st: Record<string, unknown>) => ({ ...roundTrip(makeSnapshot(state(), "X", ctx())) as object, state: st });
+  const rawState = (patch: Record<string, unknown>) => ({ ...(roundTrip(makeSnapshot(state(), "X", ctx())) as { state: Record<string, unknown> }).state, ...patch });
+
+  it("модели фикстур есть в каталоге: F 125p и T 813 считаются, гужевой автобус — нет", () => {
+    expect(catalog.vehicles.find((v) => v.id === F125)?.status).toBe("ok");
+    expect(catalog.vehicles.find((v) => v.id === T813)?.status).toBe("ok");
+    expect(catalog.vehicles.find((v) => v.id === HORSE)?.status).not.toBe("ok");
+  });
+
+  it("старый снимок 2.1.0 без vehicleTargets → [], без предупреждений", () => {
+    const old = rawSnap(rawState({}));
+    delete (old.state as Record<string, unknown>).vehicleTargets;
+    expect("vehicleTargets" in old.state).toBe(false);
+    const p = parseSnapshot(old, ctx());
+    expect(p.ok).toBe(true);
+    if (!p.ok) return;
+    expect(p.warnings).toEqual([]);
+    expect(p.value.state.vehicleTargets).toEqual([]);
+    expect(resolveSnapshot(data, p.value).warnings).toEqual([]);
+    expect(checkVehicles(catalog, p.value.state)).toEqual({ state: p.value.state, warnings: [] });
+  });
+
+  it("режим «зданий» сохраняется и читается; старые month / year грузятся без изменений", () => {
+    const list = [veh(F125, "2", "buildings"), veh(T813, "30", "month"), veh(T813, "12", "year")];
+    const p = parseSnapshot(rawSnap(rawState({ vehicleTargets: list })), ctx());
+    expect(p.ok).toBe(true);
+    if (!p.ok) return;
+    expect(p.warnings).toEqual([]);
+    expect(p.value.state.vehicleTargets).toEqual([veh(F125, "2", "buildings"), veh(T813, "30", "month"), veh(T813, "12", "year")]);
+    const s = makeSnapshot(withVeh([{ ...veh(F125, "2", "buildings"), key: 1 } as VehicleTargetInput]), "A", ctx());
+    expect(s.state.vehicleTargets).toEqual([veh(F125, "2", "buildings")]);
+  });
+
+  it("снимок пишет vehicleTargets той же формы, что targets.v2.vehicles (лишние поля строк отбрасываются); версия формата — 1", () => {
+    const s = makeSnapshot(withVeh([{ ...veh(F125), key: 7 } as VehicleTargetInput]), "A", ctx());
+    expect(s.version).toBe(1);
+    expect(s.state.vehicleTargets).toEqual([veh(F125)]);
+    expect(JSON.parse(applySnapshot({}, s).targetsV2)).toMatchObject({ vehicles: [veh(F125)] });
+  });
+
+  it("круг: сохранить → экспорт → импорт → то же состояние (с техникой и recipe line:k)", () => {
+    const st = withVeh([veh(F125), veh(T813, "12", "year")]);
+    const a = makeSnapshot(st, "Техника", ctx());
+    const f = parseImportText(exportChainText(a), data, ctx());
+    expect(f.ok).toBe(true);
+    if (!f.ok) return;
+    expect(f.warnings).toEqual([]);
+    expect(f.value).toEqual([a]);
+    expect(f.value[0]!.state.recipe["line:vehicle"]).toBe("dlc3:production_vehicle");
+    const v = resolveSnapshotVehicles(catalog, f.value[0]!);
+    expect(v.warnings).toEqual([]);
+    expect(v.snapshot).toBe(f.value[0]);
+    // и пачкой
+    const b = parseImportText(exportBundleText([a]), data, ctx());
+    expect(b.ok && b.value).toEqual([a]);
+    // и через хранилище текущей цепочки
+    const { v1, targetsV2 } = applySnapshot({}, a);
+    expect(chainStateOf(v1, parseChain(targetsV2))).toEqual(a.state);
+  });
+
+  it("поле не список → badField: vehicleTargets, целей-техника нет", () => {
+    const p = parseSnapshot(rawSnap(rawState({ vehicleTargets: { model: F125 } })), ctx());
+    expect(p.ok && p.warnings).toEqual([{ kind: "badField", field: "vehicleTargets" }]);
+    expect(p.ok && p.value.state.vehicleTargets).toEqual([]);
+    expect(warningText({ kind: "badField", field: "vehicleTargets" }, data, "ru")).toBe("«Цели-техника»: неверное значение, взято по умолчанию");
+  });
+
+  it("неверные записи отбрасываются → badVehicleTargets: N; число в amount приводится к строке", () => {
+    const list = [veh(F125), { model: "", amount: "1", period: "month" }, { model: T813, amount: "1", period: "week" }, { model: T813, amount: true, period: "month" }, null, { model: T813, amount: 2, period: "year" }];
+    const p = parseSnapshot(rawSnap(rawState({ vehicleTargets: list })), ctx());
+    expect(p.ok).toBe(true);
+    if (!p.ok) return;
+    expect(p.warnings).toEqual([{ kind: "badVehicleTargets", count: 4 }]);
+    expect(p.value.state.vehicleTargets).toEqual([veh(F125), veh(T813, "2", "year")]);
+    expect(warningText(p.warnings[0]!, data, "ru")).toBe("неверных целей-техники: 4");
+  });
+
+  it("больше 10 → обрезка + tooManyVehicleTargets", () => {
+    const ids = catalog.vehicles.filter((v) => v.status === "ok").slice(0, 12).map((v) => v.id);
+    const p = parseSnapshot(rawSnap(rawState({ vehicleTargets: ids.map((id) => veh(id)) })), ctx());
+    expect(p.ok).toBe(true);
+    if (!p.ok) return;
+    expect(p.warnings).toEqual([{ kind: "tooManyVehicleTargets", max: 10 }]);
+    expect(p.value.state.vehicleTargets.map((v) => v.model)).toEqual(ids.slice(0, 10));
+    expect(warningText(p.warnings[0]!, data, "en")).toBe("more than 10 vehicle targets, the rest dropped");
+  });
+
+  it("неизвестная модель → удалена + unknownVehicle; «не считается» → остаётся + vehicleNotComputed", () => {
+    const st = withVeh([veh("vanilla:no_such_model"), veh(HORSE, "2"), veh(F125)]);
+    const r = checkVehicles(catalog, st);
+    expect(r.state.vehicleTargets).toEqual([veh(HORSE, "2"), veh(F125)]);
+    expect(r.state.targets).toEqual(st.targets);
+    expect(r.warnings).toEqual([
+      { kind: "unknownVehicle", model: "vanilla:no_such_model" },
+      { kind: "vehicleNotComputed", model: HORSE, codes: ["noFormula"] },
+    ]);
+    expect(warningText(r.warnings[0]!, data, "ru")).toBe("Модели vanilla:no_such_model нет в данных игры — цель удалена.");
+    expect(warningText(r.warnings[1]!, data, "ru", { name: () => "Автобус", reason: () => "гужевой транспорт: формулы расхода нет" })).toBe(
+      "Автобус: расход не известен (гужевой транспорт: формулы расхода нет), цель не учтена.",
+    );
+    // Сверка с данными игры (checkState) цели-технику не трогает: каталог — отдельно.
+    expect(resolveSnapshot(data, makeSnapshot(st, "A", ctx())).snapshot.state.vehicleTargets).toEqual(st.vehicleTargets);
+  });
+
+  it("цепочка только из техники: сохраняется и читается без цели по умолчанию; все модели неизвестны — цель по умолчанию + noTargets", () => {
+    const only = withVeh([veh(F125)], { targets: [] });
+    const a = makeSnapshot(only, "", ctx());
+    const p = parseSnapshot(roundTrip(a), ctx());
+    expect(p.ok && p.warnings).toEqual([]);
+    expect(p.ok && p.value.state.targets).toEqual([]);
+    const r = p.ok ? resolveSnapshot(data, p.value) : null;
+    expect(r?.warnings).toEqual([]);
+    expect(r?.snapshot.state.targets).toEqual([]);
+    expect(r?.snapshot.state.vehicleTargets).toEqual([veh(F125)]);
+    const gone = checkVehicles(catalog, withVeh([veh("vanilla:no_such_model")], { targets: [] }));
+    expect(gone.state.vehicleTargets).toEqual([]);
+    expect(gone.state.targets).toEqual([{ resource: "ecomponents", targetMode: "buildings", perDay: "10", buildings: "1" }]);
+    expect(gone.warnings.map((w) => w.kind)).toEqual(["unknownVehicle", "noTargets"]);
+    // Ни ресурсов, ни техники в файле — как раньше: цель по умолчанию + noTargets.
+    const none = parseSnapshot(rawSnap(rawState({ targets: [], vehicleTargets: [] })), ctx());
+    expect(none.ok && none.warnings).toEqual([{ kind: "noTargets" }]);
+  });
+
+  it("«изменено» видит смену количества, периода, модели и порядка; то же — не изменено", () => {
+    const saved = makeSnapshot(withVeh([veh(F125), veh(T813, "1")]), "A", ctx()).state;
+    const cur = (vs: VehicleTargetInput[]) => withVeh(vs);
+    expect(isChainModified(cur([veh(F125), veh(T813, "1")]), saved)).toBe(false);
+    expect(isChainModified(cur([veh(F125, "31"), veh(T813, "1")]), saved)).toBe(true);
+    expect(isChainModified(cur([veh(F125, "30", "year"), veh(T813, "1")]), saved)).toBe(true);
+    expect(isChainModified(cur([veh(HORSE), veh(T813, "1")]), saved)).toBe(true);
+    expect(isChainModified(cur([veh(T813, "1"), veh(F125)]), saved)).toBe(true);
+    expect(isChainModified(cur([veh(F125)]), saved)).toBe(true);
+    // Снимок 2.1.0 (поля нет) и текущее состояние без техники — не изменено.
+    const old = { ...state() } as Partial<ChainSnapshotState>;
+    delete old.vehicleTargets;
+    expect(isChainModified(state(), old as ChainSnapshotState)).toBe(false);
+  });
+
+  it("имя по умолчанию: названия целей-ресурсов, затем моделей, через «, »; только техника — модели", () => {
+    expect(defaultChainName(data, [{ resource: "steel" }], "ru", ["Ф-125П", "Т-813"])).toBe("Сталь, Ф-125П, Т-813");
+    expect(defaultChainName(data, [], "ru", ["Ф-125П"])).toBe("Ф-125П");
+    expect(defaultChainName(data, [{ resource: "steel" }, { resource: "ecomponents" }], "ru", ["Ф-125П", "Т-813 6х6 (бортовой)"])).toBe("Сталь, Электродетали, Ф-125П, Т-813 6х6…");
+  });
+});
+
+describe("заголовки предупреждений загрузки", () => {
+  const ws = [
+    { kind: "unknownVehicle", model: "a" },
+    { kind: "vehicleNotComputed", model: "b" },
+    { kind: "tooManyVehicleTargets", max: 3 },
+  ] as const;
+  for (const [name, t] of [["ru", ru], ["en", en]] as const) {
+    it(`${name}: «не считается» — под своим заголовком, не под «отброшено»`, () => {
+      const items = groupedWarningItems(ws, t, (w) => w.kind);
+      expect(items).toEqual([t.chainsWarnTitle, "unknownVehicle", "tooManyVehicleTargets", t.chainsKeptTitle, "vehicleNotComputed"]);
+      expect(t.chainsKeptTitle).not.toBe(t.chainsWarnTitle);
+    });
+  }
+  it("пустая группа — без заголовка", () => {
+    expect(groupedWarningItems([{ kind: "vehicleNotComputed", model: "b" }], ru, () => "x")).toEqual([ru.chainsKeptTitle, "x"]);
+    expect(groupedWarningItems([{ kind: "unknownVehicle", model: "a" }], ru, () => "x")).toEqual([ru.chainsWarnTitle, "x"]);
   });
 });

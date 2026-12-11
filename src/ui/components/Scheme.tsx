@@ -9,9 +9,12 @@ import { connected, sankeyModel, type SankeyModel } from "../sankey";
 import { LABEL_GAP, labelLimits, layoutSankey, MIN_SCHEME_HEIGHT, NARROW_WIDTH, NODE_WIDTH, type LabelNode, type LaidLink, type LaidNode } from "../sankeyLayout";
 import { fitText, textWidth, wrapText } from "../textWidth";
 import type { BuildingNameMode } from "../settings";
+import type { VehicleCard } from "../vehicleCard";
+import { massText, type VehicleOutput } from "../vehicleOutput";
 import type { BuildingCard } from "../viewModel";
 import { BuildingCardView } from "./Cards";
 import { useHoverCard } from "./HoverCard";
+import { VehicleCardView } from "./VehicleCard";
 
 /** Размер контейнера до первого замера (и при отрисовке в строку в тестах). */
 const DEFAULT_SIZE: SchemeSize = { width: 960, height: 640, narrow: false };
@@ -45,6 +48,16 @@ interface Ctx {
   nodeById: Map<string, LaidNode>;
   /** Ресурсы, у которых весь спрос покрыт запасом (узел isStock): подпись «своё, ветка не строится». */
   branchOff: ReadonlySet<string>;
+  /** Цели-техника: модель → название, иконка, «30 шт/мес», подпись ленты. */
+  vehicles?: ReadonlyMap<string, VehicleOutput>;
+  /** Карточка модели (VehicleCardView); нет каталога — нет карточки. */
+  vehicleCard?: (model: string) => VehicleCard | null;
+}
+
+/** Цели-техника на схеме: выпуск моделей (vehicleOutputs) и карточка модели. */
+export interface SchemeVehicles {
+  outputs: readonly VehicleOutput[];
+  card?: (model: string) => VehicleCard | null;
 }
 
 /** Подпись узла «Уже есть»: «уже есть» или «своё, ветка не строится» (ветка входов не строится). */
@@ -67,6 +80,7 @@ function nodeName(c: Ctx, n: LaidNode): string {
     case "stock":
       return `${r} (${stockLabel(c, n.resource)})`;
     case "target":
+      if (n.model !== undefined) return `${c.vehicles?.get(n.model)?.name ?? n.model} (${c.t.schemeTarget})`;
       return `${r} (${c.t.schemeTarget})`;
     case "surplus":
       return `${r} (${c.t.schemeSurplus})`;
@@ -78,6 +92,7 @@ function nodeName(c: Ctx, n: LaidNode): string {
 function iconOf(c: Ctx, n: LaidNode): string | undefined {
   if (n.kind === "building") return c.data.buildings[n.buildingId!]?.icon;
   if (n.kind === "workersWater") return c.data.uiIcons?.workers;
+  if (n.model !== undefined) return c.vehicles?.get(n.model)?.icon;
   return n.resource ? c.data.resources[n.resource]?.icon : undefined;
 }
 
@@ -95,7 +110,7 @@ export interface NodeLines {
 }
 
 /** Опции подписи: язык и данные, «Название здания», схема развёрнута (загрузка — строкой под названием). */
-type LineCtx = Pick<Ctx, "t" | "lang" | "data" | "labels" | "nameMode" | "expanded"> & Partial<Pick<Ctx, "branchOff">>;
+type LineCtx = Pick<Ctx, "t" | "lang" | "data" | "labels" | "nameMode" | "expanded"> & Partial<Pick<Ctx, "branchOff" | "vehicles">>;
 
 const loadText = (c: Pick<Ctx, "t" | "lang">, load: number | undefined) =>
   (load ?? 1) < FULL_LOAD ? fill(c.t.outputLoad, { value: formatPercent(load ?? 0, c.lang) }) : undefined;
@@ -124,8 +139,14 @@ export function nodeLines(c: LineCtx, n: LabelNode): NodeLines {
       };
     case "stock":
       return { name: r, sub: `${stockLabel(c, n.resource)} · ${valueText(c, n.resource, n.outPerDay)}`, subShort: valueText(c, n.resource, n.outPerDay) };
-    case "target":
+    case "target": {
+      // Цель-техника: «30 шт/мес» (в периоде цели) и название модели с меткой DLC.
+      if (n.model !== undefined) {
+        const v = c.vehicles?.get(n.model);
+        return { head: v?.amount ?? valueText(c, n.resource, n.inPerDay), name: v?.name ?? n.model, ...(v?.dlc ? { badges: { recycling: false, dlc: badgeTexts(c.t, { dlc: v.dlc }).join(" · ") } } : {}) };
+      }
       return { head: valueText(c, n.resource, n.inPerDay), name: r };
+    }
     case "surplus":
       return { name: r, sub: `${c.t.schemeSurplus} · ${valueText(c, n.resource, n.inPerDay)}`, subShort: valueText(c, n.resource, n.inPerDay) };
     case "workersWater":
@@ -250,7 +271,9 @@ function NodeCard({ c, n }: { c: Ctx; n: LaidNode }) {
         {href ? <img class="icon" src={import.meta.env.BASE_URL + href} width={48} height={48} alt="" /> : null}
         <strong>{nodeName(c, n)}</strong>
       </div>
-      <p class="hcard-row num">{n.kind === "raw" || n.kind === "import" || n.kind === "stock" ? valueText(c, n.resource, n.outPerDay) : valueText(c, n.resource, n.inPerDay)}</p>
+      <p class="hcard-row num">
+        {n.model !== undefined ? (c.vehicles?.get(n.model)?.linkText ?? "") : n.kind === "raw" || n.kind === "import" || n.kind === "stock" ? valueText(c, n.resource, n.outPerDay) : valueText(c, n.resource, n.inPerDay)}
+      </p>
     </div>
   );
 }
@@ -259,7 +282,8 @@ function SchemeNode(props: { c: Ctx; n: LaidNode; lines: NodeLines; maxLabel: nu
   const { c, n, icon, dim, selected, onSelect } = props;
   const card = n.kind === "building" ? c.cards[n.buildingId!] : undefined;
   const load = n.kind === "building" ? loadText(c, n.load) : undefined;
-  const hc = useHoverCard(() => (card ? <BuildingCardView t={c.t} c={card} load={load} /> : <NodeCard c={c} n={n} />));
+  const vcard = n.model !== undefined ? c.vehicleCard?.(n.model) : undefined;
+  const hc = useHoverCard(() => (card ? <BuildingCardView t={c.t} c={card} load={load} /> : vcard ? <VehicleCardView t={c.t} c={vcard} /> : <NodeCard c={c} n={n} />));
   const label = fitLabel(props.lines, props.maxLabel);
   const h = n.by1 - n.by0;
   const cx = n.x0 + NODE_WIDTH / 2;
@@ -339,19 +363,28 @@ function SchemeNode(props: { c: Ctx; n: LaidNode; lines: NodeLines; maxLabel: nu
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
+/** Значение ленты: у ленты «линия → техника» — «≈ 0,99 шт/сут (30 шт/мес)», у остальных — поток с единицей. */
+function linkValue(c: Pick<Ctx, "t" | "lang" | "data" | "vehicles">, l: Pick<LaidLink, "resource" | "perDay" | "vehicle">): string {
+  if (l.vehicle) return c.vehicles?.get(l.vehicle.model)?.linkText ?? valueText(c, l.resource, l.perDay);
+  return valueText(c, l.resource, l.perDay);
+}
+
 function SchemeLink({ c, l, flow, dim, on }: { c: Ctx; l: LaidLink; flow: FlowClass; dim: boolean; on: boolean }) {
   const from = c.nodeById.get(l.source);
   const to = c.nodeById.get(l.target);
-  const name = resourceName(c.data, l.resource, c.lang);
+  const v = l.vehicle ? c.vehicles?.get(l.vehicle.model) : undefined;
+  const name = l.vehicle ? (v?.name ?? l.vehicle.model) : resourceName(c.data, l.resource, c.lang);
+  const icon = l.vehicle ? v?.icon : c.data.resources[l.resource]?.icon;
   const route = `${from ? nodeName(c, from) : l.source} → ${to ? nodeName(c, to) : l.target}`;
   const hc = useHoverCard(
     () => (
       <div class="hcard-body">
         <div class="hcard-head">
-          {c.data.resources[l.resource]?.icon && <img class="icon" src={import.meta.env.BASE_URL + c.data.resources[l.resource]!.icon} width={32} height={32} alt="" />}
+          {icon && <img class="icon" src={import.meta.env.BASE_URL + icon} width={32} height={32} alt="" />}
           <strong>{name}</strong>
         </div>
-        <p class="hcard-row num">{valueText(c, l.resource, l.perDay)}</p>
+        <p class="hcard-row num">{linkValue(c, l)}</p>
+        {l.vehicle && <p class="hcard-sub">{fill(c.t.schemeVehicleWidth, { value: massText(l.vehicle.massPerDay, c.lang) })}</p>}
         <p class="hcard-sub">{route}</p>
       </div>
     ),
@@ -384,9 +417,11 @@ export interface SchemeProps {
   onShowWater: (v: boolean) => void;
   /** Размер до первого замера (отрисовка в строку в тестах); narrow по умолчанию — ширина < 900 px. */
   initialSize?: { width: number; height: number; narrow?: boolean };
+  /** Цели-техника: подписи узлов и лент, карточка модели. */
+  vehicles?: SchemeVehicles;
 }
 
-export function Scheme({ t, lang, data, result, cards, nameMode, showWater, onShowWater, initialSize }: SchemeProps) {
+export function Scheme({ t, lang, data, result, cards, nameMode, showWater, onShowWater, initialSize, vehicles }: SchemeProps) {
   const uid = useId();
   const wrap = useRef<HTMLDivElement>(null);
   const expandBtn = useRef<HTMLButtonElement>(null);
@@ -431,9 +466,10 @@ export function Scheme({ t, lang, data, result, cards, nameMode, showWater, onSh
 
   const model: SankeyModel = useMemo(() => sankeyModel(result, data, { showWater }), [result, data, showWater]);
   const labels = useMemo(() => buildingLabels(data, lang), [data, lang]);
+  const vehMap = useMemo(() => new Map((vehicles?.outputs ?? []).map((v) => [v.model, v])), [vehicles?.outputs]);
   const layout = useMemo(
-    () => layoutSankey(model, size.width, size.height, size.narrow, (n) => labelWidth(nodeLines({ t, lang, data, labels, nameMode, expanded }, n))),
-    [model, size, t, lang, data, labels, nameMode, expanded],
+    () => layoutSankey(model, size.width, size.height, size.narrow, (n) => labelWidth(nodeLines({ t, lang, data, labels, nameMode, expanded, vehicles: vehMap }, n))),
+    [model, size, t, lang, data, labels, nameMode, expanded, vehMap],
   );
   const groupOf = useMemo(() => {
     const m = new Map<string, ResourceGroup>();
@@ -483,7 +519,7 @@ export function Scheme({ t, lang, data, result, cards, nameMode, showWater, onSh
 
   const nodeById = new Map(layout.nodes.map((n) => [n.id, n]));
   const branchOff = useMemo(() => new Set(Object.values(result.nodes).filter((n) => n.isStock).map((n) => n.resource)), [result]);
-  const c: Ctx = { t, lang, data, labels, cards, nameMode, expanded, height: layout.height, nodeById, branchOff };
+  const c: Ctx = { t, lang, data, labels, cards, nameMode, expanded, height: layout.height, nodeById, branchOff, vehicles: vehMap, ...(vehicles?.card ? { vehicleCard: vehicles.card } : {}) };
   const hi = selected !== null ? connected(layout, selected) : null;
   const flowOf = (l: LaidLink): FlowClass => (l.unit === "m3" ? "water" : (groupOf.get(l.resource) ?? "intermediate"));
   const buildingsShown = layout.nodes.reduce((s, n) => s + (n.kind === "building" ? (n.built ?? 0) : 0), 0);
@@ -543,7 +579,7 @@ export function Scheme({ t, lang, data, result, cards, nameMode, showWater, onSh
           const to = nodeById.get(l.target);
           return (
             <li key={l.index}>
-              {resourceName(data, l.resource, lang)}: {from ? nodeName(c, from) : l.source} → {to ? nodeName(c, to) : l.target}, {valueText(c, l.resource, l.perDay)}
+              {l.vehicle ? (vehMap.get(l.vehicle.model)?.name ?? l.vehicle.model) : resourceName(data, l.resource, lang)}: {from ? nodeName(c, from) : l.source} → {to ? nodeName(c, to) : l.target}, {linkValue(c, l)}
             </li>
           );
         })}

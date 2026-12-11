@@ -56,7 +56,7 @@ describe("отрисовка «≥» в итоге электричества", 
     expect(s).toMatch(/<span class="card-value">≥ \d/);
     expect(s).toMatch(/<span class="card-note">≥ [0-9,.\s]+ \S+<\/span>/);
     expect(s).toContain(` ${ru.summaryPowerMWhUnit}</span>`);
-    expect(s).toContain(ru.summaryPowerHint);
+    expect(s).toContain(ru.powerMinNote);
   });
 
   it("«≥» и без сырья, и с ним; легенды оценки нет", () => {

@@ -1,0 +1,110 @@
+{
+  "_comment": "Формулы расхода на штуку техники (SPEC, «Техника: расход на штуку»). Пара [a, b]: a × P (кВт) + b × W (т), суммы по единицам модели. Сборка кладёт файл в vehicles.json → costModel; уточнение формул меняет только его. Статус группы: confirmed (подтверждено карточками), hypothesis, unknown (формулы не заданы — модель «не считается»). Группа может брать формулы у другой: like (всегда) или likeByTraction (по виду тяги модели). Модель ok, только если формулы её группы confirmed и открытых причин нет.",
+  "rounding": { "rule": "belowTen2sig_aboveTenFloor", "arithmetic": "float32 для коэффициентов и входов, сумма и произведение в двойной точности, результат float32" },
+  "yearRule": {
+    "from": 1945,
+    "resources": ["plastics", "eletronics"],
+    "status": "confirmed",
+    "note": "M-36 (HY), замеры 2026-12-07 и 2026-12-09: пластик и электроника считаются только по единицам с первым годом $AVAILABLE ≥ Y0; единица без $AVAILABLE вклада не даёт. Ж/д: Y0 = 1945 точно (KSB 36, 1944 — нет; RH 3069, 1945 — есть). Остальные группы сходятся при 1945, но замеры дают только интервал (y0Range [a, b]: a — первый год без замера после последней единицы без пластика, b — первый год с пластиком; неопределённы единицы с a ≤ from < b): единицы с from внутри интервала — причина yearThreshold. Суда: Y0 ∈ (1929; 1953] (2026-12-10, S-80: Cherkessiya / Abchazja 1929 — без пластика, мод Reefer 509 1953 — с пластиком) → [1930, 1953]"
+  },
+  "defaultUnitWeight": { "value": 15, "status": "confirmed", "note": "M-07: масса единицы без $MOVEMENT_EMPTY_WEIGHT — 15 т (тендеры P36 и Su 250, вагон MUV 69; W на карточке = ΣW с этими 15)" },
+  "weightAtof": { "enabled": true, "status": "confirmed", "note": "M-38: масса-строка «32,5» читается как atof — 32 (карточка Metro 81-717: 96 т = 3 × 32)" },
+  "wagonPower": { "excluded": true, "status": "confirmed", "note": "HP: $MOVEMENT_POWER_KW единиц $TYPE RAIL_VAGON в расход не входит (W и C входят); на карточке «Moc silnika» — полная сумма (Metro londyńskie: 790 на карточке, 360 в расходе)" },
+  "groups": {
+    "road": {
+      "status": "confirmed",
+      "points": "11 моделей, дорожные (12-07: 8, 12-09: Zawrat, Chauss AP, Skd 706R); МК E512: игра 0.8, расчёт 0.84 — известное расхождение, карточка обрезана",
+      "y0Range": [1943, 1945],
+      "workDays": [0.65, 55],
+      "steel": [0.005, 0.85],
+      "plastics": [0, 0.04],
+      "mcomponents": [0.0045, 0.06],
+      "ecomponents": [0.0005, 0.01],
+      "fabric": { "perSeat": 0.0035, "flat": 0.005 }
+    },
+    "railWagon": {
+      "status": "confirmed",
+      "points": "3 вагона",
+      "y0Range": [1945, 1945],
+      "workDays": [0.25, 45],
+      "steel": [0.005, 0.85],
+      "plastics": [0, 0.04],
+      "mcomponents": [0.0035, 0.06],
+      "ecomponents": [0.0025, 0.01],
+      "fabric": { "perSeat": 0.0035, "flat": 0.005 }
+    },
+    "railE": {
+      "status": "confirmed",
+      "points": "3 электровоза, ЭР2, ER1, ET 40, 4 трамвая, 3 метро, EN80",
+      "y0Range": [1945, 1945],
+      "workDays": [0.25, 45],
+      "steel": [0.005, 0.85],
+      "plastics": [0, 0.04],
+      "mcomponents": [0.0035, 0.06],
+      "ecomponents": [0.0025, 0.01],
+      "fabric": { "perSeat": 0.0035, "flat": 0.005 }
+    },
+    "railD": {
+      "status": "confirmed",
+      "points": "3 дизеля 12-07, RSD-1, D1, MV 853, MUV 69",
+      "note": "M-11 закрыт: сталь 0.006P + 0.85W. ЭК 0.0006P — середина допустимого диапазона, новые точки его не сузили до формулы (остатков нет)",
+      "y0Range": [1945, 1945],
+      "workDays": [0.25, 45],
+      "steel": [0.006, 0.85],
+      "plastics": [0, 0.04],
+      "mcomponents": [0.0065, 0.06],
+      "ecomponents": [0.0006, 0.01],
+      "fabric": { "perSeat": 0.0035, "flat": 0.005 }
+    },
+    "steam": {
+      "status": "confirmed",
+      "points": "11 моделей 12-09: Br80, Br81, IS, Pm3, 9P, Komarek, TKh48, Ty45, SO, P36, Su 250",
+      "note": "M-11, M-07: как у дизеля (сталь 0.006P + 0.85W); P и W — по составу «паровоз + тендер»; тендер без W — 15 т; ткань 0.005 на единицу состава",
+      "y0Range": [1945, 1945],
+      "workDays": [0.25, 45],
+      "steel": [0.006, 0.85],
+      "plastics": [0, 0.04],
+      "mcomponents": [0.0065, 0.06],
+      "ecomponents": [0.0006, 0.01],
+      "fabric": { "perSeat": 0.0035, "flat": 0.005 }
+    },
+    "ship": {
+      "status": "confirmed",
+      "points": "5 грузовых моделей 12-07; 2026-12-10 — Zvezda (1923), Cherkessiya и Abchazja (1929): пластика нет; мод Reefer 509 (1953): есть",
+      "y0Range": [1930, 1953],
+      "workDays": [0.1, 25],
+      "steel": [0.006, 0.5],
+      "plastics": [0, 0.01],
+      "mcomponents": [0.0065, 0.06],
+      "ecomponents": [0.0001, 0.005],
+      "fabric": { "perSeat": null, "flat": 0.002 }
+    },
+    "shipPassenger": {
+      "status": "confirmed",
+      "like": "ship",
+      "points": "S.S. Northland, Express-9",
+      "note": "формулы грузового судна; ткань пассажирских — C × 0.0035 (у грузовых — 0.002 на единицу)",
+      "fabric": { "perSeat": 0.0035, "flat": 0.002 }
+    },
+    "air": {
+      "status": "confirmed",
+      "points": "5 моделей 12-07 и 14 моделей 12-09 (самолёты, вертолёты)",
+      "y0Range": [1934, 1947],
+      "workDays": [0.15, 175],
+      "steel": [0, 0.05],
+      "aluminium": [0, 0.75],
+      "plastics": [0, 0.015],
+      "mcomponents": [0.0007, 0.17],
+      "ecomponents": [0.00008, 0.035],
+      "eletronics": [0.00002, 0.015],
+      "fabric": { "perSeat": null, "flat": 0.004 }
+    },
+    "tram": { "status": "confirmed", "like": "railE", "points": "RH 3069 + прицеп, KM, Tatra T3, KSB 36 + прицеп", "note": "трамваи — электрическая тяга (формулы railE)" },
+    "metro": { "status": "confirmed", "like": "railE", "points": "Metro londyńskie, 81-717, Astra IVA", "note": "формулы railE; P вагонов (RAIL_VAGON) не входит (HP), масса «32,5» — atof" },
+    "motorvagon": { "status": "confirmed", "likeByTraction": { "E": "railE", "D": "railD", "S": "steam" }, "points": "MV 853 (D), Komarek (S)", "note": "по виду тяги" },
+    "trainset": { "status": "confirmed", "likeByTraction": { "E": "railE", "D": "railD", "S": "steam" }, "points": "ЭР2, ER1, EN80 (E), D1 (D)", "note": "по виду тяги; расход — суммы по единицам состава" },
+    "track": { "status": "confirmed", "likeByTraction": { "E": "railE", "D": "railD", "S": "steam" }, "points": "9P (S), MUV 69 (D)", "note": "путевая техника — по виду тяги" },
+    "horse": { "status": "unknown", "note": "гужевой транспорт: P нет, не проверено" },
+    "railUnknown": { "status": "unknown", "note": "вид тяги не определён (M-12)" }
+  }
+}

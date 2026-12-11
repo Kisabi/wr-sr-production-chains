@@ -15,6 +15,15 @@ import {
   setOverride,
   switchMode,
   type TargetInput,
+  defaultVehicleTarget,
+  MAX_VEHICLE_TARGETS,
+  mergeVehicleTargets,
+  parseVehicleTarget,
+  parseVehicleTargets,
+  vehicleAmount,
+  pruneUnknownVehicles,
+  vehiclePerDay,
+  type VehicleTargetInput,
 } from "../src/ui/targets";
 
 const T = (resource: string, extra: Partial<TargetInput> = {}): TargetInput => ({ ...defaultTarget(resource), ...extra });
@@ -163,5 +172,115 @@ describe("слияние целей с одним ресурсом (S-15)", () =
   it("сохраняется уже одна строка", () => {
     const merged = mergeDuplicateTargets([tg(1, "steel", "buildings", "1"), tg(2, "steel", "buildings", "1")], out);
     expect(JSON.parse(serializeChain(merged, {})).targets).toEqual([{ resource: "steel", targetMode: "buildings", perDay: "10", buildings: "2" }]);
+  });
+});
+
+// Цели-техника в targets.v2 (этап «Техника», шаг 4, этап 3; план 2.2.0, п. 5).
+describe("targets.v2: поле vehicles", () => {
+  const V = (model: string, amount = "1", period: "month" | "year" = "month"): VehicleTargetInput => ({ model, amount, period });
+
+  it("без поля — как раньше: vehicles нет, запись без поля", () => {
+    const st = parseChain(JSON.stringify({ targets: [T("steel")], recipe: {} }));
+    expect(st.vehicles).toBeUndefined();
+    expect(serializeChain([T("steel")], {})).not.toContain("vehicles");
+    expect(serializeChain([T("steel")], {}, {}, {}, [])).not.toContain("vehicles");
+  });
+
+  it("с полем: круговая запись; лишние поля (key) не пишутся; число в amount → строка", () => {
+    const vs = [V("vanilla:personal_f125", "30"), V("vanilla:an12", "2.5", "year")];
+    const raw = serializeChain([T("steel")], {}, {}, {}, vs.map((v, key) => ({ ...v, key })));
+    expect(raw).not.toContain("key");
+    expect(parseChain(raw).vehicles).toEqual(vs);
+    expect(parseVehicleTargets([{ model: "a", amount: 3, period: "year" }])).toEqual([V("a", "3", "year")]);
+  });
+
+  it("неверные записи отбрасываются: нет model, period не из двух, amount не строка и не число; не список → []", () => {
+    const list = [null, 5, { amount: "1", period: "month" }, { model: "", amount: "1", period: "month" }, { model: "a", amount: "1", period: "week" }, { model: "b", amount: true, period: "month" }, { model: "c", amount: Infinity, period: "year" }, V("ok")];
+    expect(parseVehicleTargets(list)).toEqual([V("ok")]);
+    expect(parseVehicleTargets("x")).toEqual([]);
+    expect(parseVehicleTargets({ model: "a" })).toEqual([]);
+    expect(parseVehicleTarget({ model: "a", amount: "", period: "month" })).toEqual(V("a", ""));
+  });
+
+  it("больше 10 — обрезка (отдельно от 10 целей-ресурсов)", () => {
+    const raw = JSON.stringify({ targets: Array.from({ length: 10 }, (_, i) => T(`r${i}`)), vehicles: Array.from({ length: 12 }, (_, i) => V(`m${i}`)) });
+    const st = parseChain(raw);
+    expect(st.targets).toHaveLength(MAX_TARGETS);
+    expect(st.vehicles).toHaveLength(MAX_VEHICLE_TARGETS);
+    expect(st.vehicles![9]!.model).toBe("m9");
+  });
+
+  it("цепочка только из техники: целей-ресурсов нет; нет ни тех, ни других — цель по умолчанию", () => {
+    expect(parseChain(JSON.stringify({ targets: [], vehicles: [V("a")] }))).toMatchObject({ targets: [], vehicles: [V("a")] });
+    expect(parseChain(JSON.stringify({ targets: [], vehicles: [{ model: "a" }] }))).toEqual({ targets: [defaultTarget()], recipe: {}, exactLoad: {}, modes: {} });
+  });
+
+  it("количество: пусто, ≤ 0, не число → null; запятая допустима; период → шт/сут", () => {
+    for (const amount of ["", " ", "0", "-1", "abc", "1e400"]) expect(vehiclePerDay(V("a", amount)), amount).toBeNull();
+    expect(vehiclePerDay(V("a", "30"))).toBeCloseTo(30 / (365 / 12), 12);
+    expect(vehiclePerDay(V("a", "0,5", "year"))).toBeCloseTo(0.5 / 365, 12);
+  });
+
+  it("слияние одинаковых моделей: в первую строку (её место и период), сумма в шт/сут", () => {
+    const a = { ...V("f125", "12", "year"), key: 1 };
+    const b = { ...V("t813", "1"), key: 2 };
+    const c = { ...V("f125", "1", "month"), key: 3 };
+    const merged = mergeVehicleTargets([a, b, c]);
+    expect(merged.map((x) => x.key)).toEqual([1, 2]);
+    // 12 в год + 1 в месяц = 12 + 12 = 24 в год.
+    expect(merged[0]).toEqual({ ...a, amount: "24" });
+    // Повторов нет — тот же массив.
+    const list = [a, b];
+    expect(mergeVehicleTargets(list)).toBe(list);
+    // Неверный ввод повтора ничего не добавляет; неверна первая — берётся значение повтора (в период первой).
+    expect(mergeVehicleTargets([a, { ...c, amount: "x" }])).toEqual([a]);
+    expect(mergeVehicleTargets([{ ...a, amount: "" }, c])).toEqual([{ ...a, amount: "12" }]);
+  });
+
+  it("сверка с каталогом: нет модели → строка удаляется, id в unknown; есть — тот же массив", () => {
+    const list = [V("a"), V("gone"), V("b")];
+    const r = pruneUnknownVehicles(list, (id) => id !== "gone");
+    expect(r).toEqual({ list: [V("a"), V("b")], unknown: ["gone"] });
+    const same = pruneUnknownVehicles(list, () => true);
+    expect(same.list).toBe(list);
+    expect(same.unknown).toEqual([]);
+  });
+
+  it("новая цель-техника — 1 шт в месяц", () => {
+    expect(defaultVehicleTarget("x")).toEqual({ model: "x", amount: "1", period: "month" });
+  });
+});
+
+describe("цель-техника: режим «зданий»", () => {
+  const B = (model: string, amount: string): VehicleTargetInput => ({ model, amount, period: "buildings" });
+  it("запись с period buildings читается; старые month / year — без изменений", () => {
+    expect(parseVehicleTarget({ model: "a", amount: "2", period: "buildings" })).toEqual(B("a", "2"));
+    expect(parseVehicleTarget({ model: "a", amount: "2", period: "month" })).toEqual({ model: "a", amount: "2", period: "month" });
+    expect(parseVehicleTarget({ model: "a", amount: "2", period: "week" })).toBeNull();
+  });
+  it("число линий — целое ≥ 1", () => {
+    expect(vehicleAmount(B("a", "3"))).toBe(3);
+    expect(vehicleAmount(B("a", "1,5"))).toBeNull();
+    expect(vehicleAmount(B("a", "0.5"))).toBeNull();
+    expect(vehicleAmount(B("a", "0"))).toBeNull();
+    expect(vehicleAmount({ amount: "1,5", period: "month" })).toBe(1.5);
+  });
+  it("шт/сут = N × темп одной линии; темп не известен → 0 (цель не входит в расчёт), неверный ввод → null", () => {
+    expect(vehiclePerDay(B("a", "3"), 4.5)).toBeCloseTo(13.5, 12);
+    expect(vehiclePerDay(B("a", "3"), null)).toBe(0);
+    expect(vehiclePerDay(B("a", "x"), 4.5)).toBeNull();
+    expect(vehiclePerDay(B("a", "2.5"), 4.5)).toBeNull();
+  });
+  it("слияние: линии суммируются; смесь с периодом — через темп, линий вверх до целого", () => {
+    const pace = () => 4;
+    expect(mergeVehicleTargets([B("a", "2"), B("a", "3")], pace)).toEqual([B("a", "5")]);
+    // 2 линии + 1 шт/мес (≈ 0,0329 шт/сут) → 8,0329 / 4 → 3 линии
+    expect(mergeVehicleTargets([B("a", "2"), { model: "a", amount: "1", period: "month" }], pace)).toEqual([B("a", "3")]);
+    // период + линии: 1 шт/мес + 1 линия (4 шт/сут = 121,7 шт/мес)
+    const m = mergeVehicleTargets([{ model: "a", amount: "1", period: "month" }, B("a", "1")], pace);
+    expect(m).toHaveLength(1);
+    expect(Number(m[0]!.amount)).toBeCloseTo(1 + 4 / (12 / 365), 3);
+    // темп не известен: линии в смеси ничего не добавляют
+    expect(mergeVehicleTargets([B("a", "2"), { model: "a", amount: "1", period: "month" }])).toEqual([B("a", "2")]);
   });
 });

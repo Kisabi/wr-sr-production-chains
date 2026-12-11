@@ -1,7 +1,7 @@
 // M5b.2: выпуск одного здания, группы ресурсов, настройки, цель «зданий | т/день».
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { calculateChain, outputPerBuilding, producersOf, selectedProducer, type GameData } from "../src/core";
+import { calculateChain, isLineResource, outputPerBuilding, producersOf, selectedProducer, type GameData } from "../src/core";
 import { resourceGroups } from "../src/ui/resourceGroups";
 import { emptySettings, machineSettingsRows, parseSettings, producerChoices, sanitizeSettings, setRecipe, settingsChanged } from "../src/ui/settings";
 import { parseSaved } from "../src/ui/storage";
@@ -59,7 +59,8 @@ describe("resourceGroups", () => {
   it("только ресурсы с производителем, без повторов", () => {
     expect(new Set(all).size).toBe(all.length);
     for (const r of all) expect(producersOf(data, r).length, r).toBeGreaterThan(0);
-    const withProducer = Object.keys(data.resources).filter((r) => producersOf(data, r).length > 0);
+    // Трудодни линий (line:*) — производитель есть (линия), но в сетке выбора цели их нет.
+    const withProducer = Object.keys(data.resources).filter((r) => !isLineResource(r) && producersOf(data, r).length > 0);
     expect(all.sort()).toEqual(withProducer.sort());
   });
 

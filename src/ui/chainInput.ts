@@ -1,6 +1,6 @@
 // Вход расчёта цепочки из состояния интерфейса. Общий для сайта (App) и консоли (scripts/chain.ts):
 // умолчания живут в storage.ts (DEFAULT_*) и settings.ts (emptySettings), здесь их нет.
-import type { ChainInput, ChainResult, Deposits } from "../core";
+import type { ChainInput, ChainResult, Deposits, LineWasteModel, VehicleDemand } from "../core";
 import { DEFAULT_EXACT_LOAD, DEFAULT_EXCLUDE_RAW, DEFAULT_EXCLUDE_TREATMENT_CHEMICALS } from "./storage";
 import { waterOptions, type Settings } from "./settings";
 import { modesToInput, type ResourceModes } from "./targets";
@@ -22,6 +22,10 @@ export interface ChainInputState {
   modes?: ResourceModes;
   /** «Уже есть» из статистики сохранения (statsLayer): действует под ручными записями; нет — автозаполнение выключено. */
   stats?: Readonly<Record<string, number>>;
+  /** Цели-техника, уже разобранные по каталогу (resolveVehicleTargets); нет — без техники. Сайт пока не передаёт (этап 3). */
+  vehicles?: VehicleDemand[];
+  /** Модель мусора линий (vehicles.json → lineWaste). */
+  lineWaste?: LineWasteModel;
 }
 
 /** Нет поля — умолчание сайта. */
@@ -43,6 +47,8 @@ export function buildChainInput(s: ChainInputState): ChainInput {
     deposits: s.deposits,
     modsInAuto: s.settings.modsInAuto,
     horseInAuto: s.settings.horseInAuto,
+    ...(s.vehicles ? { vehicles: s.vehicles } : {}),
+    ...(s.lineWaste ? { lineWaste: s.lineWaste } : {}),
   };
 }
 
@@ -50,6 +56,7 @@ export function buildChainInput(s: ChainInputState): ChainInput {
  * Вход расчёта для «Не учтено × N»: те же параметры без режимов и статистики (у всех ресурсов «Производить»), а производители
  * закреплены такими, какими их выбрал основной расчёт. Иначе автовыбор при другом спросе мог бы взять другое здание, и замена
  * здания выглядела бы как выпадение. Ресурсы, которых в основном расчёте нет (их ветка не строится), выбираются как обычно.
+ * Цели-техника (vehicles) остаются те же: линии и их материалы в «Не строятся» не попадают.
  */
 export function baselineInput(s: ChainInputState, result: ChainResult): ChainInput {
   const pinned: Record<string, string> = {};

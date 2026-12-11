@@ -1,0 +1,27 @@
+{
+  "_comment": "Производственные линии техники (SPEC, «Темп производственных линий», «Линии и группы техники»). Линии находятся в ini по $TYPE_PRODUCTION_LINE и $SUBTYPE_*: subtypes сопоставляет подтип виду линии; подтип вне списка (ракетные цехи ROCKET_*, гужевые мастерские HORSE_*) и $OBSOLETE в охват не входят. Группы техники вида — по окнам линий vanilla (фильтр «Filtruj wg rodzaju», автор 2026-12-10); groups — ключи costModel.groups. outOfScope — группа строится на линии, но формул расхода нет. Линии dlc3 (ES) — по аналогии с vanilla-линией того же вида (окно не смотрели): windowChecked перечисляет источники, у которых окно снято.",
+  "subtypes": { "ROAD": "vehicle", "RAIL": "rail", "AIRPLANE": "air", "SHIP": "dock" },
+  "windowChecked": ["vanilla"],
+  "kinds": {
+    "vehicle": {
+      "groups": ["road", "horse"],
+      "outOfScope": ["horse"],
+      "windowTypes": "вся дорожная, в т. ч. Trolejbus, Konny (гужевые), Kabiny pasażerskie (кабины); кабины в vehicles.json не входят"
+    },
+    "rail": {
+      "groups": ["railE", "railD", "steam", "railWagon", "tram", "metro", "motorvagon", "trainset", "track", "railUnknown"],
+      "outOfScope": [],
+      "windowTypes": "Elektrowóz, Spalinowóz, Parowóz, Szynobus, Zespół trakcyjny, Wagon pasażerski, Wagon towarowy, Tramwaj, Metro, Zestaw do budowy torów"
+    },
+    "air": {
+      "groups": ["air"],
+      "outOfScope": [],
+      "windowTypes": "самолёты (pasażerski/towarowy, tylko towarowy), Helikopter, Helikopter (towarowy)"
+    },
+    "dock": {
+      "groups": ["ship", "shipPassenger"],
+      "outOfScope": [],
+      "windowTypes": "Statek pasażerski, Statek towarowy"
+    }
+  }
+}

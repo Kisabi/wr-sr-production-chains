@@ -1,4 +1,5 @@
 // Иконка ресурса или здания из public/icons. Нет файла — нейтральный квадрат того же размера.
+import { useState } from "preact/hooks";
 
 interface Props {
   /** Путь относительно public, как в data.json ("icons/resources/steel.webp"), или data:-URL (иконка мода из браузера). */
@@ -11,6 +12,30 @@ interface Props {
 export function Icon({ icon, alt, size = 20 }: Props) {
   if (!icon) return <span class="icon-placeholder" style={{ width: `${size}px`, height: `${size}px` }} aria-hidden="true" />;
   return <img class="icon" src={icon.startsWith("data:") ? icon : import.meta.env.BASE_URL + icon} width={size} height={size} alt={alt} loading="lazy" decoding="async" />;
+}
+
+/** Путь крупной иконки модели (карточка): icons/models/x.webp → icons/models-lg/x.webp; другой путь — без изменений. */
+export const largeModelIcon = (icon: string): string => icon.replace(/^icons\/models\//, "icons/models-lg/");
+
+/**
+ * Иконка модели для карточки: пока крупная (192 px, icons/models-lg) не загрузилась, показана малая (icons/models, 96 px);
+ * крупная появляется поверх. Нет крупной (404) — остаётся малая.
+ */
+export function LargeIcon({ icon, alt, size }: { icon?: string; alt: string; size: number }) {
+  const [ready, setReady] = useState<string | null>(null);
+  if (!icon) return <Icon icon={icon} alt={alt} size={size} />;
+  const big = largeModelIcon(icon);
+  const loaded = ready === big;
+  return (
+    <span class="icon-stack" style={{ width: `${size}px`, height: `${size}px` }}>
+      {/* Превью прозрачное: после загрузки крупной мелкую убираем, иначе она просвечивает. */}
+      {!loaded && <Icon icon={icon} alt={alt} size={size} />}
+      {big !== icon && (
+        <img class="icon icon-lg" style={{ opacity: loaded ? 1 : 0 }} src={import.meta.env.BASE_URL + big} width={size} height={size} alt="" decoding="async"
+          onLoad={() => setReady(big)} />
+      )}
+    </span>
+  );
 }
 
 // Пиктограммы интерфейса: цвет — currentColor, задаётся CSS.

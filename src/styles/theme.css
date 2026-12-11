@@ -86,7 +86,10 @@
 }
 
 /*
- * Полосы прокрутки — один набор на весь сайт (окно, списки выбора, техника в Настройках, схема, таблица, карточки).
+ * Полосы прокрутки — один набор на весь сайт (окно, карточка модели, список окна выбора, панель «Параметры», выпадающие списки,
+ * таблицы, схема, Настройки). По месту scrollbar-* не задаются (дополнение итерации 6, п. 3).
+ * Тонкая полоса 8 px без стрелок, прозрачная дорожка, скруглённый бегунок цвета границ (--border-strong),
+ * при наведении и перетаскивании — приглушённый текст (--text-muted).
  * Только мышь/трекпад: на тач-устройствах полосы оверлейные, их не трогаем.
  * Цвета — из переменных темы, поэтому светлая, тёмная и системная тёмная темы работают без дублирования.
  * Chromium/Safari: ::-webkit-scrollbar*. Стандартные scrollbar-width/-color в Chromium стрелки-кнопки не убирают
@@ -94,8 +97,8 @@
  * стандартные свойства заданы только там, где ::-webkit-scrollbar не поддерживается (Firefox).
  */
 :root {
-  --scroll-thumb: color-mix(in srgb, var(--text) 32%, transparent);
-  --scroll-thumb-hover: var(--accent);
+  --scroll-thumb: var(--border-strong);
+  --scroll-thumb-hover: var(--text-muted);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -105,11 +108,11 @@
     scrollbar-gutter: stable;
   }
 
-  ::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
   ::-webkit-scrollbar-track { background: transparent; }
   ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
   ::-webkit-scrollbar-corner { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border: 2px solid transparent; background-clip: content-box; border-radius: 6px; }
+  ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border: 1px solid transparent; background-clip: content-box; border-radius: 4px; }
   ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background: var(--scroll-thumb-hover); background-clip: content-box; }
 
   @supports not selector(::-webkit-scrollbar) {

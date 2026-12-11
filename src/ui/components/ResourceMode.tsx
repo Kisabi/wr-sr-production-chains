@@ -22,6 +22,10 @@ export interface ModeActions {
   goals: ReadonlySet<string>;
   /** Ресурсы без производителя в данных: режим по умолчанию «Импорт» (noProducerResources); нет — у всех «Производить». */
   noProducer?: ReadonlySet<string>;
+  /** Цели с «покрывает нужды цепочки» (ресурсы). */
+  covers?: ReadonlySet<string>;
+  /** Переключить «покрывает нужды цепочки» у цели с этим ресурсом. */
+  onCovers?: (resource: string, on: boolean) => void;
   /** null — записи нет (действует статистика или режим по умолчанию). */
   onMode: (resource: string, entry: ModeEntry | null) => void;
 }

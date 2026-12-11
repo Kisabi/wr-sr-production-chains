@@ -6,12 +6,16 @@ import { dirname, join } from "node:path";
 import sharp from "sharp";
 import { decodeDds, opaqueBox } from "./dds";
 
-export type IconKind = "buildings" | "resources" | "vehicles";
+/** models (96 px: список, строка цели) и models-lg (192 px: карточка) — иконки моделей техники для vehicles.json (build-vehicles.ts); у них свой манифест и своя папка, build-data их не трогает. */
+export type IconKind = "buildings" | "resources" | "vehicles" | "models" | "models-lg";
 
 /** Сторона квадрата иконки в пикселях. */
-export const ICON_SIZE: Record<IconKind, number> = { buildings: 64, resources: 32, vehicles: 48 };
+export const ICON_SIZE: Record<IconKind, number> = { buildings: 64, resources: 32, vehicles: 48, models: 96, "models-lg": 192 };
 export const ICON_QUALITY = 85;
-export const ICON_KINDS = Object.keys(ICON_SIZE) as IconKind[];
+/** Виды, у которых картинка не растягивается выше исходника (вписывается как есть): маленький обрезанный превью не размывается. */
+const NO_ENLARGE: ReadonlySet<IconKind> = new Set<IconKind>(["models-lg"]);
+/** Виды иконок data.json (build-data); `models` и `models-lg` — отдельно (build-vehicles). */
+export const ICON_KINDS: IconKind[] = ["buildings", "resources", "vehicles"];
 
 const isFile = (p: string) => existsSync(p) && statSync(p).isFile();
 
@@ -22,7 +26,7 @@ const isDds = (p: string) => p.toLowerCase().endsWith(".dds");
  * DDS (превью машин) сначала обрезается по непрозрачным пикселям: в превью машина занимает малую часть кадра.
  * Нет исходника → undefined, без исключения.
  */
-export async function toWebp(src: string, size: number, quality = ICON_QUALITY): Promise<Buffer | undefined> {
+export async function toWebp(src: string, size: number, quality = ICON_QUALITY, opts: { noEnlarge?: boolean } = {}): Promise<Buffer | undefined> {
   if (!isFile(src)) return undefined;
   let img: ReturnType<typeof sharp>;
   if (isDds(src)) {
@@ -31,7 +35,7 @@ export async function toWebp(src: string, size: number, quality = ICON_QUALITY):
   } else img = sharp(readFileSync(src));
   return img
     .ensureAlpha()
-    .resize({ width: size, height: size, fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    .resize({ width: size, height: size, fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 }, ...(opts.noEnlarge ? { withoutEnlargement: true } : {}) })
     .webp({ quality })
     .toBuffer();
 }
@@ -66,9 +70,9 @@ export const iconKey = (kind: IconKind, name: string) => `${kind}/${name}`;
 /**
  * Пишет иконки в <publicDir>/icons/<kind>/<name>.webp.
  * Исходник того же размера и хеша и те же настройки (по манифесту), файл на месте → не перезаписывается.
- * Файлы в icons/<kind>/, для которых нет задания, удаляются.
+ * Файлы в icons/<kind>/ (виды из opts.kinds, по умолчанию ICON_KINDS), для которых нет задания, удаляются.
  */
-export async function syncIcons(jobs: IconJob[], opts: { publicDir: string; manifestPath: string }): Promise<IconResult> {
+export async function syncIcons(jobs: IconJob[], opts: { publicDir: string; manifestPath: string; kinds?: IconKind[] }): Promise<IconResult> {
   const old: Manifest = isFile(opts.manifestPath) ? (JSON.parse(readFileSync(opts.manifestPath, "utf8")) as Manifest) : {};
   const next: Manifest = {};
   const res: IconResult = {
@@ -77,8 +81,8 @@ export async function syncIcons(jobs: IconJob[], opts: { publicDir: string; mani
     unchanged: 0,
     removed: [],
     missing: [],
-    bytes: { buildings: 0, resources: 0, vehicles: 0 },
-    count: { buildings: 0, resources: 0, vehicles: 0 },
+    bytes: { buildings: 0, resources: 0, vehicles: 0, models: 0, "models-lg": 0 },
+    count: { buildings: 0, resources: 0, vehicles: 0, models: 0, "models-lg": 0 },
   };
   const expected = new Set<string>();
 
@@ -95,14 +99,14 @@ export async function syncIcons(jobs: IconJob[], opts: { publicDir: string; mani
       src: job.srcLabel ?? job.src,
       bytes: srcBytes.length,
       sha256: createHash("sha256").update(srcBytes).digest("hex"),
-      settings: `${ICON_SIZE[job.kind]}px q${ICON_QUALITY} contain${isDds(job.src) ? " dds-crop" : ""}`,
+      settings: `${ICON_SIZE[job.kind]}px q${ICON_QUALITY} contain${NO_ENLARGE.has(job.kind) ? " no-enlarge" : ""}${isDds(job.src) ? " dds-crop" : ""}`,
     };
     const prev = old[rel];
     const same = prev && prev.bytes === entry.bytes && prev.sha256 === entry.sha256 && prev.settings === entry.settings;
     if (same && isFile(out)) {
       res.unchanged++;
     } else {
-      const webp = await toWebp(job.src, ICON_SIZE[job.kind]);
+      const webp = await toWebp(job.src, ICON_SIZE[job.kind], ICON_QUALITY, { noEnlarge: NO_ENLARGE.has(job.kind) });
       if (!webp) {
         res.missing.push(job);
         continue;
@@ -116,7 +120,7 @@ export async function syncIcons(jobs: IconJob[], opts: { publicDir: string; mani
     res.icons.set(key, rel);
   }
 
-  for (const kind of ICON_KINDS) {
+  for (const kind of opts.kinds ?? ICON_KINDS) {
     const dir = join(opts.publicDir, "icons", kind);
     if (!existsSync(dir)) continue;
     for (const f of readdirSync(dir)) {
@@ -138,15 +142,17 @@ export async function syncIcons(jobs: IconJob[], opts: { publicDir: string; mani
   return res;
 }
 
-/** Иконка машины: imagegui.png в папке машины, иначе первый *.png по алфавиту; нет → undefined. */
+/**
+ * Иконка машины: только imagegui.png в папке машины; нет → undefined. Произвольный png брать нельзя: в папках моделей лежат
+ * текстуры (например DefaultMaterial_2D_View.png у Цементовоза Raj — размытая развёртка без прозрачности).
+ */
 export function findVehiclePng(vehicleDir: string): string | undefined {
   if (!existsSync(vehicleDir)) return undefined;
-  const pngs = readdirSync(vehicleDir).filter((f) => f.toLowerCase().endsWith(".png")).sort();
-  const pick = pngs.find((f) => f.toLowerCase() === "imagegui.png") ?? pngs[0];
+  const pick = readdirSync(vehicleDir).find((f) => f.toLowerCase() === "imagegui.png");
   return pick ? join(vehicleDir, pick) : undefined;
 }
 
-/** Исходник иконки машины: png (findVehiclePng), иначе preview.dds (в папках машин игры png нет); нет → undefined. */
+/** Исходник иконки машины: imagegui.png (findVehiclePng), иначе preview.dds; нет → undefined. */
 export function findVehicleImage(vehicleDir: string): string | undefined {
   const png = findVehiclePng(vehicleDir);
   if (png) return png;

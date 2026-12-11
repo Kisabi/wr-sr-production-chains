@@ -19,8 +19,12 @@ export function PickSideView({ t, s, noWorkers }: { t: Dict; s: PickSide; noWork
     <span class="pick-side">
       {!noWorkers && <span class="sel-workers">
         <WorkerIcon />
-        <span class="sr-only">{t.colWorkers}:</span> {s.workers}
-        {s.professors && <span class="pick-prof">+{s.professors}<span class="sr-only"> {t.cardProfessors}</span></span>}
+        <span class="sr-only">{t.colWorkers}:</span>
+        {/* Число и «+N» — один текстовый поток, общая базовая линия (во flex-ряду с центровкой «+N» стоит на 1 px выше). */}
+        <span class="pick-num">
+          {s.workers}
+          {s.professors && <span class="pick-prof">+{s.professors}<span class="sr-only"> {t.cardProfessors}</span></span>}
+        </span>
       </span>}
       {s.output && (
         <span class="pick-out">

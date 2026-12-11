@@ -1,0 +1,794 @@
+{
+ "schemaVersion": 1,
+ "generatedAt": "fixture",
+ "gameBuild": "27009475",
+ "resources": {
+  "line:vehicle": {
+   "id": "line:vehicle",
+   "names": {
+    "en": "Workdays: Vehicle production line",
+    "ru": "Трудодни: Автозавод"
+   },
+   "unit": "workday",
+   "line": "vehicle"
+  },
+  "line:rail": {
+   "id": "line:rail",
+   "names": {
+    "en": "Workdays: Railway production line",
+    "ru": "Трудодни: Железнодорожный завод"
+   },
+   "unit": "workday",
+   "line": "rail"
+  },
+  "line:air": {
+   "id": "line:air",
+   "names": {
+    "en": "Workdays: Airplane production line",
+    "ru": "Трудодни: Авиастроительный завод"
+   },
+   "unit": "workday",
+   "line": "air"
+  },
+  "line:dock": {
+   "id": "line:dock",
+   "names": {
+    "en": "Workdays: Dry dock (big)",
+    "ru": "Трудодни: Большой сухой док"
+   },
+   "unit": "workday",
+   "line": "dock"
+  },
+  "steel": {
+   "id": "steel",
+   "names": {
+    "en": "Steel",
+    "ru": "Сталь"
+   },
+   "unit": "t",
+   "icon": "icons/resources/steel.webp"
+  },
+  "plastics": {
+   "id": "plastics",
+   "names": {
+    "en": "Plastics",
+    "ru": "Пластик"
+   },
+   "unit": "t",
+   "icon": "icons/resources/plastics.webp"
+  },
+  "mcomponents": {
+   "id": "mcomponents",
+   "names": {
+    "en": "Mechanic comp.",
+    "ru": "Механ. детали"
+   },
+   "unit": "t",
+   "icon": "icons/resources/mcomponents.webp"
+  },
+  "ecomponents": {
+   "id": "ecomponents",
+   "names": {
+    "en": "Electro comp.",
+    "ru": "Электродетали"
+   },
+   "unit": "t",
+   "icon": "icons/resources/ecomponents.webp"
+  },
+  "fabric": {
+   "id": "fabric",
+   "names": {
+    "en": "Fabric",
+    "ru": "Ткань"
+   },
+   "unit": "t",
+   "icon": "icons/resources/fabric.webp"
+  },
+  "aluminium": {
+   "id": "aluminium",
+   "names": {
+    "en": "Aluminum",
+    "ru": "Алюминий"
+   },
+   "unit": "t",
+   "icon": "icons/resources/aluminium.webp"
+  },
+  "eletronics": {
+   "id": "eletronics",
+   "names": {
+    "en": "Electronics",
+    "ru": "Электроника"
+   },
+   "unit": "t",
+   "icon": "icons/resources/eletronics.webp"
+  },
+  "water": {
+   "id": "water",
+   "names": {
+    "en": "Water",
+    "ru": "Вода"
+   },
+   "unit": "m3",
+   "icon": "icons/resources/water.webp"
+  },
+  "drinking_water": {
+   "id": "drinking_water",
+   "names": {
+    "en": "Treated water",
+    "ru": "Очищенная вода"
+   },
+   "unit": "m3",
+   "icon": "icons/resources/drinking_water.webp"
+  },
+  "coal": {
+   "id": "coal",
+   "names": {
+    "en": "Coal",
+    "ru": "Уголь"
+   },
+   "unit": "t",
+   "icon": "icons/resources/coal.webp"
+  },
+  "iron": {
+   "id": "iron",
+   "names": {
+    "en": "Iron",
+    "ru": "Железо"
+   },
+   "unit": "t",
+   "icon": "icons/resources/iron.webp"
+  }
+ },
+ "buildings": {
+  "dlc3:production_airplane": {
+   "id": "dlc3:production_airplane",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/production_airplane/building.ini"
+   },
+   "kind": "productionLine",
+   "line": {
+    "kind": "air"
+   },
+   "typeToken": "TYPE_PRODUCTION_LINE",
+   "obsolete": false,
+   "nameId": 2087,
+   "names": {
+    "en": "Airplane production line",
+    "ru": "Авиастроительный завод"
+   },
+   "workers": 250,
+   "professors": 150,
+   "production": [
+    {
+     "resource": "line:air",
+     "perWorkerDay": 1
+    }
+   ],
+   "consumption": [],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 3
+    },
+    "loading": {
+     "loadingFactor": 4,
+     "unloadingFactor": 4
+    },
+    "totalAccuracy": "estimate"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 125
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 200
+    }
+   ],
+   "icon": "icons/buildings/dlc3-production_airplane.webp"
+  },
+  "dlc3:production_train": {
+   "id": "dlc3:production_train",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/production_train/building.ini"
+   },
+   "kind": "productionLine",
+   "line": {
+    "kind": "rail"
+   },
+   "typeToken": "TYPE_PRODUCTION_LINE",
+   "obsolete": false,
+   "nameId": 2021,
+   "names": {
+    "en": "Railway production line",
+    "ru": "Железнодорожный завод"
+   },
+   "workers": 200,
+   "professors": 50,
+   "production": [
+    {
+     "resource": "line:rail",
+     "perWorkerDay": 1
+    }
+   ],
+   "consumption": [],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 6
+    },
+    "loading": {
+     "loadingFactor": 4,
+     "unloadingFactor": 4
+    },
+    "totalAccuracy": "estimate"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 125
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 150
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_VEHICLES",
+     "capacity": 15
+    }
+   ],
+   "icon": "icons/buildings/dlc3-production_train.webp"
+  },
+  "dlc3:production_vehicle": {
+   "id": "dlc3:production_vehicle",
+   "source": {
+    "kind": "dlc",
+    "dlc": "dlc3",
+    "path": "media_soviet/dlc3/buildings/production_vehicle/building.ini"
+   },
+   "kind": "productionLine",
+   "line": {
+    "kind": "vehicle"
+   },
+   "typeToken": "TYPE_PRODUCTION_LINE",
+   "obsolete": false,
+   "nameId": 2020,
+   "names": {
+    "en": "Vehicle production line",
+    "ru": "Автозавод"
+   },
+   "workers": 200,
+   "professors": 50,
+   "production": [
+    {
+     "resource": "line:vehicle",
+     "perWorkerDay": 1
+    }
+   ],
+   "consumption": [],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 6
+    },
+    "loading": {
+     "loadingFactor": 4,
+     "unloadingFactor": 4
+    },
+    "totalAccuracy": "estimate"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 125
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 150
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_VEHICLES",
+     "capacity": 15
+    }
+   ],
+   "icon": "icons/buildings/dlc3-production_vehicle.webp"
+  },
+  "vanilla:drydock": {
+   "id": "vanilla:drydock",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/drydock.ini"
+   },
+   "kind": "productionLine",
+   "line": {
+    "kind": "dock"
+   },
+   "typeToken": "TYPE_PRODUCTION_LINE",
+   "obsolete": false,
+   "nameId": 6391,
+   "names": {
+    "en": "Dry dock (big)",
+    "ru": "Большой сухой док"
+   },
+   "workers": 400,
+   "professors": 100,
+   "production": [
+    {
+     "resource": "line:dock",
+     "perWorkerDay": 1
+    }
+   ],
+   "consumption": [],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 6
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 250
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 300
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_VEHICLES",
+     "capacity": 15
+    }
+   ],
+   "icon": "icons/buildings/vanilla-drydock.webp"
+  },
+  "vanilla:production_airplane": {
+   "id": "vanilla:production_airplane",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/production_airplane.ini"
+   },
+   "kind": "productionLine",
+   "line": {
+    "kind": "air"
+   },
+   "typeToken": "TYPE_PRODUCTION_LINE",
+   "obsolete": false,
+   "nameId": 2087,
+   "names": {
+    "en": "Airplane production line",
+    "ru": "Авиастроительный завод"
+   },
+   "workers": 500,
+   "professors": 300,
+   "production": [
+    {
+     "resource": "line:air",
+     "perWorkerDay": 1
+    }
+   ],
+   "consumption": [],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 7
+    },
+    "loading": {
+     "loadingFactor": 4,
+     "unloadingFactor": 4
+    },
+    "totalAccuracy": "estimate"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 250
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 400
+    }
+   ],
+   "icon": "icons/buildings/vanilla-production_airplane.webp"
+  },
+  "vanilla:production_train": {
+   "id": "vanilla:production_train",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/production_train.ini"
+   },
+   "kind": "productionLine",
+   "line": {
+    "kind": "rail"
+   },
+   "typeToken": "TYPE_PRODUCTION_LINE",
+   "obsolete": true,
+   "nameId": 2021,
+   "names": {
+    "en": "Railway production line",
+    "ru": "Железнодорожный завод"
+   },
+   "workers": 400,
+   "professors": 100,
+   "production": [
+    {
+     "resource": "line:rail",
+     "perWorkerDay": 1
+    }
+   ],
+   "consumption": [],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 6
+    },
+    "loading": {
+     "loadingFactor": 4,
+     "unloadingFactor": 4
+    },
+    "totalAccuracy": "estimate"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 250
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 300
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_VEHICLES",
+     "capacity": 120
+    }
+   ],
+   "icon": "icons/buildings/vanilla-production_train.webp"
+  },
+  "vanilla:production_train2": {
+   "id": "vanilla:production_train2",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/production_train2.ini"
+   },
+   "kind": "productionLine",
+   "line": {
+    "kind": "rail"
+   },
+   "typeToken": "TYPE_PRODUCTION_LINE",
+   "obsolete": false,
+   "nameId": 2021,
+   "names": {
+    "en": "Railway production line",
+    "ru": "Железнодорожный завод"
+   },
+   "workers": 400,
+   "professors": 100,
+   "production": [
+    {
+     "resource": "line:rail",
+     "perWorkerDay": 1
+    }
+   ],
+   "consumption": [],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 6
+    },
+    "loading": {
+     "loadingFactor": 4,
+     "unloadingFactor": 4
+    },
+    "totalAccuracy": "estimate"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 250
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 300
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_VEHICLES",
+     "capacity": 120
+    }
+   ],
+   "icon": "icons/buildings/vanilla-production_train2.webp"
+  },
+  "vanilla:production_vehicle": {
+   "id": "vanilla:production_vehicle",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/production_vehicle.ini"
+   },
+   "kind": "productionLine",
+   "line": {
+    "kind": "vehicle"
+   },
+   "typeToken": "TYPE_PRODUCTION_LINE",
+   "obsolete": false,
+   "nameId": 2020,
+   "names": {
+    "en": "Vehicle production line",
+    "ru": "Автозавод"
+   },
+   "workers": 400,
+   "professors": 100,
+   "production": [
+    {
+     "resource": "line:vehicle",
+     "perWorkerDay": 1
+    }
+   ],
+   "consumption": [],
+   "electricity": {
+    "processMW": 0,
+    "workerFactors": {
+     "living": 6
+    },
+    "loading": {
+     "loadingFactor": 4,
+     "unloadingFactor": 4
+    },
+    "totalAccuracy": "estimate"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_COVERED",
+     "capacity": 250
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 300
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_VEHICLES",
+     "capacity": 15
+    }
+   ],
+   "icon": "icons/buildings/vanilla-production_vehicle.webp"
+  },
+  "vanilla:steel_mill_v2": {
+   "id": "vanilla:steel_mill_v2",
+   "source": {
+    "kind": "vanilla",
+    "path": "media_soviet/buildings_types/steel_mill_v2.ini"
+   },
+   "kind": "factory",
+   "typeToken": "TYPE_FACTORY",
+   "obsolete": false,
+   "nameId": 6353,
+   "names": {
+    "en": "Steel mill",
+    "ru": "Сталелитейный завод"
+   },
+   "workers": 500,
+   "production": [
+    {
+     "resource": "steel",
+     "perWorkerDay": 0.086
+    }
+   ],
+   "consumption": [
+    {
+     "resource": "coal",
+     "perWorkerDay": 0.75
+    },
+    {
+     "resource": "iron",
+     "perWorkerDay": 0.4
+    }
+   ],
+   "electricity": {
+    "processMW": 0.55,
+    "workerFactors": {
+     "living": 1,
+     "withoutWorking": 0.4,
+     "withoutLighting": 0.3
+    },
+    "totalAccuracy": "exact"
+   },
+   "storage": [
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 150,
+     "resource": "iron"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_GRAVEL",
+     "capacity": 150,
+     "resource": "coal"
+    },
+    {
+     "kind": "RESOURCE_TRANSPORT_OPEN",
+     "capacity": 150
+    }
+   ],
+   "icon": "icons/buildings/vanilla-steel_mill_v2.webp"
+  }
+ },
+ "wasteModel": {
+  "rateA": 0.05,
+  "rateB": 0.0125,
+  "rateMine": 0.0175,
+  "thresholdA": 0.25,
+  "workerKg": 0.6,
+  "workerKgMining": 0.43,
+  "workerKgWell": 0.2,
+  "workerKinds": {
+   "factory": {
+    "bio": 0.1,
+    "burnable": 0.2,
+    "other": 0.3
+   },
+   "mining": {
+    "construction": 0.11,
+    "bio": 0.1,
+    "burnable": 0.12,
+    "other": 0.1
+   },
+   "well": {
+    "bio": 0.1,
+    "other": 0.1
+   }
+  },
+  "wellMineTypes": [
+   "TYPE_MINE_WATER",
+   "TYPE_MINE_WATER_SURFACE"
+  ],
+  "hazardShare": 0.3,
+  "weights": {
+   "coal": 0.1
+  },
+  "profiles": {
+   "plants": {
+    "bio": 0.3,
+    "burnable": 0.5,
+    "other": 0.2
+   },
+   "livestock": {
+    "bio": 0.15,
+    "other": 0.85
+   },
+   "wood": {
+    "bio": 0.1,
+    "burnable": 0.8,
+    "other": 0.1
+   },
+   "fabric": {
+    "bio": 0.2,
+    "burnable": 0.6,
+    "other": 0.2
+   },
+   "rawgravel": {
+    "construction": 0.6,
+    "other": 0.4
+   },
+   "gravel": {
+    "construction": 0.8,
+    "other": 0.2
+   },
+   "rawcoal": {
+    "construction": 0.2,
+    "burnable": 0.3,
+    "other": 0.5
+   },
+   "coal": {
+    "burnable": 0.7,
+    "ash": 0.3
+   },
+   "rawiron": {
+    "construction": 0.2,
+    "metal": 0.1,
+    "other": 0.7
+   },
+   "rawbauxite": {
+    "construction": 0.2,
+    "other": 0.8
+   },
+   "bauxite": {
+    "other": 1
+   },
+   "alumina": {
+    "other": 1
+   },
+   "cement": {
+    "other": 1
+   },
+   "iron": {
+    "metal": 0.2,
+    "other": 0.8
+   },
+   "steel": {
+    "metal": 0.9,
+    "other": 0.1
+   },
+   "mcomponents": {
+    "metal": 0.9,
+    "other": 0.1
+   },
+   "plastics": {
+    "plastic": 0.9,
+    "other": 0.1
+   },
+   "ecomponents": {
+    "plastic": 0.2,
+    "other": 0.8
+   },
+   "oil": {
+    "burnable": 0.8,
+    "hazardous": 0.1,
+    "other": 0.1
+   },
+   "chemicals": {
+    "burnable": 0.2,
+    "hazardous": 0.5,
+    "other": 0.3
+   },
+   "uranium": {
+    "hazardous": 0.2,
+    "other": 0.8
+   },
+   "yellowcake": {
+    "hazardous": 0.2,
+    "other": 0.8
+   },
+   "boards": {
+    "burnable": 0.9,
+    "other": 0.1
+   },
+   "fuel": {
+    "burnable": 0.8,
+    "hazardous": 0.1,
+    "other": 0.1
+   },
+   "uf6": {
+    "hazardous": 0.7,
+    "other": 0.3
+   }
+  },
+  "noProduction": [
+   "vanilla:water_well_big",
+   "vanilla:water_well_small",
+   "vanilla:water_to_water",
+   "dlc3:water_well",
+   "dlc3:water_well_small",
+   "vanilla:woodcutting_post",
+   "dlc3:h_woodcutting_post",
+   "cwc:woodcutting_post_big"
+  ],
+  "livestockStorage": {
+   "comment": "Хранение скота (здания со складом RESOURCE_TRANSPORT_LIVESTOCK: ферма — вывоз, бойня — ввоз): за сутки 0.3 % запаса → BIO, 1.5 % → fertiliser (гайд: 0.05 % и 0.25 % за такт, 6 тактов/сут; на бойне подтверждено соотношение 1:5). Максимум при полном складе; показывается отдельно, в итоги контейнеров не входит.",
+   "bioPerDay": 0.003,
+   "fertiliserPerDay": 0.015
+  },
+  "mines": {
+   "TYPE_MINE_COAL": {
+    "construction": 0.5,
+    "other": 0.5
+   },
+   "TYPE_MINE_IRON": {
+    "construction": 0.5,
+    "other": 0.5
+   },
+   "TYPE_MINE_BAUXITE": {
+    "construction": 0.5,
+    "other": 0.5
+   },
+   "TYPE_MINE_GRAVEL": {
+    "construction": 0.5,
+    "other": 0.5
+   },
+   "TYPE_MINE_URANIUM": {
+    "other": 1
+   }
+  }
+ }
+}

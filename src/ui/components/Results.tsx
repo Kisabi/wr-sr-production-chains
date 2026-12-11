@@ -13,6 +13,9 @@ export { NumText };
 import { AutoBadge, Badge, RecycleBadge, SourceBadges } from "./Badges";
 import { ModeButton, type ModeActions } from "./ResourceMode";
 import { ProducerSelect } from "./ProducerSelect";
+import { MiniSwitch } from "./SettingSwitch";
+import { ModelIcon } from "./ModelIcon";
+import type { LineTipRow } from "../vehicleOutput";
 import { BoltIcon, ChevronIcon, DropIcon, GaugeDemandIcon, GaugeFullIcon, Icon, WarnIcon, WorkerIcon } from "./Icon";
 
 export { RecycleBadge };
@@ -73,7 +76,7 @@ export function Summary({ t, vm, warnings }: { t: Dict; vm: ViewModel; warnings?
       <div class="summary">
         <div class="summary-row">
         <Card icon={WorkerIcon} value={total.workers} label={t.summaryWorkers} note={total.professors?.title} />
-        <Card icon={BoltIcon} value={total.totalMW.text} unit={t.summaryPowerUnit} note={`${total.totalMWh.text} ${t.summaryPowerMWhUnit}`} label={t.summaryPower} hint={t.summaryPowerHint} />
+        <Card icon={BoltIcon} value={total.totalMW.text} unit={t.summaryPowerUnit} note={`${total.totalMWh.text} ${t.summaryPowerMWhUnit}`} label={t.summaryPower} hint={t.powerMinNote} />
         <Card icon={DropIcon} value={vm.purified.total} unit={m3} label={t.summaryPurified} note={vm.purified.production} hint={[vm.purified.hint, ...waterLines]} />
         <Card icon={DropIcon} value={total.sewage} unit={m3} label={t.summarySewage} note={fill(t.summarySewagePollution, { value: total.sewagePollution })} hint={[t.summarySewageHint, ...sewageLines]} />
         </div>
@@ -450,6 +453,7 @@ function ExactToggle({ t, r, resourceName, onExactRow }: { t: Dict; r: BuildingR
 function OutputCell({ t, r, resourceName, onExactRow, mode, unit }: { t: Dict; r: BuildingRow; resourceName: string; onExactRow: TableActions["onExactRow"]; mode?: ModeActions; unit: string }) {
   const o = r.output;
   if (!o) return <td class="grp-end" />;
+  if (o.vehicles) return <LineOutputCell t={t} o={o} />;
   const toggle = r.exactLoad !== undefined && r.resource !== undefined;
   return (
     <td class="output grp-end">
@@ -491,6 +495,94 @@ function OutputCell({ t, r, resourceName, onExactRow, mode, unit }: { t: Dict; r
         </span>
       )}
     </td>
+  );
+}
+
+/**
+ * «Выпуск» линии (итерация 3, п. 5): только иконки моделей (наведение — карточка модели) и итог линии — загрузка; одна модель —
+ * ещё и количество в периоде строки цели. Названия и числа по моделям — в подсказке ячейки: мини-таблица «в сутки / в месяц / в год /
+ * доля трудодней». Моделей нет (цель не посчитана) — пусто.
+ */
+function LineOutputCell({ t, o }: { t: Dict; o: NonNullable<BuildingRow["output"]> }) {
+  const items = o.vehicles ?? [];
+  if (items.length === 0) return <td class="output grp-end" />;
+  const rows = o.vehiclesTable ?? [];
+  const tip = o.vehiclesTip ?? [];
+  const single = items.length === 1 ? items[0]! : null;
+  const label = `${fill(t.lineOutputLabel, { list: items.map((v) => v.text).join(", ") })}${o.load ? `, ${fill(t.outputLoad, { value: o.load })}` : ""}. ${tip.join(" ")}`;
+  return (
+    <td class="output grp-end">
+      <span class="out-veh-cell">
+        <span class="out-veh-icons">
+          {items.map((v) => <ModelIcon key={v.model} t={t} model={v.model} icon={v.icon} size={24} />)}
+        </span>
+        <HoverCard class="tip out-veh-sum" label={label} content={() => <LineTipTable t={t} head={o.vehiclesHead ?? ""} rows={rows} />}>
+          <span aria-hidden="true">
+            {single && <span class="num out-veh-amount"><NumText text={single.ownAmount} /></span>}
+            {o.load && <span class="out-load">{o.load}</span>}
+          </span>
+        </HoverCard>
+      </span>
+    </td>
+  );
+}
+
+/** Мини-таблица подсказки линии: шапка с загрузкой и строки «модель | в сутки | в месяц | в год | доля трудодней». */
+function LineTipTable({ t, head, rows }: { t: Dict; head: string; rows: LineTipRow[] }) {
+  return (
+    <div class="line-tip">
+      <p class="hcard-line">{head}</p>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">{t.lineColModel}</th>
+            <th scope="col" class="num">{t.lineColDay}</th>
+            <th scope="col" class="num">{t.lineColMonth}</th>
+            <th scope="col" class="num">{t.lineColYear}</th>
+            <th scope="col" class="num">{t.lineColShare}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.model}>
+              <th scope="row"><span class="named"><Icon icon={r.icon} alt="" size={20} /><span>{r.name}</span></span></th>
+              <td class="num">{r.perDay}</td>
+              <td class="num">{r.perMonth}</td>
+              <td class="num">{r.perYear}</td>
+              <td class="num">{r.share}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Группы «Как считается»: заголовок и абзацы (порядок — от зданий к хранению). */
+export function howGroups(t: Dict): [string, string[]][] {
+  return [
+    [t.howGroupBuildings, [t.how1, t.how2, t.howProfessors, t.how3, t.how10, t.how9, t.how6, t.how13, t.howForestry]],
+    [t.howGroupPower, [t.how4]],
+    [t.howGroupWater, [t.how5, t.how11, t.how8, t.how7, t.how12]],
+    [t.howGroupModes, [t.howModes]],
+    [t.howGroupWaste, [t.howWaste]],
+    [t.howGroupVehicles, [t.howVehicles1, t.howVehicles2, t.howVehicles3]],
+    [t.howGroupStorage, [t.how14, t.howMods]],
+  ];
+}
+
+/** «Как считается» под результатом: раскрывающийся блок с группами. */
+export function HowItWorks({ t }: { t: Dict }) {
+  return (
+    <details class="how">
+      <summary>{t.howTitle}</summary>
+      {howGroups(t).map(([title, items]) => (
+        <section key={title} class="how-group">
+          <h3>{title}</h3>
+          <ul>{items.map((x) => <li key={x}>{x}</li>)}</ul>
+        </section>
+      ))}
+    </details>
   );
 }
 
@@ -687,7 +779,7 @@ export function BuildingsTable({ t, vm, nameMode, detail = false, onProducer, on
       else next.add(id);
       return next;
     });
-  const resName = (r: BuildingRow) => r.output?.main.find((m) => m.resource === r.resource)?.name ?? r.resource ?? "";
+  const resName = (r: BuildingRow) => r.output?.main.find((m) => m.resource === r.resource)?.name ?? r.resourceName ?? r.resource ?? "";
   const numCols = detail ? ["workers", "water", "water", "sewage", "proc", "mw", "mwh"] : ["workers", "wt", "mw"];
   const rs = detail ? 2 : undefined;
   /** Числовые колонки, которыми кончается группа (`grp-end`): работники, вода. */
@@ -836,30 +928,87 @@ export interface StatsLineView {
   short?: string;
   autofill: boolean;
   onAutofill: (on: boolean) => void;
+  /** «Свободный экспорт»: рядом с «Уже есть» из статистики; доступен при загруженной статистике и включённом автозаполнении. */
+  exportFree: boolean;
+  onExportFree: (on: boolean) => void;
 }
 
-/** Ячейка «Уже есть»: число и источник, второй строкой «свободно X, взято Y»; «↺ из статистики» у ручной записи. */
+/**
+ * Ячейка с подписью под числом (2.2.0, итерация 2): высота строки фиксирована (CSS), число — по вертикальному центру ячейки
+ * (как полоса баланса), подпись — одна короткая строка без переноса под числом, абсолютно позиционирована и на высоту строки
+ * и положение числа не влияет. Полный текст — в подсказке подписи (tip) и в её aria-label. Нет подписи — обычная ячейка.
+ */
+function ResCell({ main, caption, tip, label }: { main: ComponentChildren; caption?: ComponentChildren; tip?: string[]; label?: string }) {
+  if (caption === undefined || caption === null || caption === false) return <>{main}</>;
+  const lines = tip ?? [];
+  return (
+    <div class="res-cell">
+      <span class="res-cell-main">{main}</span>
+      {lines.length > 0 ? (
+        <Tip class="res-cap" text={lines} label={label ?? lines.join(" ")} focusable={false}>
+          <span class="res-cap-in" aria-hidden="true">{caption}</span>
+        </Tip>
+      ) : (
+        <span class="res-cap" aria-label={label}>{caption}</span>
+      )}
+    </div>
+  );
+}
+
+/** Подпись-кнопка «↺ из статистики»: один из видов подписи под числом «Уже есть». */
+function StatsButton({ t, r, mode, title }: { t: Dict; r: ResourceRow; mode: ModeActions; title?: string }) {
+  return (
+    <button type="button" class="link-btn res-sub" title={title ?? fill(t.resFromStatsHint, { value: r.statsValue ?? "" })} onClick={() => mode.onMode(r.resource, null)}>
+      {t.resFromStats}
+    </button>
+  );
+}
+
+/** Бейдж источника «Уже есть» внутри подписи (без своей подсказки: текст — в подсказке подписи). */
+function SrcChip({ t, src }: { t: Dict; src: "stats" | "manual" }) {
+  return <span class="src-chip">{src === "stats" ? t.resSrcStats : t.resSrcManual}</span>;
+}
+
+/** Знаков в подписи вместе с бейджем источника, до которых они влезают в одну строку колонки; больше — бейдж уходит в подсказку. */
+const CAP_CHARS = 26;
+
+/**
+ * Ячейка «Уже есть»: число; под ним одна подпись — «своб. X · взято Y» (с бейджем источника, если влезает), «всё своё» у режима
+ * «Всё» или «↺ из статистики» у ручной записи при остатке в статистике. Остальное (источник, полный текст) — в подсказке.
+ */
 function ExistingCellView({ t, r, mode, unit }: { t: Dict; r: ResourceRow; mode?: ModeActions; unit: string }) {
   const e = r.existing;
+  if (!e) {
+    return (
+      <td class="num res-existing">
+        {r.statsValue !== undefined && mode ? <ResCell main={<span class="dim">—</span>} caption={<StatsButton t={t} r={r} mode={mode} />} /> : <span class="dim">—</span>}
+      </td>
+    );
+  }
+  const srcText = e.src === "stats" ? t.resSrcStats : t.resSrcManual;
+  const srcHint = e.src === "stats" ? t.resSrcStatsHint : t.resSrcManualHint;
+  const tip = [e.all ? t.resAllHint : (e.sub ?? ""), ...(!e.all && r.branchOff ? [t.resAllHint] : []), `${srcText}: ${srcHint}`].filter((x) => x !== "");
+  const main = e.all ? <span class="branch-off">{t.resAllLabel}</span> : <NumText text={withUnit(e.used, unit)} />;
+  const label = `${e.all ? t.resAllLabel : withUnit(e.used, unit)}. ${tip.join(" ")}`;
+  const shortSub = e.all ? "" : (e.subShort ?? e.sub ?? "");
+  const showChip = shortSub === "" || shortSub.length + srcText.length + 1 <= CAP_CHARS;
+  let caption: ComponentChildren;
+  if (r.statsValue !== undefined && mode) caption = <StatsButton t={t} r={r} mode={mode} title={`${tip.join(" ")} ${fill(t.resFromStatsHint, { value: r.statsValue })}`} />;
+  else caption = <>{showChip && <SrcChip t={t} src={e.src} />}{shortSub !== "" && <span class="num">{shortSub}</span>}</>;
+  // Ручная запись, остаток в статистике: подпись — кнопка, число с подсказкой (полный текст) рядом.
+  if (r.statsValue !== undefined && mode) {
+    return (
+      <td class="num res-existing">
+        <div class="res-cell">
+          <Tip class="res-cell-main res-main-tip" text={tip} label={label} focusable={false}>{main}</Tip>
+          <span class="res-cap">{caption}</span>
+        </div>
+      </td>
+    );
+  }
   return (
     <td class="num res-existing">
-      {e ? (
-        <>
-          <span class="res-main">
-            {e.all ? <span class="branch-off">{t.resAllLabel}</span> : <NumText text={withUnit(e.used, unit)} />}
-            <SrcTag t={t} src={e.src} />
-          </span>
-          {e.sub && <small class="res-sub num">{e.sub}</small>}
-          {!e.all && r.branchOff && <small class="res-sub branch-off">{t.resAllLabel}</small>}
-        </>
-      ) : (
-        <span class="dim">—</span>
-      )}
-      {r.statsValue !== undefined && mode && (
-        <button type="button" class="link-btn res-sub" title={fill(t.resFromStatsHint, { value: r.statsValue })} onClick={() => mode.onMode(r.resource, null)}>
-          {t.resFromStats}
-        </button>
-      )}
+      <ResCell main={main} caption={caption} tip={tip} label={label} />
     </td>
   );
 }
@@ -914,6 +1063,25 @@ function BalanceLegend({ t }: { t: Dict }) {
   );
 }
 
+/** «Покрывает нужды цепочки» у цели: колонка «Режим» строки цели (то же поле, что флажок в карточке цели на панели). */
+function CoversSwitch({ t, name, on, onChange }: { t: Dict; name: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <MiniSwitch label={t.resCoversShort} title={`${t.targetCovers}. ${t.targetCoversHint}`} ariaLabel={`${name}: ${t.targetCovers}. ${t.targetCoversHint}`} checked={on} onChange={onChange} />
+  );
+}
+
+/** Переключатель «Свободный экспорт»; недоступен — подсказка объясняет почему (title и скрытый текст для скринридера). */
+function ExportFreeSwitch({ t, id, checked, enabled, hint, onChange }: { t: Dict; id: string; checked: boolean; enabled: boolean; hint: string; onChange: (on: boolean) => void }) {
+  return (
+    <label class={enabled ? "switch" : "switch switch-off"} title={hint}>
+      <input type="checkbox" role="switch" checked={checked} disabled={!enabled} aria-describedby={id} onChange={(e) => onChange((e.currentTarget as HTMLInputElement).checked)} />
+      <span class="switch-track" aria-hidden="true" />
+      <span>{t.statsExportFree}</span>
+      <span id={id} class="sr-only">{hint}</span>
+    </label>
+  );
+}
+
 /**
  * Вкладка «Ресурсы»: по ресурсу — полоса баланса, нужно / производим / уже есть / импорт / излишек / режим.
  * Колонки есть всегда (пустое — «—», 2.2c, итерация 3), ширины фиксированы (colgroup, table-layout: fixed): статистика
@@ -928,6 +1096,8 @@ export function ResourcesTab({ t, rows, mode, stats, settingsHref }: { t: Dict; 
     const units = new Set(rows.filter((r) => r.group === g).map((r) => r.unit));
     return units.size === 1 ? [...units][0]! : "";
   };
+  const exportOn = stats !== null && stats.autofill;
+  const exportHint = exportOn ? t.statsExportFreeHint : stats === null ? t.statsExportFreeNeedFile : t.statsExportFreeNeedAutofill;
   const toSettings = <a class="btn btn-sm stats-settings" href={settingsHref}>{t.statsToSettings}</a>;
   let prev: ResourceRow["group"] | null = null;
   return (
@@ -942,11 +1112,13 @@ export function ResourcesTab({ t, rows, mode, stats, settingsHref }: { t: Dict; 
             <span>{t.statsAutofill}</span>
             <span id={`${uid}-af`} class="sr-only">{t.statsAutofillHint}</span>
           </label>
+          <ExportFreeSwitch t={t} id={`${uid}-ef`} checked={stats.exportFree} enabled={exportOn} hint={exportHint} onChange={stats.onExportFree} />
           {toSettings}
         </div>
       ) : (
         <div class="stats-bar">
           <span class="muted">{t.resNoStats}</span>
+          <ExportFreeSwitch t={t} id={`${uid}-ef`} checked={false} enabled={false} hint={exportHint} onChange={() => {}} />
           {toSettings}
         </div>
       )}
@@ -997,7 +1169,7 @@ export function ResourcesTab({ t, rows, mode, stats, settingsHref }: { t: Dict; 
                     <th scope="row" class="name">
                       <span class="named">
                         <Icon icon={r.icon} alt="" size={24} />
-                        <span class="res-name">{r.name}</span>
+                        <span class="res-name" title={r.name}>{r.name}</span>
                         {r.goal && <Badge full={t.resTarget} muted />}
                       </span>
                     </th>
@@ -1008,11 +1180,14 @@ export function ResourcesTab({ t, rows, mode, stats, settingsHref }: { t: Dict; 
                     </td>
                     <ExistingCellView t={t} r={r} mode={mode} unit={u} />
                     <td class="num">
-                      <NumText text={withUnit(r.importText, u)} />
-                      {r.importReason && <small class="res-sub">{r.importReason}</small>}
+                      <ResCell
+                        main={<NumText text={withUnit(r.importText, u)} />}
+                        {...(r.importReason ? { caption: r.importShort ?? r.importReason, tip: [r.importReason], label: `${withUnit(r.importText, u)}. ${r.importReason}` } : {})}
+                      />
                     </td>
                     <td class="num"><NumText text={withUnit(r.surplus, u)} /></td>
                     <td class="res-mode">
+                      {mode && r.goal && mode.onCovers && <CoversSwitch t={t} name={r.name} on={mode.covers?.has(r.resource) === true} onChange={(on) => mode.onCovers!(r.resource, on)} />}
                       {mode && !r.goal && <ModeButton t={t} actions={mode} resource={r.resource} name={r.name} icon={r.icon} unit={r.unit} labeled branchOff={r.branchOff} />}
                     </td>
                   </tr>

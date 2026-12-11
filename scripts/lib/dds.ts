@@ -1,4 +1,4 @@
-// Чтение DDS (DXT1 / DXT3 / DXT5, первый mip-уровень) в RGBA — для превью машин (preview.dds).
+// Чтение DDS (DXT1 / DXT3 / DXT5 и несжатый RGB(A) 24/32 бита, первый mip-уровень) в RGBA — для превью машин (preview.dds).
 // Только для scripts/: sharp не читает DDS, поэтому декодируем сами и отдаём ему сырые пиксели.
 
 export interface Rgba {
@@ -58,13 +58,53 @@ function alphaDxt5(buf: Uint8Array, o: number): number[] {
   return out;
 }
 
-/** DDS → RGBA. Другой формат (несжатый, BC7 и т. п.) → исключение с понятным текстом. */
+/** Позиция и ширина канала по битовой маске: 0xff0000 → сдвиг 16, 8 бит; маска 0 → нет канала. */
+function channel(mask: number): { shift: number; bits: number } | null {
+  if (!mask) return null;
+  let shift = 0;
+  while (((mask >>> shift) & 1) === 0) shift++;
+  let bits = 0;
+  while (((mask >>> (shift + bits)) & 1) === 1) bits++;
+  return { shift, bits };
+}
+
+/** Несжатый DDS (DDPF_RGB, 24 или 32 бита на пиксель, маски каналов из заголовка) → RGBA. */
+function decodeUncompressed(file: Uint8Array, view: DataView, width: number, height: number): Rgba {
+  const pfFlags = view.getUint32(80, true);
+  const bitCount = view.getUint32(88, true);
+  if (!(pfFlags & 0x40) || (bitCount !== 32 && bitCount !== 24)) {
+    throw new Error(`формат DDS не поддержан (flags 0x${pfFlags.toString(16)}, ${bitCount} бит)`);
+  }
+  const bytes = bitCount / 8;
+  if (file.byteLength < 128 + width * height * bytes) throw new Error("DDS обрезан");
+  const ch = [92, 96, 100, 104].map((o) => channel(view.getUint32(o, true)));
+  const hasAlpha = (pfFlags & 0x1) !== 0 && ch[3] !== null;
+  const data = new Uint8Array(width * height * 4);
+  for (let i = 0; i < width * height; i++) {
+    const o = 128 + i * bytes;
+    let px = file[o]! | (file[o + 1]! << 8) | (file[o + 2]! << 16);
+    if (bytes === 4) px = (px | (file[o + 3]! << 24)) >>> 0;
+    for (let c = 0; c < 4; c++) {
+      const k = ch[c];
+      if (c === 3 && !hasAlpha) data[i * 4 + 3] = 255;
+      else if (!k) data[i * 4 + c] = 0;
+      else {
+        const raw = (px >>> k.shift) & ((1 << k.bits) - 1);
+        data[i * 4 + c] = k.bits === 8 ? raw : Math.round((raw * 255) / ((1 << k.bits) - 1));
+      }
+    }
+  }
+  return { width, height, data };
+}
+
+/** DDS → RGBA. Другой формат (BC7 и т. п.) → исключение с понятным текстом. */
 export function decodeDds(file: Uint8Array): Rgba {
   const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
   if (file.byteLength < 128 || view.getUint32(0, true) !== DDS_MAGIC) throw new Error("не DDS");
   const height = view.getUint32(12, true);
   const width = view.getUint32(16, true);
   const fourCC = view.getUint32(84, true);
+  if (fourCC === 0) return decodeUncompressed(file, view, width, height);
   const kind = fourCC === FOURCC.DXT1 ? "dxt1" : fourCC === FOURCC.DXT3 ? "dxt3" : fourCC === FOURCC.DXT5 ? "dxt5" : null;
   if (!kind) throw new Error(`формат DDS не поддержан (fourCC 0x${fourCC.toString(16)})`);
   const blockBytes = kind === "dxt1" ? 8 : 16;

@@ -48,3 +48,57 @@ describe("public/data/data.json: названия, заданные вручну
     expect(data.resources.kerosene!.names).toEqual({ en: "Kerosene", ru: "Керосин" });
   });
 });
+
+describe("public/data/data.json: производственные линии и трудодни (этап «Техника», шаг 4, этап 1)", async () => {
+  const { readFileSync } = await import("node:fs");
+  type B = { id: string; kind: string; line?: { kind: string }; obsolete: boolean; names: { en?: string; ru?: string }; workers: number; professors?: number; production: { resource: string; perWorkerDay: number }[]; consumption: unknown[]; electricity: { processMW: number; totalAccuracy: string }; icon?: string };
+  type R = { id: string; names: { en?: string; ru?: string }; unit: string; line?: string; icon?: string };
+  const data = JSON.parse(readFileSync("public/data/data.json", "utf8")) as { buildings: Record<string, B>; resources: Record<string, R> };
+  const lines = Object.values(data.buildings).filter((b) => b.kind === "productionLine");
+
+  it("7 линий в охвате + устаревшая vanilla:production_train; ракетных цехов и гужевых мастерских нет", () => {
+    expect(lines.filter((b) => !b.obsolete).map((b) => [b.id, b.line?.kind])).toEqual([
+      ["dlc3:production_airplane", "air"],
+      ["dlc3:production_train", "rail"],
+      ["dlc3:production_vehicle", "vehicle"],
+      ["vanilla:drydock", "dock"],
+      ["vanilla:production_airplane", "air"],
+      ["vanilla:production_train2", "rail"],
+      ["vanilla:production_vehicle", "vehicle"],
+    ]);
+    expect(lines.filter((b) => b.obsolete).map((b) => b.id)).toEqual(["vanilla:production_train"]);
+    expect(Object.keys(data.buildings).filter((id) => id.startsWith("dlc5:production_") || id.startsWith("dlc3:h_carpenter") || id.startsWith("dlc3:h_stud"))).toEqual([]);
+  });
+
+  it("выпуск — line:<вид> по 1 на работника; consumption пустой; процесс 0 МВт; погрузка у 6 из 7, у дока — нет; иконка есть", () => {
+    for (const b of lines) {
+      expect(b.consumption, b.id).toEqual([]);
+      expect(b.production, b.id).toEqual([{ resource: `line:${b.line!.kind}`, perWorkerDay: 1 }]);
+      expect(b.electricity.processMW, b.id).toBe(0);
+      expect(b.icon, b.id).toBeTruthy();
+    }
+    const inScope = lines.filter((b) => !b.obsolete);
+    expect(inScope.filter((b) => b.electricity.totalAccuracy === "estimate").length).toBe(6);
+    expect(data.buildings["vanilla:drydock"]!.electricity.totalAccuracy).toBe("exact");
+  });
+
+  it("line:*: 4 ресурса, unit workday, поле line, значок рабочих игры; имя — название vanilla-линии без приписки «Трудодни:»", () => {
+    const res = Object.values(data.resources).filter((r) => r.id.startsWith("line:"));
+    expect(res.map((r) => [r.id, r.unit, r.line, r.icon])).toEqual([
+      ["line:air", "workday", "air", "icons/resources/workers.webp"],
+      ["line:dock", "workday", "dock", "icons/resources/workers.webp"],
+      ["line:rail", "workday", "rail", "icons/resources/workers.webp"],
+      ["line:vehicle", "workday", "vehicle", "icons/resources/workers.webp"],
+    ]);
+    expect((data as { uiIcons?: { workers?: string } }).uiIcons?.workers).toBe("icons/resources/workers.webp");
+    expect(data.resources["line:vehicle"]!.names).toEqual({ en: "Vehicle production line", ru: "Автозавод" });
+    expect(data.resources["line:dock"]!.names).toEqual({ en: "Dry dock (big)", ru: "Большой сухой док" });
+    for (const r of res) {
+      expect(r.names.ru, r.id).toBe(`${data.buildings[`vanilla:${{ vehicle: "production_vehicle", rail: "production_train2", air: "production_airplane", dock: "drydock" }[r.line!]}`]!.names.ru}`);
+    }
+  });
+
+  it("unit workday — только у line:*", () => {
+    for (const r of Object.values(data.resources)) expect(r.unit === "workday", r.id).toBe(r.id.startsWith("line:"));
+  });
+});

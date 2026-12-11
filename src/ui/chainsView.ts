@@ -4,6 +4,7 @@ import type { GameData } from "../core";
 import type { Lang } from "../i18n";
 import { formatDateTime } from "./format";
 import { resourceName } from "./names";
+import { factoryModelsOf } from "./targets";
 import { overwriteChain, sortChains, type ChainSnapshot, type ChainSnapshotState, type SaveContext } from "./savedChains";
 
 /**
@@ -83,25 +84,34 @@ export interface ChainRowView {
   date: string;
   /** ISO — для `<time datetime>`. */
   updatedAt: string;
-  /** Иконки ресурсов целей. */
+  /** Иконки целей: ресурсы, затем модели целей-техника (resource — `veh:<id модели>`). */
   targets: { resource: string; name: string; icon?: string }[];
   current: boolean;
   /** Текущая и изменена. */
   modified: boolean;
 }
 
-/** Строки по updatedAt, новые сверху. */
-export function chainRows(data: GameData | null, chains: readonly ChainSnapshot[], currentId: string | undefined, modified: boolean, lang: Lang): ChainRowView[] {
+/**
+ * Строки по updatedAt, новые сверху. vehicle — название и иконка модели из каталога техники (не загружен — название = id, без иконки).
+ */
+export function chainRows(
+  data: GameData | null,
+  chains: readonly ChainSnapshot[],
+  currentId: string | undefined,
+  modified: boolean,
+  lang: Lang,
+  vehicle: (model: string) => { name: string; icon?: string } = (model) => ({ name: model }),
+): ChainRowView[] {
   return sortChains(chains).map((c) => ({
     id: c.id,
     name: c.name,
     date: formatDateTime(c.updatedAt, lang),
     updatedAt: c.updatedAt,
-    targets: c.state.targets.map((t) => ({
+    targets: c.state.targets.map((t): ChainRowView["targets"][number] => ({
       resource: t.resource,
       name: data?.resources[t.resource] ? resourceName(data, t.resource, lang) : t.resource,
       icon: data?.resources[t.resource]?.icon,
-    })),
+    })).concat((c.state.vehicleTargets ?? []).flatMap((v) => factoryModelsOf(v).map((m) => ({ resource: `veh:${m.model}`, ...vehicle(m.model) })))),
     current: c.id === currentId,
     modified: c.id === currentId && modified,
   }));

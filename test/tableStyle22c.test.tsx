@@ -22,10 +22,13 @@ const steel = calculateChain(data, { targets: [{ resource: "steel", perDay: 50 }
 
 describe("поле цели", () => {
   it("не уже 6 символов, стрелки number скрыты; в узкой строке — «зд. / т»", () => {
-    expect(css).toContain(".target-row input[type=\"number\"] { flex: 1; min-width: calc(6ch + 20px);");
-    expect(css).toMatch(/@container \(max-width: 300px\) \{[^}]*\.seg-item \.lbl-full \{ display: none; \}/);
+    // Итерация 3, п. 3: поле сжимается (flex-basis 0, min-width 5ch + 16px), seg тоже; у цели-техники порог выше — три подписи вместо двух.
+    expect(css).toContain(".target-row input[type=\"number\"] { flex: 1 1 0; min-width: calc(5ch + 16px);");
+    expect(css).toMatch(/@container \(max-width: 340px\) \{[^}]*\.seg-item \.lbl-full \{ display: none; \}/);
+    expect(css).toMatch(/@container \(max-width: 420px\) \{[^}]*\.veh-item \.seg-item \.lbl-full \{ display: none; \}/);
+    expect(css).toContain(".seg { display: inline-flex; flex: 0 1 auto; min-width: 0;");
     expect(ru.modeBuildingsShort).toBe("зд.");
-    expect(dicts.en.modeBuildingsShort).toBe("bld.");
+    expect(dicts.en.modeBuildingsShort).toBe("bldg");
   });
 });
 

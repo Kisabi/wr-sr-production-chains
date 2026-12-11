@@ -2,6 +2,7 @@
 import type { MachineChoice } from "../core";
 import { isLang, type Lang } from "../i18n";
 import { isTheme, type Theme } from "./theme";
+import { isPickerSort, isSortDir, type PickerSort, type SortDir } from "./vehiclePicker";
 
 export const STORAGE_KEY = "wrsr-chains:v1";
 
@@ -12,6 +13,10 @@ export const isTab = (v: unknown): v is Tab => TABS.includes(v as Tab);
 
 export type TargetMode = "buildings" | "perDay";
 export const isTargetMode = (v: unknown): v is TargetMode => v === "buildings" || v === "perDay";
+
+/** Расход в карточке модели (окно выбора техники): на штуку или за сутки одной линии. */
+export type VehicleCostView = "unit" | "day";
+export const isVehicleCostView = (v: unknown): v is VehicleCostView => v === "unit" || v === "day";
 
 export interface Saved {
   lang?: Lang;
@@ -50,6 +55,11 @@ export interface Saved {
   deposits?: SavedDeposits;
   /** Текущая цепочка — id загруженного или последнего сохранённого снимка (wrsr-chains:saved.v1); нет — «Без названия». */
   currentChainId?: string;
+  /** Карточка модели в окне выбора техники: расход «на штуку» / «в сутки» (нет поля → на штуку). */
+  vehCostView?: VehicleCostView;
+  /** Сортировка окна выбора техники: поле и направление (нет полей → по названию, по возрастанию). */
+  vehSort?: PickerSort;
+  vehSortDir?: SortDir;
 }
 
 /** Одна залежь в хранилище: count — целое ≥ 1, quality — %, 0–100. */
@@ -139,6 +149,9 @@ export function parseSaved(raw: string | null): Saved {
     machines,
     deposits: parseSavedDeposits(o.deposits),
     currentChainId: typeof o.currentChainId === "string" && o.currentChainId !== "" ? o.currentChainId : undefined,
+    vehCostView: isVehicleCostView(o.vehCostView) ? o.vehCostView : undefined,
+    vehSort: isPickerSort(o.vehSort) ? o.vehSort : undefined,
+    vehSortDir: isSortDir(o.vehSortDir) ? o.vehSortDir : undefined,
   };
 }
 

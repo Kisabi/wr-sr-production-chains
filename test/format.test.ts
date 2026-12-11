@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DASH, formatBuildings, formatInt, formatMW, formatMWh, formatNumber, formatTons, formatWater } from "../src/ui/format";
+import { DAYS_PER_MONTH } from "../src/core";
+import { DASH, formatBuildings, formatInt, formatMW, formatMWh, formatNumber, formatPace, formatTons, formatWater } from "../src/ui/format";
 
 // Intl в ru ставит неразрывные пробелы (U+00A0 или U+202F) — сравниваем после замены на обычный.
 const plain = (s: string) => s.replace(/[  ]/g, " ");
@@ -51,5 +52,23 @@ describe("formatBuildings", () => {
     expect(formatBuildings(3, "en")).toBe("3 buildings");
     expect(formatBuildings(1, "en", 2)).toBe("1.00 buildings");
     expect(formatBuildings(1000, "ru")).toBe("1 000 зданий");
+  });
+});
+
+describe("formatPace: период темпа техники", () => {
+  it("v ≥ 0,25 → шт/сут; граница включена", () => {
+    expect(formatPace(0.25, "ru")).toBe("0,25 шт/сут");
+    expect(formatPace(4.5, "ru")).toBe("4,5 шт/сут");
+    expect(formatPace(12, "en")).toBe("12 units/day");
+  });
+  it("иначе месяц, если v × (365/12) ≥ 0,25", () => {
+    expect(formatPace(0.2499, "ru")).toBe("7,6 шт/мес");
+    expect(formatPace(0.25 / DAYS_PER_MONTH, "ru")).toBe("0,25 шт/мес");
+    expect(formatPace(0.25 / DAYS_PER_MONTH, "en")).toBe("0.25 units/mo");
+  });
+  it("иначе год", () => {
+    expect(formatPace(0.25 / DAYS_PER_MONTH - 1e-6, "ru")).toBe("3 шт/год");
+    expect(formatPace(0.001, "ru")).toBe("0,37 шт/год");
+    expect(formatPace(0.001, "en")).toBe("0.37 units/yr");
   });
 });

@@ -3,8 +3,10 @@ import { buildingFlows, buildingOutput } from "./flows";
 import { resolveMachines, type MachineChoice } from "./machines";
 import { buildingPower, MWH_PER_MW_DAY, type Accuracy } from "./power";
 import { professorsOf, staff, withoutStaff } from "./staff";
-import type { Building, GameData } from "./types";
-import { addWaste, buildingWaste, NO_WASTE, splitWaste, type WasteAmounts } from "./waste";
+import type { Building, GameData, LineKind } from "./types";
+import { isLineResource, type LineWasteModel } from "./vehicleLine";
+import { lineTargets, usableDemands, withLineFlows, type VehicleDemand } from "./vehicleTarget";
+import { addWaste, buildingWaste, lineWasteOf, NO_WASTE, splitWaste, type WasteAmounts } from "./waste";
 import {
   addSewage,
   DRINKING_WATER,
@@ -28,6 +30,12 @@ export interface ChainTarget {
   resource: string;
   /** т/день; ≤ 0 (или не число) — цель игнорируется. */
   perDay: number;
+  /**
+   * «Покрывает нужды цепочки» (2.2.0, итерация 2): спрос узла = max(цель, внутренний спрос), а не их сумма. Внутренние потребители
+   * (другие цели и их ветки) берут ресурс из выпуска цели, остаток — на вывоз. Нет поля / false — как раньше: цель + внутренний спрос.
+   * «Уже есть» при этом покрывает только внутренний спрос: итог = max(цель, внутренний − have).
+   */
+  coversChain?: boolean;
 }
 
 export interface ChainInput {
@@ -92,6 +100,15 @@ export interface ChainInput {
   modsInAuto?: boolean;
   /** Гужевые здания в автовыборе (настройка «Гужевые здания в автовыборе», по умолчанию выкл.): без неё их берёт только явный выбор (recipe). */
   horseInAuto?: boolean;
+  /**
+   * Цели-техника, уже разобранные по каталогу (vehicleTarget.ts, resolveVehicleTargets). По видам линий трудодни D_k = Σ шт/сут ×
+   * трудодни на штуку становятся внутренними целями line:k (result.targets, internal: true); линии вида k расходуют средний расход
+   * смеси на трудодень (withLineFlows) и всегда работают по загрузке. Нет поля или пусто — расчёт как без техники.
+   * Цели, «Уже есть», «Импорт» и «Без излишков» по line:* из остального входа ядро игнорирует.
+   */
+  vehicles?: VehicleDemand[];
+  /** Модель мусора линий (vehicles.json → lineWaste); нет — мусор производства линий 0, мусор работников линий — по data.wasteModel. */
+  lineWaste?: LineWasteModel;
 }
 
 export type ProducerMode = "fixed" | "minWorkers";
@@ -336,6 +353,25 @@ export interface ChainResultTarget {
   producerId: string | null;
   /** Выпуск ресурса одним зданием, т/день (0 для импорта). */
   outPerBuilding: number;
+  /** Внутренняя цель line:* (трудодни линий от целей-техники): интерфейс её не показывает. */
+  internal?: true;
+  /** Цель «покрывает нужды цепочки» (см. ChainTarget.coversChain). */
+  coversChain?: true;
+  /** Внутренний спрос цепочки на этот ресурс за вычетом «Уже есть», т/день (у целей с coversChain; больше perDay — цепочке нужно больше цели). */
+  chainNeed?: number;
+}
+
+/** Цель-техника в результате (ChainResult.vehicles): разбивка по моделям. */
+export interface ChainVehicleRow {
+  model: string;
+  unitsPerDay: number;
+  line: LineKind;
+  /** Трудодни этой модели в сутки: шт/сут × трудодни на штуку. */
+  workDaysPerDay: number;
+  /** Линия, выбранная для вида (узел line:k); null — линии нет. */
+  producerId: string | null;
+  /** Материалы этой модели, т/сут: шт/сут × расход на штуку (сырые числа). */
+  resources: Record<string, number>;
 }
 
 export interface ChainResult {
@@ -365,6 +401,8 @@ export interface ChainResult {
   skippedConsumption: ResourcePerDay[];
   /** Мусор цепочки — сумма buildings[id].waste (только показ: не выход, не излишек); null — в data нет модели мусора. */
   waste: WasteAmounts | null;
+  /** Цели-техника по моделям (только если во входе есть vehicles). */
+  vehicles?: ChainVehicleRow[];
 }
 
 /**
@@ -430,16 +468,20 @@ export function produces(b: Building, resource: string): boolean {
   return b.production.some((f) => f.resource === resource);
 }
 
-/** Здания factory|mine|waterTreatment, которые производят resource (см. produces); по id. */
+/**
+ * Здания factory|mine|waterTreatment, которые производят resource (см. produces); по id.
+ * Производственные линии (productionLine) — только для трудодней line:*: производителями обычных ресурсов они не бывают.
+ */
 export function producersOf(
   data: GameData,
   resource: string,
   opts: { includeObsolete?: boolean } = {},
 ): Building[] {
+  const line = isLineResource(resource);
   return Object.values(data.buildings)
     .filter(
       (b) =>
-        (b.kind === "factory" || b.kind === "mine" || b.kind === "waterTreatment") &&
+        (line ? b.kind === "productionLine" : b.kind === "factory" || b.kind === "mine" || b.kind === "waterTreatment") &&
         (opts.includeObsolete || (!b.obsolete && !b.hidden)) &&
         produces(b, resource),
     )
@@ -534,6 +576,47 @@ interface Expanded {
  * меняться (не больше WATER_MAX_ITERATIONS шагов, иначе предупреждение waterNotConverged).
  */
 export function calculateChain(data: GameData, input: ChainInput): ChainResult {
+  const demands = usableDemands(input.vehicles);
+  const prepared = withVehicles(data, input, demands);
+  const r = calculateMerged(prepared.data, prepared.input);
+  if (demands.length > 0) {
+    for (const t of r.targets) if (isLineResource(t.resource)) t.internal = true;
+    r.vehicles = demands.map((d) => {
+      const resources: Record<string, number> = {};
+      for (const [res, x] of Object.entries(d.resources)) resources[res] = d.unitsPerDay * x;
+      return { model: d.model, unitsPerDay: d.unitsPerDay, line: d.line, workDaysPerDay: d.unitsPerDay * d.workDays, producerId: r.nodes[`line:${d.line}`]?.producerId ?? null, resources };
+    });
+  }
+  return r;
+}
+
+/**
+ * Цели-техника → вход обычного расчёта: line:* из целей, «Импорта», «Уже есть» и «Без излишков» пользователя убираются
+ * (трудодни — не ресурс игрока), трудодни D_k добавляются внутренними целями после целей-ресурсов, данные — копия с расходом линий
+ * (withLineFlows). Ни техники, ни line:* во входе — data и input как есть (результат прежний).
+ */
+function withVehicles(data: GameData, input: ChainInput, demands: VehicleDemand[]): { data: GameData; input: ChainInput } {
+  const keys = (o?: Record<string, unknown>) => Object.keys(o ?? {});
+  const touchesLines =
+    input.targets.some((t) => isLineResource(t.resource)) ||
+    input.imports.some(isLineResource) ||
+    keys(input.existing).some(isLineResource) ||
+    keys(input.exactLoadOverrides).some(isLineResource);
+  if (demands.length === 0 && !touchesLines) return { data, input };
+  const drop = <T>(o: Record<string, T> | undefined) => (o ? Object.fromEntries(Object.entries(o).filter(([r]) => !isLineResource(r))) : o);
+  return {
+    data: withLineFlows(data, demands),
+    input: {
+      ...input,
+      targets: [...input.targets.filter((t) => !isLineResource(t.resource)), ...lineTargets(demands)],
+      imports: input.imports.filter((r) => !isLineResource(r)),
+      existing: drop(input.existing),
+      exactLoadOverrides: drop(input.exactLoadOverrides),
+    },
+  };
+}
+
+function calculateMerged(data: GameData, input: ChainInput): ChainResult {
   const targets = mergeTargets(input.targets);
   if (targets.length === 0) return emptyChainResult();
   input = { ...input, targets, deposits: normalizeDeposits(data, input.deposits) };
@@ -584,8 +667,10 @@ export function mergeTargets(targets: readonly ChainTarget[]): ChainTarget[] {
   for (const t of targets) {
     if (!(t.perDay > 0)) continue;
     const same = out.find((o) => o.resource === t.resource);
-    if (same) same.perDay += t.perDay;
-    else out.push({ resource: t.resource, perDay: t.perDay });
+    if (same) {
+      same.perDay += t.perDay;
+      if (t.coversChain) same.coversChain = true;
+    } else out.push({ resource: t.resource, perDay: t.perDay, ...(t.coversChain ? { coversChain: true } : {}) });
   }
   return out;
 }
@@ -798,7 +883,8 @@ function solve(data: GameData, input: ChainInput, workersWater: number, stock: R
       existing: 0,
       importReason: importSet.has(resource) ? "user" : "noProducer",
       load: 0,
-      exactLoad: input.exactLoadOverrides?.[resource] ?? input.exactLoad === true,
+      // Трудодни линий — всегда по загрузке: переключатели «Без излишков» на них не действуют.
+      exactLoad: isLineResource(resource) || (input.exactLoadOverrides?.[resource] ?? input.exactLoad === true),
       importPerDay: 0,
       inputs: [],
       warnings: [],
@@ -928,6 +1014,11 @@ function solve(data: GameData, input: ChainInput, workersWater: number, stock: R
   };
   /** Спрос целей по ресурсу: цель строится целиком, «Уже есть» покрывает только внутренний спрос. */
   const targetDemand = new Map<string, number>(input.targets.map((t) => [t.resource, t.perDay]));
+  /** Цели «покрывает нужды цепочки»: спрос узла — max(цель, внутренний), цель к узлу не прибавляется. */
+  const coverSet = new Set(input.targets.filter((t) => t.coversChain === true).map((t) => t.resource));
+  /** Внутренний спрос узла до вычета «Уже есть» и та его часть, что остаётся на производство (за вычетом have): для дерева и ChainResult.targets. */
+  const internalDemand = new Map<string, number>();
+  const internalNet = new Map<string, number>();
   const rawTotals = new Map<string, number>();
   const surplusTotals = new Map<string, number>();
   const add = (m: Map<string, number>, k: string, v: number) => m.set(k, (m.get(k) ?? 0) + v);
@@ -945,7 +1036,7 @@ function solve(data: GameData, input: ChainInput, workersWater: number, stock: R
   const skippedAll = new Map<string, number>();
 
   // Спрос целей добавляется к узлу (цель может быть и входом другой цели — один узел, одно округление).
-  for (const t of input.targets) nodes[t.resource]!.demand += t.perDay;
+  for (const t of input.targets) if (!coverSet.has(t.resource)) nodes[t.resource]!.demand += t.perDay;
   if (workersWater > 0) nodes[DRINKING_WATER]!.demand += workersWater;
 
   for (const resource of order) {
@@ -954,9 +1045,15 @@ function solve(data: GameData, input: ChainInput, workersWater: number, stock: R
 
     // «Уже есть»: have = min(внутренний спрос, N), net = спрос − have — от него строится всё остальное. Цель строится целиком:
     // запас покрывает только спрос других узлов. Импорт пользователя сильнее запаса.
-    const internal = node.demand - (targetDemand.get(resource) ?? 0);
+    const covers = coverSet.has(resource);
+    const target = targetDemand.get(resource) ?? 0;
+    const internal = node.demand - (covers ? 0 : target);
     const have = node.isStock ? node.demand : importSet.has(resource) ? 0 : Math.max(0, Math.min(internal, stockOf(input.existing, resource)));
     node.existing = have;
+    internalDemand.set(resource, internal);
+    internalNet.set(resource, Math.max(0, internal - have));
+    // «Покрывает нужды цепочки»: внутренние потребители берут из выпуска цели; строится max(цель, внутренний − have).
+    if (covers && !node.isStock) node.demand = Math.max(target, internal - have) + have;
     const net = node.demand - have;
 
     if (!exp.producer) {
@@ -970,10 +1067,10 @@ function solve(data: GameData, input: ChainInput, workersWater: number, stock: R
       continue;
     }
 
-    // Станция водоподготовки всегда, а при exactLoad и остальные здания работают ровно на спрос:
-    // входы, мощность процесса и побочные выходы — от units = ⌈n⌉ × load, а не от ⌈n⌉.
+    // Станция водоподготовки и производственная линия всегда, а при exactLoad и остальные здания работают ровно на спрос:
+    // входы, мощность процесса и побочные выходы — от units = ⌈n⌉ × load, а не от ⌈n⌉. У линии материалы — по выпущенным штукам.
     const treatment = isWaterTreatment(exp.producer);
-    const byLoad = treatment || node.exactLoad;
+    const byLoad = treatment || exp.producer.kind === "productionLine" || node.exactLoad;
     const id = exp.producer.id;
     /** Выпуск ресурса r всеми зданиями узла на полной мощности. */
     let capacityOf: (r: string, perBuilding: number) => number;
@@ -1109,8 +1206,14 @@ function solve(data: GameData, input: ChainInput, workersWater: number, stock: R
     if (wasteModel) {
       // Мусор: производство — units × мусор здания при полном выпуске (шахта — rateMine × фактический выпуск), работники — от count.
       const w = buildingWaste(b, wasteModel);
-      const production = w.form === "mine" ? w.production * t.produced.reduce((s, p) => s + p.perDay, 0) : w.production * units;
-      t.waste = splitWaste(production, w.shares, count * w.workers, wasteModel, count * w.livestockCapacity, w.workerShares);
+      let production = w.form === "mine" ? w.production * t.produced.reduce((s, p) => s + p.perDay, 0) : w.production * units;
+      let shares = w.shares;
+      if (b.kind === "productionLine") {
+        // Линия: мусор производства — rate × материалы, израсходованные за сутки (входы её узлов, по загрузке), профиль вида линии.
+        const materials = served.reduce((s, n) => s + n.inputs.reduce((x, e) => x + e.perDay, 0), 0);
+        ({ production, shares } = lineWasteOf(b, input.lineWaste, materials));
+      }
+      t.waste = splitWaste(production, shares, count * w.workers, wasteModel, count * w.livestockCapacity, w.workerShares);
       totalWaste = addWaste(totalWaste, t.waste);
     }
     buildings[id] = t;
@@ -1171,9 +1274,16 @@ function solve(data: GameData, input: ChainInput, workersWater: number, stock: R
   }
   const targets = input.targets.map((t): ChainResultTarget => {
     const node = nodes[t.resource]!;
-    return { resource: t.resource, perDay: t.perDay, producerId: node.producerId, outPerBuilding: node.outPerBuilding };
+    return {
+      resource: t.resource,
+      perDay: t.perDay,
+      producerId: node.producerId,
+      outPerBuilding: node.outPerBuilding,
+      ...(coverSet.has(t.resource) ? { coversChain: true as const, chainNeed: internalNet.get(t.resource) ?? 0 } : {}),
+    };
   });
-  const trees = input.targets.map((t) => buildTree(nodes, t.resource, t.perDay, false, true, targetDemand));
+  const treeInfo: TreeInfo = { target: targetDemand, internal: internalDemand };
+  const trees = input.targets.map((t) => buildTree(nodes, t.resource, t.perDay, false, true, treeInfo));
   return { result: { nodes, targets, trees, buildings, totals, imports, existing, rawInputs, surplus, warnings, machines, drinkingWater, purifiedWater, autoProducers: {}, skippedConsumption, waste: wasteModel ? totalWaste : null }, order };
 }
 
@@ -1184,7 +1294,14 @@ function solve(data: GameData, input: ChainInput, workersWater: number, stock: R
  * долю производства perDay × (внутренний спрос − запас) / внутренний спрос; сумма долей = производство (net), потоки сходятся.
  * Рекурсия идёт только по рёбрам без цикла (они образуют DAG), поэтому конечна.
  */
-function buildTree(nodes: Record<string, ChainNode>, resource: string, perDay: number, cycle: boolean, root: boolean, targets: ReadonlyMap<string, number>): ChainTreeNode {
+interface TreeInfo {
+  /** Цель по ресурсу, т/день. */
+  target: ReadonlyMap<string, number>;
+  /** Внутренний спрос узла до вычета «Уже есть». */
+  internal: ReadonlyMap<string, number>;
+}
+
+function buildTree(nodes: Record<string, ChainNode>, resource: string, perDay: number, cycle: boolean, root: boolean, info: TreeInfo): ChainTreeNode {
   const node = nodes[resource]!;
   const tree: ChainTreeNode = {
     resource,
@@ -1198,9 +1315,13 @@ function buildTree(nodes: Record<string, ChainNode>, resource: string, perDay: n
   };
   if (cycle || node.isImport || node.isRaw || node.isStock || node.demand <= 0) return tree;
   const net = node.demand - node.existing;
-  const internal = node.demand - (targets.get(resource) ?? 0);
-  const produced = root ? perDay : internal > 0 ? (perDay * (internal - node.existing)) / internal : 0;
+  const internal = info.internal.get(resource) ?? node.demand - (info.target.get(resource) ?? 0);
+  // Заявки на производство: цель + внутренний спрос за вычетом запаса. Без «покрывает нужды цепочки» их сумма = net (scale = 1);
+  // с ним net = max(цель, внутренний − have) меньше суммы, и каждая заявка берёт свою долю net.
+  const claim = (info.target.get(resource) ?? 0) + Math.max(0, internal - node.existing);
+  const scale = claim > 0 ? net / claim : 1;
+  const produced = (root ? perDay : internal > 0 ? (perDay * (internal - node.existing)) / internal : 0) * scale;
   const share = net > 0 ? produced / net : 0;
-  for (const e of node.inputs) tree.inputs.push(buildTree(nodes, e.resource, e.perDay * share, e.cycle, false, targets));
+  for (const e of node.inputs) tree.inputs.push(buildTree(nodes, e.resource, e.perDay * share, e.cycle, false, info));
   return tree;
 }

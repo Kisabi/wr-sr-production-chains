@@ -6,6 +6,7 @@
 import { createPortal } from "preact/compat";
 import { useLayoutEffect, useRef } from "preact/hooks";
 import type { Dict } from "../../i18n";
+import { passWheel } from "../wheel";
 import { anchorOutOfView, placePopover, popSize, type PopPlace } from "../popover";
 import { ResourcePicker, type ResourceGroupView } from "./ResourcePicker";
 
@@ -89,6 +90,9 @@ export function ResourcePopover({ t, id, anchor, groups, value, onPick, onClose 
       window.removeEventListener("resize", onResize);
     };
   }, []);
+
+  // Колесо: сетка иконок крутится сама, а если некуда — панель под поповером.
+  useLayoutEffect(() => (pop.current ? passWheel(pop.current, () => anchor.current) : undefined), []);
 
   const onTab = (e: KeyboardEvent) => {
     if (e.key !== "Tab" || !pop.current) return;

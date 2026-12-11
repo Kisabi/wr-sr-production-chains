@@ -9,10 +9,12 @@
 // Состав — смесь профилей входов с весом w·q (vehicles — как OTHER); опасный/смешанный — по доле hazardous;
 // работники — всегда смешанный; хранение скота — отдельно, в контейнеры не входит.
 // Состав показывается по контейнерам отдельно (mixedComposition / hazardousComposition): вид «опасные» — только в опасном.
+// Производственные линии (productionLine): A/B и правило шахты не применяются; мусор производства — lineWasteOf (rate × материалы, профиль вида линии).
 import { buildingFlows } from "./flows";
 import { MWH_PER_MW_DAY } from "./power";
 import { staff } from "./staff";
 import type { Building, WasteKind, WasteModel, WasteProfile } from "./types";
+import type { LineWasteModel } from "./vehicleLine";
 import { TECH_WATER } from "./water";
 
 /** Виды в порядке показа. */
@@ -107,6 +109,8 @@ const THRESHOLD_EPS = 1e-9;
 /** Мусор производства одного здания при полном выпуске (у шахты-залежи — на 1 т выпуска) и доли состава. */
 function productionWaste(b: Building, model: WasteModel): { form: WasteForm; production: number; shares: WasteComposition } {
   if (b.wasteProductionDisabled || model.noProduction.includes(b.id)) return { form: "none", production: 0, shares: {} };
+  // Производственная линия: формы A/B и правило шахты не применяются, мусор производства — от материалов (lineWasteOf).
+  if (b.kind === "productionLine") return { form: "none", production: 0, shares: {} };
   if (b.kind === "mine") return isWasteMine(b, model) ? { form: "mine", production: model.rateMine, shares: { ...model.mines[b.typeToken]! } } : { form: "none", production: 0, shares: {} };
   const f = nominalFlows(b);
   const x = wasteVehicles(b);
@@ -191,6 +195,21 @@ export const livestockWaste = (capacity: number, model: WasteModel): WasteAmount
 export function buildingWaste(b: Building, model: WasteModel): BuildingWaste {
   const { form, production, shares } = productionWaste(b, model);
   return { form, production, shares, workers: workersWaste(b, model), workerShares: workerShares(b, model), livestockCapacity: livestockCapacity(b) };
+}
+
+/**
+ * Мусор производства производственной линии (SPEC, «Мусор» → «Производственные линии»): lineWaste.rate × масса материалов,
+ * израсходованных за сутки (т/сут, все входы линии), состав — фиксированный профиль вида линии. Нет lineWaste или вида линии — 0.
+ * Мусор работников линии — общее правило заводов (buildingWaste → workers), здесь его нет.
+ */
+export function lineWasteOf(b: Pick<Building, "line">, lineWaste: LineWasteModel | undefined, materialsPerDay: number): { production: number; shares: WasteComposition } {
+  const kind = b.line?.kind;
+  if (!lineWaste || !kind || !(materialsPerDay > 0)) return { production: 0, shares: {} };
+  // То же, что lineProductionWaste (vehicleLine.ts): rate × материалы по профилю вида; здесь — масса и доли для splitWaste.
+  const production = lineWaste.rate * materialsPerDay;
+  const shares: WasteComposition = {};
+  for (const [k, v] of Object.entries(lineWaste.profiles[kind]) as [WasteKind, number][]) if (v > 0) shares[k] = v;
+  return { production, shares };
 }
 
 /**

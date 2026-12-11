@@ -1,7 +1,17 @@
 import { useEffect, useId, useRef, useState } from "preact/hooks";
-import { fill, type Dict } from "../../i18n";
-import type { TargetMode } from "../storage";
-import { MAX_TARGETS, MIN_TARGETS, targetRaw, type TargetInput } from "../targets";
+import { fill, type Dict, type Lang } from "../../i18n";
+import type { TargetMode, VehicleCostView } from "../storage";
+import { MAX_TARGETS, MAX_VEHICLE_TARGETS, MIN_TARGETS, targetRaw, type TargetInput } from "../targets";
+import type { VehicleTargetMode } from "../../core";
+import { MAX_FACTORY_MODELS } from "../../core";
+import type { FactorySlotView, FactoryView, VehicleRowView } from "../vehicleRows";
+import type { VehicleCard } from "../vehicleCard";
+import { pickAction, type PickerItem, type PickerSort, type SortDir } from "../vehiclePicker";
+import { useHoverCard } from "./HoverCard";
+import { VehicleCardView } from "./VehicleCard";
+import { VehiclePicker } from "./VehiclePicker";
+import { SettingSwitch } from "./SettingSwitch";
+import { ModelIcon } from "./ModelIcon";
 import type { TargetProducerView } from "../viewModel";
 import { ChevronIcon, CollapseLeftIcon, FolderIcon, Icon, PinIcon, SlidersIcon } from "./Icon";
 import { chainSlotModel, slotTitleText, type ChainSlot } from "../chainsView";
@@ -41,6 +51,8 @@ export interface TargetRowView {
   overridden?: boolean;
   /** «всего 3 здания»: внутренний спрос добавил здания этого ресурса сверх N (S-14). */
   total?: string;
+  /** «цепочке нужно больше цели: X»: у цели с «покрывает нужды цепочки», когда внутренний спрос больше цели. */
+  needMore?: string;
 }
 
 interface Props {
@@ -55,6 +67,8 @@ interface Props {
   onInputs: (patch: Partial<Inputs>) => void;
   onTargetValue: (key: number, value: string) => void;
   onTargetMode: (key: number, mode: TargetMode) => void;
+  /** «Покрывает нужды цепочки»; нет — флажка в карточке цели нет. */
+  onTargetCovers?: (key: number, on: boolean) => void;
   onTargetResource: (key: number, resource: string) => void;
   onRemoveTarget: (key: number) => void;
   /** Ключ новой строки; null — не добавлена. */
@@ -75,15 +89,42 @@ interface Props {
   deposits?: Omit<DepositsBlockProps, "t">;
   /** Строка текущей цепочки под заголовком (v2, этап 2); нет — строки нет. */
   chain?: Omit<ChainBarProps, "t">;
+  /** Цели-техника (этап «Техника», шаг 4, этап 3); нет — блока и кнопки «+ Техника» нет. */
+  vehicles?: VehicleTargetsProps;
+}
+
+/** Цели-техника в панели: строки, выбор модели и действия (key — стабильный ключ строки). */
+export interface VehicleTargetsProps {
+  rows: VehicleRowView[];
+  /**
+   * Окно выбора модели: пункты (null — каталог ещё не загружен), текст вместо списка («Загрузка…» или ошибка), язык,
+   * карточка модели по id (null — модели нет).
+   */
+  picker: { items: PickerItem[] | null; empty: string; lang: Lang; card: (id: string) => VehicleCard | null; catName?: (id: string) => string; costView?: VehicleCostView; onCostView?: (v: VehicleCostView) => void; sort?: { field: PickerSort; dir: SortDir }; onSort?: (s: { field: PickerSort; dir: SortDir }) => void };
+  /** Открыто окно выбора модели: каталог нужен — начать загрузку vehicles.json, если её ещё не было. */
+  onRequest: () => void;
+  onAmount: (key: number, value: string) => void;
+  onPeriod: (key: number, period: VehicleTargetMode) => void;
+  onModel: (key: number, model: string) => void;
+  /** Завод (режим «зданий»): добавить модель в ряд, заменить в слоте, убрать из ряда; доля из поля «%» (false — ввод недопустим). */
+  onFactoryAdd: (key: number, model: string) => void;
+  onFactoryReplace: (key: number, index: number, model: string) => void;
+  onFactoryRemove: (key: number, index: number) => void;
+  onFactoryShare: (key: number, index: number, text: string) => boolean;
+  onRemove: (key: number) => void;
+  /** Новая строка «1 шт в месяц»; модель уже есть — строки сливаются. Ключ строки для фокуса; null — не добавлена. */
+  onAdd: (model: string) => number | null;
 }
 
 /**
  * Узкая полоса вместо панели на вкладке «Схема» (M6.3): кнопка «Параметры» и иконки целей (каждая тоже открывает панель).
  * Схема не меняет ширину при открытии: панель встаёт поверх неё.
  */
-export function PanelRail({ t, rows, labels, open, controls, onOpen, openRef, chains }: {
+export function PanelRail({ t, rows, labels, open, controls, onOpen, openRef, chains, vehicles = [] }: {
   t: Dict;
   rows: TargetRowView[];
+  /** Цели-техника: иконки после иконок ресурсов; label — «F 125p 30 в месяц». */
+  vehicles?: { key: number; icon?: string; label: string }[];
   /** Подписи целей по порядку rows: «Сталь 43,20 т/день». */
   labels: string[];
   open: boolean;
@@ -116,6 +157,13 @@ export function PanelRail({ t, rows, labels, open, controls, onOpen, openRef, ch
             </button>
           </li>
         ))}
+        {vehicles.map((v) => (
+          <li key={`v${v.key}`}>
+            <button type="button" class="rail-btn rail-target" title={v.label} aria-label={`${t.panelOpen}: ${v.label}`} onClick={onOpen}>
+              <Icon icon={v.icon} alt="" size={28} />
+            </button>
+          </li>
+        ))}
       </ul>
     </nav>
   );
@@ -135,6 +183,7 @@ function TargetRow(p: {
   focusOnMount: boolean;
   onValue: (v: string) => void;
   onMode: (m: TargetMode) => void;
+  onCovers?: (on: boolean) => void;
   onResource: (id: string) => void;
   onRemove: () => void;
   onProducer: (id: string) => void;
@@ -173,6 +222,7 @@ function TargetRow(p: {
           onClick={() => setOpen((o) => !o)}
         >
           <Icon icon={row.icon} alt="" size={28} />
+          <span class="sel-chevron" aria-hidden="true"><ChevronIcon /></span>
         </button>
         <input
           id={id}
@@ -203,6 +253,10 @@ function TargetRow(p: {
         </button>
       </div>
       <small id={`${id}-hint`} class="target-hint">{row.hint}</small>
+      {p.onCovers && (
+        <SettingSwitch compact label={t.targetCovers} hint={t.targetCoversHint} checked={row.input.coversChain === true} onChange={p.onCovers} />
+      )}
+      {row.needMore && <small class="target-hint target-covers-more">{row.needMore}</small>}
       {row.producer && (
         <div class="target-producer">
           <span class="muted tp-label">{t.targetBuiltBy}</span>
@@ -246,6 +300,251 @@ function TargetRow(p: {
         />
       )}
     </li>
+  );
+}
+
+const PERIODS: VehicleTargetMode[] = ["buildings", "month", "year"];
+
+/**
+ * Строка цели-техники: название модели с меткой DLC; иконка (кнопка — выбор модели для замены), поле количества (дробное, > 0),
+ * «в мес. / в год», удаление; под ней — «≈ N шт/сут · <линия>: K линий, загрузка X %» или «Расход не известен: <причина>».
+ */
+export function VehicleTargetRow(p: {
+  t: Dict;
+  row: VehicleRowView;
+  /** Карточка модели при наведении на иконку; null — каталога нет (карточки нет). */
+  card: VehicleCard | null;
+  canRemove: boolean;
+  focusOnMount: boolean;
+  /** Иконка нажата: окно выбора для замены модели; el — кнопка (на неё вернётся фокус). */
+  onOpenPicker: (el: HTMLElement | null) => void;
+  onAmount: (v: string) => void;
+  onPeriod: (v: VehicleTargetMode) => void;
+  onRemove: () => void;
+  /** Завод: слот index (число) — заменить модель, "add" — добавить; el — кнопка, на которую вернётся фокус. */
+  onOpenSlot: (slot: number | "add", el: HTMLElement | null) => void;
+  onRemoveSlot: (index: number) => void;
+  onShare: (index: number, text: string) => boolean;
+  onProducer: (resource: string, id: string) => void;
+  onResetProducer: (resource: string) => void;
+}) {
+  const { t, row } = p;
+  const id = useId();
+  const ref = useRef<HTMLLIElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  // Карточка модели — по наведению мышью на иконку (как у здания); фокус и нажатие открывают окно выбора, а не карточку.
+  const card = p.card;
+  const hover = useHoverCard(() => (card ? <VehicleCardView t={t} c={card} /> : null), false);
+  useEffect(() => {
+    if (p.focusOnMount) ref.current?.querySelector<HTMLInputElement>("input[type=number]")?.focus();
+  }, []);
+  const label = { buildings: t.modeBuildings, month: t.vehPeriodMonth, year: t.vehPeriodYear };
+  const short = { buildings: t.modeBuildingsShort, month: t.vehPeriodMonthShort, year: t.vehPeriodYearShort };
+  const byBuildings = row.input.period === "buildings";
+  const fac = row.factory;
+  /** Несколько моделей в ряду: в периоды не перейти (период работает с одной моделью). */
+  const locked = fac !== undefined && fac.slots.length > 1;
+  return (
+    <li ref={ref} class={row.notComputed ? "target-item veh-item veh-off" : "target-item veh-item"}>
+      <span class="veh-name" title={row.input.model}>
+        <span>{fac && fac.slots.length > 1 ? t.vehFactory : row.name}</span>
+        {!(fac && fac.slots.length > 1) && <SourceBadges t={t} dlc={row.dlc} compact />}
+      </span>
+      <div class="target-row" role="group" aria-label={row.name}>
+        {fac ? (
+          // Завод: слева значок здания линии (модели — в ряду ниже, у каждой свой слот).
+          <span class="target-res veh-line-icon" title={fac.producer?.title ?? t.vehFactory}>
+            <Icon icon={fac.producer?.icon} alt="" size={28} />
+          </span>
+        ) : (
+          <span class="veh-icon-wrap" ref={hover.trigger.ref as { current: HTMLSpanElement | null }}
+            onPointerEnter={card ? hover.trigger.onPointerEnter : undefined} onPointerLeave={hover.trigger.onPointerLeave}>
+            <button ref={btn} type="button" class="target-res" aria-label={fill(t.vehTargetModel, { name: row.name })} aria-haspopup="dialog"
+              onClick={() => {
+                hover.hide();
+                p.onOpenPicker(btn.current);
+              }}>
+              <Icon icon={row.icon} alt="" size={28} />
+              <span class="sel-chevron" aria-hidden="true"><ChevronIcon /></span>
+            </button>
+          </span>
+        )}
+        {fac ? null : hover.card}
+        <input
+          type="number"
+          min={byBuildings ? "1" : "0"}
+          step={byBuildings ? "1" : "any"}
+          inputMode={byBuildings ? "numeric" : "decimal"}
+          aria-label={byBuildings ? `${row.name}: ${t.inputBuildings}` : fill(t.vehAmountLabel, { name: row.name })}
+          value={row.input.amount}
+          aria-invalid={row.invalid ? "true" : "false"}
+          aria-describedby={`${id}-hint`}
+          onInput={(e) => p.onAmount((e.currentTarget as HTMLInputElement).value)}
+        />
+        <div class="seg" role="radiogroup" aria-label={fill(t.vehPeriodLabel, { name: row.name })}>
+          {PERIODS.map((m) => (
+            <label key={m} class="seg-item">
+              <input type="radio" name={`${id}-period`} value={m} checked={row.input.period === m} aria-label={locked && m !== "buildings" ? `${label[m]}. ${t.vehModeLocked}` : label[m]} disabled={locked && m !== "buildings"} onChange={() => p.onPeriod(m)} />
+              <span title={locked && m !== "buildings" ? t.vehModeLocked : label[m]} aria-hidden="true">
+                <span class="lbl-full">{label[m]}</span>
+                <span class="lbl-short">{short[m]}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+        <button type="button" class="target-remove" aria-label={fill(t.targetRemove, { name: row.name })} title={fill(t.targetRemove, { name: row.name })}
+          disabled={!p.canRemove} onClick={p.onRemove}>
+          <span aria-hidden="true">×</span>
+        </button>
+      </div>
+      {row.notes?.map((n) => <small key={n} class="target-hint veh-unknown" role="status">{n}</small>)}
+      {fac && <FactoryBlock t={t} row={row} fac={fac} onOpenSlot={p.onOpenSlot} onRemoveSlot={p.onRemoveSlot} onShare={p.onShare} onProducer={p.onProducer} onResetProducer={p.onResetProducer} />}
+      {row.notComputed ? (
+        <small id={`${id}-hint`} class="target-hint veh-unknown">{row.notComputed}</small>
+      ) : row.hintShared ? (
+        <small id={`${id}-hint`} class="target-hint has-tip" title={row.hintShared}>
+          {row.hint}
+          <span class="sr-only"> ({row.hintShared})</span>
+        </small>
+      ) : (
+        <small id={`${id}-hint`} class="target-hint">{row.hint}</small>
+      )}
+    </li>
+  );
+}
+
+/**
+ * Завод (режим «зданий»): «Строится на» — здание линии (vanilla / ES, как у ресурса), ряд слотов-иконок моделей (наведение — карточка,
+ * нажатие — «заменить / убрать»), под иконкой поле доли в %, в конце «+» (пока моделей меньше MAX_FACTORY_MODELS).
+ */
+function FactoryBlock(p: {
+  t: Dict;
+  row: VehicleRowView;
+  fac: FactoryView;
+  onOpenSlot: (slot: number | "add", el: HTMLElement | null) => void;
+  onRemoveSlot: (index: number) => void;
+  onShare: (index: number, text: string) => boolean;
+  onProducer: (resource: string, id: string) => void;
+  onResetProducer: (resource: string) => void;
+}) {
+  const { t, fac, row } = p;
+  const id = useId();
+  /** Слот, у которого открыто меню «заменить / убрать»; null — закрыто. */
+  const [menu, setMenu] = useState<number | null>(null);
+  /** Введённый текст долей, пока поле в фокусе (нормированное значение его не перебивает): ok — ввод допустим. */
+  const [drafts, setDrafts] = useState<Record<number, { text: string; ok: boolean }>>({});
+  const root = useRef<HTMLDivElement>(null);
+  const several = fac.slots.length > 1;
+  useEffect(() => {
+    if (menu === null) return;
+    const onDown = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setMenu(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenu(null);
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menu]);
+  const badShare = Object.values(drafts).some((d) => !d.ok);
+  const menuSlot = menu !== null ? fac.slots[menu] : undefined;
+  const lineName = fac.producer?.name ?? "";
+  return (
+    <div class="factory" ref={root}>
+      {fac.producer && fac.lineResource && (
+        <div class="target-producer">
+          <span class="muted tp-label">{t.targetBuiltBy}</span>
+          <div class="tp-row">
+            {fac.producer.producers ? (
+              <ProducerSelect t={t} r={fac.producer} resourceName={lineName} iconSize={24} onPick={(b) => p.onProducer(fac.lineResource!, b)} />
+            ) : (
+              <span class="tp-static" title={fac.producer.title}>
+                <Icon icon={fac.producer.icon} alt="" size={24} />
+                <span class="tp-name">{fac.producer.name}</span>
+                <SourceBadges t={t} dlc={fac.producer.dlc} horse={fac.producer.horse} />
+              </span>
+            )}
+            {fac.overridden && (
+              <button type="button" class="reset-btn" title={t.producerReset} aria-label={t.producerReset} onClick={() => p.onResetProducer(fac.lineResource!)}>
+                <span aria-hidden="true">×</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      <div class="fslots" role="group" aria-label={t.vehFactoryRow}>
+        {fac.slots.map((s, i) => {
+          const draft = drafts[i];
+          const shown = draft !== undefined ? draft.text : String(s.share);
+          return (
+            <div key={s.model} class={s.notComputed ? "fslot fslot-off" : "fslot"}>
+              <SlotIcon t={t} slot={s} index={i} open={menu === i} onToggle={() => setMenu(menu === i ? null : i)} />
+              {several ? (
+                <input
+                  type="number"
+                  class="fslot-pct"
+                  min="0"
+                  max="100"
+                  step="any"
+                  inputMode="decimal"
+                  value={shown}
+                  aria-label={fill(t.vehShareLabel, { name: s.name })}
+                  aria-invalid={draft !== undefined && !draft.ok ? "true" : "false"}
+                  aria-describedby={badShare ? `${id}-bad` : undefined}
+                  onInput={(e) => {
+                    const text = (e.currentTarget as HTMLInputElement).value;
+                    const ok = p.onShare(i, text);
+                    setDrafts((d) => ({ ...d, [i]: { text, ok } }));
+                  }}
+                  onBlur={() => setDrafts((d) => {
+                    const { [i]: _x, ...rest } = d;
+                    return rest;
+                  })}
+                />
+              ) : (
+                <span class="fslot-pct fslot-pct-fixed" aria-label={fill(t.vehShareLabel, { name: s.name })}>100</span>
+              )}
+            </div>
+          );
+        })}
+        {!fac.full && (
+          <button type="button" class="fslot-add" aria-haspopup="dialog" aria-label={t.vehSlotAdd} title={t.vehSlotAdd} onClick={(e) => p.onOpenSlot("add", e.currentTarget as HTMLElement)}>
+            <span aria-hidden="true">+</span>
+          </button>
+        )}
+      </div>
+      {fac.full && <small class="muted">{fill(t.vehSlotFull, { n: MAX_FACTORY_MODELS })}</small>}
+      {badShare && <small id={`${id}-bad`} class="target-hint veh-unknown" role="alert">{t.vehShareInvalid}</small>}
+      {menuSlot && menu !== null && (
+        <div class="fslot-menu" role="menu" aria-label={menuSlot.name}>
+          <span class="fslot-menu-name">{menuSlot.name}</span>
+          <button type="button" role="menuitem" class="btn" onClick={(e) => {
+            const el = e.currentTarget as HTMLElement;
+            setMenu(null);
+            p.onOpenSlot(menu, el);
+          }}>{t.vehSlotReplace}</button>
+          <button type="button" role="menuitem" class="btn" disabled={!several} title={several ? t.vehSlotRemove : t.vehSlotRemoveLast} onClick={() => {
+            setMenu(null);
+            p.onRemoveSlot(menu);
+          }}>{t.vehSlotRemove}</button>
+        </div>
+      )}
+      {row.notComputed && several && <span class="sr-only">{row.notComputed}</span>}
+    </div>
+  );
+}
+
+/** Слот ряда: иконка модели 36 px (наведение — карточка, нажатие — меню «заменить / убрать»). */
+function SlotIcon({ t, slot, index, open, onToggle }: { t: Dict; slot: FactorySlotView; index: number; open: boolean; onToggle: () => void }) {
+  const label = fill(t.vehSlot, { n: index + 1, name: slot.name, share: `${slot.share} %` });
+  return (
+    <button type="button" class="fslot-btn" aria-haspopup="menu" aria-expanded={open} aria-label={label} title={slot.notComputed ? `${slot.name}: ${slot.notComputed}` : undefined} onClick={onToggle}>
+      <ModelIcon t={t} model={slot.model} icon={slot.icon} size={36} />
+    </button>
   );
 }
 
@@ -296,11 +595,28 @@ export function InputPanel(p: Props) {
   }, [removed]);
   const bodyId = useId();
   const canAdd = rows.length < MAX_TARGETS;
-  const first = rows[0];
+  const veh = p.vehicles;
+  const vehRows = veh?.rows ?? [];
+  const canAddVeh = vehRows.length < MAX_VEHICLE_TARGETS;
+  // Всего целей ≥ 1: у единственной строки любого вида удаление выключено.
+  const canRemove = rows.length + vehRows.length > MIN_TARGETS;
+  const first = rows[0] ?? vehRows[0];
+  // Окно выбора модели — одно на панель: row — ключ строки, у которой меняют модель (null — новая цель «+ Техника»).
+  const addVehRef = useRef<HTMLButtonElement>(null);
+  // slot — только у завода (режим «зданий»): число — заменить модель в слоте, "add" — добавить в ряд.
+  const [picker, setPicker] = useState<{ row: number | null; ret: HTMLElement | null; slot?: number | "add" } | null>(null);
+  const openPicker = (row: number | null, ret: HTMLElement | null, slot?: number | "add") => {
+    veh?.onRequest();
+    setPicker({ row, ret, ...(slot !== undefined ? { slot } : {}) });
+  };
+  const pickerRow = picker && picker.row !== null ? vehRows.find((r) => r.key === picker.row) : undefined;
+  /** Окно открыто для слота ряда завода (а не для замены модели строки периода). */
+  const slotMode = pickerRow?.factory !== undefined && picker?.slot !== undefined;
+  const year = /^\s*\d+\s*$/.test(inputs.year) && !invalid.year ? Number(inputs.year) : null;
   return (
     <aside id={p.id} class={dock?.overlay ? "panel panel-overlay" : "panel"} data-collapsed={collapsed} aria-label={t.panelTitle}>
       <div class="panel-head">
-        <h2>{t.panelTitle}</h2>
+        <h2 class="panel-title">{t.panelTitle}</h2>
         {/* Вкладка «Схема», широкий экран (CSS): закрепить рядом / свернуть в полосу. */}
         {dock && (
           <span class="panel-dock">
@@ -327,7 +643,9 @@ export function InputPanel(p: Props) {
       {p.chain && <ChainBar t={t} {...p.chain} />}
       <form id={bodyId} class="panel-body" noValidate onSubmit={(e) => e.preventDefault()}>
         <fieldset class="field targets">
-          <legend class="field-label">{t.targetsTitle}</legend>
+          <legend class="panel-title">{t.targetsTitle}</legend>
+          {/* Подразделы с подписями; подпись — только если в подразделе есть строки. */}
+          {rows.length > 0 && <h4 class="target-sub">{t.targetsResources}</h4>}
           <ul class="target-list">
             {rows.map((row) => (
               <TargetRow
@@ -335,10 +653,11 @@ export function InputPanel(p: Props) {
                 t={t}
                 row={row}
                 groups={groups}
-                canRemove={rows.length > MIN_TARGETS}
+                canRemove={canRemove}
                 focusOnMount={row.key === focusKey}
                 onValue={(v) => p.onTargetValue(row.key, v)}
                 onMode={(m) => p.onTargetMode(row.key, m)}
+                {...(p.onTargetCovers ? { onCovers: (on: boolean) => p.onTargetCovers!(row.key, on) } : {})}
                 onResource={(r) => p.onTargetResource(row.key, r)}
                 onProducer={(id) => p.onProducer(row.input.resource, id)}
                 onResetProducer={() => p.onResetProducer(row.input.resource)}
@@ -349,17 +668,62 @@ export function InputPanel(p: Props) {
               />
             ))}
           </ul>
-          <button
-            ref={addRef}
-            type="button"
-            class="btn target-add"
-            disabled={!canAdd}
-            title={canAdd ? undefined : fill(t.targetsMax, { n: MAX_TARGETS })}
-            onClick={() => setFocusKey(p.onAddTarget())}
-          >
-            + {t.targetAdd}
-          </button>
+          {veh && vehRows.length > 0 && (
+            <>
+            <h4 class="target-sub">{t.targetsVehicles}</h4>
+            <ul class="target-list">
+                {vehRows.map((row) => (
+                  <VehicleTargetRow
+                    key={`v${row.key}`}
+                    t={t}
+                    row={row}
+                    card={veh.picker.card(row.input.model)}
+                    canRemove={canRemove}
+                    focusOnMount={row.key === focusKey}
+                    onOpenPicker={(el) => openPicker(row.key, el)}
+                    onOpenSlot={(slot, el) => openPicker(row.key, el, slot)}
+                    onRemoveSlot={(i) => veh.onFactoryRemove(row.key, i)}
+                    onShare={(i, text) => veh.onFactoryShare(row.key, i, text)}
+                    onProducer={p.onProducer}
+                    onResetProducer={p.onResetProducer}
+                    onAmount={(v) => veh.onAmount(row.key, v)}
+                    onPeriod={(v) => veh.onPeriod(row.key, v)}
+                    onRemove={() => {
+                      veh.onRemove(row.key);
+                      setRemoved((n) => n + 1);
+                    }}
+                  />
+                ))}
+            </ul>
+            </>
+          )}
+          <div class="target-adds">
+            <button
+              ref={addRef}
+              type="button"
+              class="btn target-add"
+              disabled={!canAdd}
+              title={canAdd ? t.addResourceTargetHint : fill(t.targetsMax, { n: MAX_TARGETS })}
+              onClick={() => setFocusKey(p.onAddTarget())}
+            >
+              + {veh ? t.addResourceTarget : t.targetAdd}
+            </button>
+            {veh && (
+              <button
+                ref={addVehRef}
+                type="button"
+                class="btn target-add veh-add"
+                disabled={!canAddVeh}
+                aria-haspopup="dialog"
+                title={canAddVeh ? t.addVehicleTargetHint : fill(t.vehTargetsMax, { n: MAX_VEHICLE_TARGETS })}
+                onClick={() => openPicker(null, addVehRef.current)}
+              >
+                + {t.addVehicleTarget}
+              </button>
+            )}
+          </div>
           {!canAdd && <small class="muted">{fill(t.targetsMax, { n: MAX_TARGETS })}</small>}
+          {veh && !canAddVeh && <small class="muted">{fill(t.vehTargetsMax, { n: MAX_VEHICLE_TARGETS })}</small>}
         </fieldset>
         <div class="field-row">
           <NumberField label={t.inputYear} value={inputs.year} invalid={invalid.year}
@@ -370,6 +734,35 @@ export function InputPanel(p: Props) {
         {p.deposits && <DepositsBlock t={t} {...p.deposits} />}
         {status && <p class="status muted">{status}</p>}
       </form>
+      {veh && picker && (
+        <VehiclePicker
+          t={t}
+          lang={veh.picker.lang}
+          items={veh.picker.items}
+          empty={veh.picker.empty}
+          year={year}
+          {...(slotMode ? { lockKind: pickerRow!.factory!.kind, taken: new Set(pickerRow!.factory!.slots.map((s) => s.model)), pickLabel: t.vehAddToRow } : {})}
+          {...(pickerRow && !(slotMode && picker!.slot === "add") ? { current: slotMode && typeof picker!.slot === "number" ? pickerRow.factory!.slots[picker!.slot]?.model : pickerRow.input.model } : {})}
+          card={veh.picker.card}
+          {...(veh.picker.catName ? { catName: veh.picker.catName } : {})}
+          {...(veh.picker.costView ? { costView: veh.picker.costView } : {})}
+          {...(veh.picker.onCostView ? { onCostView: veh.picker.onCostView } : {})}
+          {...(veh.picker.sort ? { sort: veh.picker.sort } : {})}
+          {...(veh.picker.onSort ? { onSort: veh.picker.onSort } : {})}
+          returnFocusTo={{ current: picker.ret }}
+          onPick={(m) => {
+            if (slotMode && pickerRow) {
+              if (picker.slot === "add") veh.onFactoryAdd(pickerRow.key, m);
+              else if (typeof picker.slot === "number") veh.onFactoryReplace(pickerRow.key, picker.slot, m);
+              return;
+            }
+            const a = pickAction(picker.row, pickerRow?.input.model, m);
+            if (a.type === "add") setFocusKey(veh.onAdd(a.model));
+            else if (a.type === "replace") veh.onModel(a.key, a.model);
+          }}
+          onClose={() => setPicker(null)}
+        />
+      )}
     </aside>
   );
 }

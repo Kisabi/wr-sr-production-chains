@@ -71,6 +71,9 @@ describe("syncIcons", () => {
   it("findVehiclePng: нет png → undefined", () => {
     expect(findVehiclePng(join(dir, "no-such-dir"))).toBeUndefined();
     expect(existsSync(dir)).toBe(true);
-    expect(findVehiclePng(dir)).toBe(join(dir, "big.png"));
+    // Произвольный png (текстура модели, например DefaultMaterial_2D_View.png) не берётся — только imagegui.png.
+    expect(findVehiclePng(dir)).toBeUndefined();
+    writeFileSync(join(dir, "ImageGui.png"), Buffer.alloc(1));
+    expect(findVehiclePng(dir)).toBe(join(dir, "ImageGui.png"));
   });
 });

@@ -40,12 +40,14 @@ export function buildingName(data: GameData, id: string, lang: Lang): string {
 
 /** Единица «в день» для ресурса: м³/день у unit m3 (вода), иначе т/день. */
 export function perDayUnit(data: GameData, resource: string, lang: Lang): string {
-  return data.resources[resource]?.unit === "m3" ? dicts[lang].colPerDayM3 : dicts[lang].colPerDay;
+  const u = data.resources[resource]?.unit;
+  return u === "m3" ? dicts[lang].colPerDayM3 : u === "workday" ? dicts[lang].colPerDayWorkdays : dicts[lang].colPerDay;
 }
 
 /** Короткая единица количества: «т» / «м³» (t / m³) — для колонки «Выпуск». */
 export function shortUnit(data: GameData, resource: string, lang: Lang): string {
-  return data.resources[resource]?.unit === "m3" ? dicts[lang].unitM3 : dicts[lang].unitT;
+  const u = data.resources[resource]?.unit;
+  return u === "m3" ? dicts[lang].unitM3 : u === "workday" ? dicts[lang].unitWorkdays : dicts[lang].unitT;
 }
 
 export function resourceName(data: GameData, id: string, lang: Lang): string {

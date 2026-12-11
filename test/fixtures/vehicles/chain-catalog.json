@@ -1,0 +1,199 @@
+{
+ "_comment": "Урезанный vehicles.json для тестов цели-техники (costModel — scripts/config/vehicle-cost.json в тесте)",
+ "lineKinds": {
+  "vehicle": {
+   "subtype": "ROAD",
+   "groups": [
+    "road",
+    "horse"
+   ],
+   "outOfScope": [
+    "horse"
+   ]
+  },
+  "rail": {
+   "subtype": "RAIL",
+   "groups": [
+    "railE",
+    "railD",
+    "steam",
+    "railWagon",
+    "tram",
+    "metro",
+    "motorvagon",
+    "trainset",
+    "track",
+    "railUnknown"
+   ],
+   "outOfScope": []
+  },
+  "air": {
+   "subtype": "AIRPLANE",
+   "groups": [
+    "air"
+   ],
+   "outOfScope": []
+  },
+  "dock": {
+   "subtype": "SHIP",
+   "groups": [
+    "ship",
+    "shipPassenger"
+   ],
+   "outOfScope": []
+  }
+ },
+ "lineWaste": {
+  "rate": 0.0125,
+  "workerKg": 0.6,
+  "workerKinds": {
+   "bio": 0.1,
+   "burnable": 0.2,
+   "other": 0.3
+  },
+  "profiles": {
+   "vehicle": {
+    "metal": 0.5,
+    "plastic": 0.225,
+    "burnable": 0.075,
+    "other": 0.2
+   },
+   "rail": {
+    "metal": 0.5,
+    "plastic": 0.225,
+    "burnable": 0.075,
+    "other": 0.2
+   },
+   "dock": {
+    "metal": 0.5,
+    "plastic": 0.225,
+    "burnable": 0.075,
+    "other": 0.2
+   },
+   "air": {
+    "metal": 0.4,
+    "aluminium": 0.2,
+    "plastic": 0.18,
+    "burnable": 0.06,
+    "other": 0.16
+   }
+  }
+ },
+ "vehicles": [
+  {
+   "id": "vanilla:personal_f125",
+   "group": "road",
+   "traction": null,
+   "units": [
+    {
+     "role": "head",
+     "P": 47,
+     "W": 1.05,
+     "C": 4,
+     "from": 1967,
+     "pass": true
+    }
+   ],
+   "status": "ok"
+  },
+  {
+   "id": "vanilla:open_t813_6x6tp",
+   "group": "road",
+   "traction": null,
+   "units": [
+    {
+     "role": "head",
+     "P": 198.6,
+     "W": 21.05,
+     "C": 27,
+     "from": 1974,
+     "pass": false
+    }
+   ],
+   "status": "ok"
+  },
+  {
+   "id": "vanilla:an12",
+   "group": "air",
+   "traction": null,
+   "units": [
+    {
+     "role": "head",
+     "P": 12000,
+     "W": 28.3,
+     "C": 22,
+     "from": 1957,
+     "pass": false
+    }
+   ],
+   "status": "ok"
+  },
+  {
+   "id": "vanilla:mi8",
+   "group": "air",
+   "traction": null,
+   "units": [
+    {
+     "role": "head",
+     "P": 1120,
+     "W": 7.2,
+     "C": 22,
+     "from": 1959,
+     "pass": true
+    }
+   ],
+   "status": "ok"
+  },
+  {
+   "id": "dlc3:h_ambulance",
+   "group": "horse",
+   "traction": null,
+   "units": [
+    {
+     "role": "head",
+     "P": 0,
+     "W": 0.45,
+     "C": 1,
+     "from": 1850,
+     "pass": true
+    }
+   ],
+   "status": "unverified",
+   "reasons": [
+    "noFormula"
+   ]
+  },
+  {
+   "id": "vanilla:russian_loco_chs2",
+   "group": "railE",
+   "traction": "E",
+   "units": [
+    {
+     "role": "head",
+     "P": 3190,
+     "W": 120,
+     "C": 0,
+     "from": 1958,
+     "pass": false
+    }
+   ],
+   "status": "ok"
+  },
+  {
+   "id": "vanilla:tanker",
+   "group": "ship",
+   "traction": null,
+   "units": [
+    {
+     "role": "head",
+     "P": 18000,
+     "W": 8780.2,
+     "C": 19250,
+     "from": 1979,
+     "pass": false
+    }
+   ],
+   "status": "ok"
+  }
+ ]
+}

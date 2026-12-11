@@ -2,7 +2,7 @@
 // Чистые функции, без DOM; исключение — readSavedChains / writeSavedChains (обёртки над localStorage).
 // Внутри снимка — те же формы и единицы, что в хранилище (строки полей, проценты): разбор идёт существующими
 // parseChain / parseSaved / parseSavedDeposits, второго парсера нет.
-import { producersOf, type GameData } from "../core";
+import { isLineResource, producersOf, resolveVehicleTargets, type GameData, type VehicleCatalog } from "../core";
 import { dicts, fill, type Lang } from "../i18n";
 import { choiceStatus, requiredMods } from "./mods/pending";
 import { resourceName } from "./names";
@@ -17,13 +17,30 @@ import {
   type Saved,
   type SavedDeposits,
 } from "./storage";
-import { defaultTarget, MAX_TARGETS, parseChain, parseTarget, pruneExactOverrides, pruneModes, serializeChain, type ResourceModes, type TargetInput } from "./targets";
+import {
+  defaultTarget,
+  MAX_TARGETS,
+  MAX_VEHICLE_TARGETS,
+  parseChain,
+  parseTarget,
+  parseVehicleTarget,
+  parseVehicleTargets,
+  pruneUnknownVehicles,
+  factoryModelsOf,
+  serializeVehicle,
+  pruneExactOverrides,
+  pruneModes,
+  serializeChain,
+  type ResourceModes,
+  type TargetInput,
+  type VehicleTargetInput,
+} from "./targets";
 
 export const SAVED_CHAINS_KEY = "wrsr-chains:saved.v1";
 export const CHAIN_FORMAT = "wrsr-chains/chain";
 export const BUNDLE_FORMAT = "wrsr-chains/bundle";
 export const CHAIN_VERSION = 1;
-/** Имя по умолчанию — названия целей через «, », не длиннее (с многоточием). */
+/** Имя по умолчанию — названия целей (ресурсы, затем модели) через «, », не длиннее (с многоточием). */
 export const DEFAULT_NAME_MAX = 40;
 
 /** Состояние цепочки в снимке: формы и единицы — как в targets.v2 и wrsr-chains:v1. */
@@ -44,6 +61,11 @@ export interface ChainSnapshotState {
   quality: string;
   /** Залежи, богатство в % (wrsr-chains:v1.deposits). */
   deposits: SavedDeposits;
+  /**
+   * Цели-техника (2.2.0): та же форма, что targets.v2.vehicles. Нет поля в старом снимке — [] без предупреждения;
+   * CHAIN_VERSION не меняется (поле добавлено, как modeByResource). С каталогом сверяется отдельно — checkVehicles.
+   */
+  vehicleTargets: VehicleTargetInput[];
 }
 
 export interface ChainSnapshot {
@@ -81,7 +103,18 @@ export { requiredMods };
 // Предупреждения и ошибки разбора
 // ---------------------------------------------------------------------------
 
-export type StateField = "targets" | "recipe" | "exactLoadByResource" | "modeByResource" | "excludeRaw" | "exactLoad" | "excludeTreatmentChemicals" | "year" | "quality" | "deposits";
+export type StateField =
+  | "targets"
+  | "recipe"
+  | "exactLoadByResource"
+  | "modeByResource"
+  | "excludeRaw"
+  | "exactLoad"
+  | "excludeTreatmentChemicals"
+  | "year"
+  | "quality"
+  | "deposits"
+  | "vehicleTargets";
 
 /** Что отброшено при разборе снимка (показывается списком в диалоге). */
 export type ChainWarning =
@@ -105,6 +138,14 @@ export type ChainWarning =
   | { kind: "unknownDepositBuilding"; building: string }
   /** У залежей типа шахты отброшены неверные группы или «остальные». */
   | { kind: "badDeposits"; building: string }
+  /** Неверные цели-техника (нет модели, период не из двух, количество не строка и не число) отброшены. */
+  | { kind: "badVehicleTargets"; count: number }
+  /** Целей-техника больше MAX_VEHICLE_TARGETS — лишние отброшены. */
+  | { kind: "tooManyVehicleTargets"; max: number }
+  /** Модели нет в vehicles.json — цель-техника удалена. */
+  | { kind: "unknownVehicle"; model: string }
+  /** Модель «не считается»: цель остаётся с пометкой, в расчёт не входит. */
+  | { kind: "vehicleNotComputed"; model: string; codes?: string[] }
   /** Цепочка из файла-пачки не прочитана. */
   | { kind: "skippedChain"; index: number; error: ParseError };
 
@@ -128,14 +169,24 @@ const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !
  */
 export function normalizeState(raw: Obj): { state: ChainSnapshotState; warnings: ChainWarning[] } {
   const warnings: ChainWarning[] = [];
-  const chain = parseChain(JSON.stringify({ targets: raw.targets, recipe: raw.recipe, exactLoad: raw.exactLoadByResource, modes: raw.modeByResource }));
+  const chain = parseChain(JSON.stringify({ targets: raw.targets, recipe: raw.recipe, exactLoad: raw.exactLoadByResource, modes: raw.modeByResource, vehicles: raw.vehicleTargets }));
+  // Цели-техника: нет поля (снимок 2.1.0) — [] молча; не список — badField; неверные записи и лишние сверх 10 отбрасываются.
+  const rawVehicles = raw.vehicleTargets;
+  const vehicleTargets = parseVehicleTargets(rawVehicles);
+  if (rawVehicles !== undefined && !Array.isArray(rawVehicles)) warnings.push({ kind: "badField", field: "vehicleTargets" });
+  else if (Array.isArray(rawVehicles)) {
+    const valid = rawVehicles.map(parseVehicleTarget).filter((x) => x !== null).length;
+    if (valid < rawVehicles.length) warnings.push({ kind: "badVehicleTargets", count: rawVehicles.length - valid });
+    if (valid > MAX_VEHICLE_TARGETS) warnings.push({ kind: "tooManyVehicleTargets", max: MAX_VEHICLE_TARGETS });
+  }
+  // Цепочка может состоять только из техники: тогда targets: [] — не ошибка (как в targets.v2).
   const rawTargets = Array.isArray(raw.targets) ? raw.targets : null;
   if (rawTargets === null) warnings.push({ kind: "badField", field: "targets" });
   else {
     const valid = rawTargets.map(parseTarget).filter((x) => x !== null).length;
     if (valid < rawTargets.length) warnings.push({ kind: "badTargets", count: rawTargets.length - valid });
     if (valid > MAX_TARGETS) warnings.push({ kind: "tooManyTargets", max: MAX_TARGETS });
-    if (valid === 0) warnings.push({ kind: "noTargets" });
+    if (valid === 0 && vehicleTargets.length === 0) warnings.push({ kind: "noTargets" });
   }
   const entries = (field: "recipe" | "exactLoadByResource" | "modeByResource", parsed: object) => {
     const v = raw[field];
@@ -175,7 +226,20 @@ export function normalizeState(raw: Obj): { state: ChainSnapshotState; warnings:
   }
 
   return {
-    state: { targets: chain.targets, recipe: chain.recipe, exactLoadByResource: chain.exactLoad, modeByResource: chain.modes, excludeRaw, exactLoad, excludeTreatmentChemicals, year, quality, deposits },
+    state: {
+      // parseChain без целей-ресурсов и без техники подставляет цель по умолчанию; с техникой — список как есть (может быть пуст).
+      targets: chain.targets,
+      recipe: chain.recipe,
+      exactLoadByResource: chain.exactLoad,
+      modeByResource: chain.modes,
+      excludeRaw,
+      exactLoad,
+      excludeTreatmentChemicals,
+      year,
+      quality,
+      deposits,
+      vehicleTargets,
+    },
     warnings,
   };
 }
@@ -188,12 +252,15 @@ export function normalizeState(raw: Obj): { state: ChainSnapshotState; warnings:
  */
 export function checkState(data: GameData, state: ChainSnapshotState): { state: ChainSnapshotState; warnings: ChainWarning[] } {
   const warnings: ChainWarning[] = [];
+  // Трудодни линий (line:*) — не ресурс цели и режима: в снимке считаются неизвестными.
+  const known = (r: string) => data.resources[r] !== undefined && !isLineResource(r);
   let targets = state.targets.filter((t) => {
-    const ok = data.resources[t.resource] !== undefined;
+    const ok = known(t.resource);
     if (!ok) warnings.push({ kind: "unknownResource", resource: t.resource });
     return ok;
   });
-  if (targets.length === 0) {
+  // Цели-техника с данными игры не сверяются (checkVehicles, после загрузки vehicles.json): пока они есть, целей-ресурсов может не быть.
+  if (targets.length === 0 && state.vehicleTargets.length === 0) {
     targets = [defaultTarget()];
     if (state.targets.length > 0) warnings.push({ kind: "noTargets" });
   }
@@ -206,14 +273,14 @@ export function checkState(data: GameData, state: ChainSnapshotState): { state: 
   );
   const exactLoadByResource = Object.fromEntries(
     Object.entries(state.exactLoadByResource).filter(([r]) => {
-      const ok = data.resources[r] !== undefined;
+      const ok = known(r);
       if (!ok) warnings.push({ kind: "unknownExactResource", resource: r });
       return ok;
     }),
   );
   const modeByResource = Object.fromEntries(
     Object.entries(state.modeByResource).filter(([r]) => {
-      const ok = data.resources[r] !== undefined;
+      const ok = known(r);
       if (!ok) warnings.push({ kind: "unknownModeResource", resource: r });
       return ok;
     }),
@@ -273,6 +340,38 @@ export function parseSnapshot(v: unknown, ctx: ParseContext): ParseResult<ChainS
     state,
   };
   return { ok: true, value: snapshot, warnings };
+}
+
+/**
+ * Сверка целей-техника с каталогом vehicles.json (отдельно от checkState: каталог грузится лениво). Модели нет — запись удаляется
+ * (unknownVehicle); модель «не считается» (resolveVehicleTargets → notComputed) — остаётся (vehicleNotComputed), в расчёт не входит.
+ * Не осталось ни одной цели (ни ресурсов, ни техники) — цель по умолчанию и noTargets. Пока каталог не загружен, функция
+ * не вызывается: записи «в ожидании».
+ */
+export function checkVehicles(catalog: VehicleCatalog, state: ChainSnapshotState): { state: ChainSnapshotState; warnings: ChainWarning[] } {
+  const warnings: ChainWarning[] = [];
+  if (state.vehicleTargets.length === 0) return { state, warnings };
+  const ids = new Set(catalog.vehicles.map((v) => v.id));
+  // Завод: неизвестные модели выпадают из ряда, строка остаётся, пока в ряду есть известные (pruneUnknownVehicles).
+  const pruned = pruneUnknownVehicles(state.vehicleTargets, (id) => ids.has(id));
+  for (const model of pruned.unknown) warnings.push({ kind: "unknownVehicle", model });
+  const vehicleTargets = pruned.list;
+  const { errors } = resolveVehicleTargets(catalog, vehicleTargets.flatMap((v) => factoryModelsOf(v).map((m) => ({ model: m.model, unitsPerDay: 1 }))));
+  for (const e of errors) if (e.reason === "notComputed") warnings.push({ kind: "vehicleNotComputed", model: e.model, ...(e.codes ? { codes: e.codes } : {}) });
+  let targets = state.targets;
+  if (targets.length === 0 && vehicleTargets.length === 0) {
+    targets = [defaultTarget()];
+    warnings.push({ kind: "noTargets" });
+  }
+  // Ничего не удалено — тот же объект состояния.
+  if (vehicleTargets === state.vehicleTargets) return { state, warnings };
+  return { state: { ...state, targets, vehicleTargets }, warnings };
+}
+
+/** Снимок со сверкой целей-техника — для загрузки и импорта, когда каталог техники уже есть. */
+export function resolveSnapshotVehicles(catalog: VehicleCatalog, s: ChainSnapshot): { snapshot: ChainSnapshot; warnings: ChainWarning[] } {
+  const { state, warnings } = checkVehicles(catalog, s.state);
+  return { snapshot: state === s.state ? s : { ...s, state }, warnings };
 }
 
 /** Снимок со сверкой с данными игры — для загрузки и импорта. */
@@ -354,7 +453,7 @@ export interface SaveContext extends ParseContext {
 
 /** Копия состояния без лишних полей (ключи строк целей и т. п.). */
 const cleanState = (s: ChainSnapshotState): ChainSnapshotState => ({
-  targets: s.targets.map(({ resource, targetMode, perDay, buildings }) => ({ resource, targetMode, perDay, buildings })),
+  targets: s.targets.map(({ resource, targetMode, perDay, buildings, coversChain }) => ({ resource, targetMode, perDay, buildings, ...(coversChain ? { coversChain: true } : {}) })),
   recipe: { ...s.recipe },
   exactLoadByResource: { ...s.exactLoadByResource },
   modeByResource: JSON.parse(JSON.stringify(s.modeByResource)) as ResourceModes,
@@ -364,6 +463,7 @@ const cleanState = (s: ChainSnapshotState): ChainSnapshotState => ({
   year: s.year,
   quality: s.quality,
   deposits: JSON.parse(JSON.stringify(s.deposits)) as SavedDeposits,
+  vehicleTargets: (s.vehicleTargets ?? []).map(serializeVehicle),
 });
 
 export function makeSnapshot(state: ChainSnapshotState, name: string, ctx: SaveContext): ChainSnapshot {
@@ -382,9 +482,12 @@ export function makeSnapshot(state: ChainSnapshotState, name: string, ctx: SaveC
   };
 }
 
-/** Имя по умолчанию: названия целей через «, », не длиннее DEFAULT_NAME_MAX (иначе обрезка с «…»). */
-export function defaultChainName(data: GameData | null, targets: readonly { resource: string }[], lang: Lang): string {
-  const full = targets.map((t) => (data ? resourceName(data, t.resource, lang) : t.resource)).join(", ");
+/**
+ * Имя по умолчанию: названия целей-ресурсов, затем моделей целей-техника, через «, », не длиннее DEFAULT_NAME_MAX (иначе обрезка с «…»).
+ * vehicleNames — названия моделей на языке интерфейса (каталог не загружен — id).
+ */
+export function defaultChainName(data: GameData | null, targets: readonly { resource: string }[], lang: Lang, vehicleNames: readonly string[] = []): string {
+  const full = [...targets.map((t) => (data ? resourceName(data, t.resource, lang) : t.resource)), ...vehicleNames].join(", ");
   return full.length <= DEFAULT_NAME_MAX ? full : `${full.slice(0, DEFAULT_NAME_MAX - 1).trimEnd()}…`;
 }
 
@@ -475,7 +578,7 @@ export const isChainModified = (current: ChainSnapshotState, saved: ChainSnapsho
 /** Состояние цепочки из полей wrsr-chains:v1 и targets.v2 (как их держит интерфейс). */
 export function chainStateOf(
   v1: Pick<Saved, "year" | "quality" | "excludeRaw" | "exactLoad" | "excludeTreatmentChemicals" | "deposits">,
-  chain: { targets: readonly TargetInput[]; recipe: Record<string, string>; exactLoad: Record<string, boolean>; modes?: ResourceModes },
+  chain: { targets: readonly TargetInput[]; recipe: Record<string, string>; exactLoad: Record<string, boolean>; modes?: ResourceModes; vehicles?: readonly VehicleTargetInput[] },
 ): ChainSnapshotState {
   return cleanState({
     targets: [...chain.targets],
@@ -488,6 +591,7 @@ export function chainStateOf(
     year: v1.year ?? DEFAULT_YEAR,
     quality: v1.quality ?? DEFAULT_QUALITY,
     deposits: v1.deposits ?? {},
+    vehicleTargets: [...(chain.vehicles ?? [])],
   });
 }
 
@@ -515,7 +619,7 @@ export function applySnapshot(v1: Saved, s: ChainSnapshot): { v1: Saved; targets
       deposits: st.deposits,
       currentChainId: s.id,
     },
-    targetsV2: serializeChain(st.targets, st.recipe, st.exactLoadByResource, st.modeByResource),
+    targetsV2: serializeChain(st.targets, st.recipe, st.exactLoadByResource, st.modeByResource, st.vehicleTargets),
   };
 }
 
@@ -563,9 +667,36 @@ const FIELD_LABEL: Record<StateField, keyof (typeof dicts)["ru"]> = {
   year: "inputYear",
   quality: "inputQuality",
   deposits: "depositsTitle",
+  vehicleTargets: "chainsFieldVehicles",
 };
 
-export function warningText(w: ChainWarning, data: GameData | null, lang: Lang): string {
+/**
+ * Строки предупреждений диалога «Цепочки» с заголовками: «При чтении отброшено:» — всё, что убрано из цепочки, и отдельно
+ * «Цель остаётся, но не считается:» — vehicleNotComputed (цель на месте, в расчёт не входит). Пустая группа без заголовка.
+ */
+export function groupedWarningItems(
+  ws: readonly ChainWarning[],
+  t: { chainsWarnTitle: string; chainsKeptTitle: string },
+  text: (w: ChainWarning) => string,
+): string[] {
+  const kept = ws.filter((w) => w.kind === "vehicleNotComputed");
+  const dropped = ws.filter((w) => w.kind !== "vehicleNotComputed");
+  return [
+    ...(dropped.length > 0 ? [t.chainsWarnTitle, ...dropped.map(text)] : []),
+    ...(kept.length > 0 ? [t.chainsKeptTitle, ...kept.map(text)] : []),
+  ];
+}
+
+/**
+ * Текст предупреждения. vehicleName — название модели на языке интерфейса (каталог не загружен — id);
+ * reason — причина «не считается» по кодам (vehicleRows.reasonText).
+ */
+export function warningText(
+  w: ChainWarning,
+  data: GameData | null,
+  lang: Lang,
+  vehicles: { name?: (model: string) => string; reason?: (codes: readonly string[] | undefined) => string } = {},
+): string {
   const t = dicts[lang];
   const res = (r: string) => (data?.resources[r] ? resourceName(data, r, lang) : r);
   switch (w.kind) {
@@ -589,6 +720,14 @@ export function warningText(w: ChainWarning, data: GameData | null, lang: Lang):
       return fill(t.chainsWarnDeposits, { building: w.building });
     case "unknownDepositBuilding":
       return fill(t.chainsWarnUnknownDeposit, { building: w.building });
+    case "badVehicleTargets":
+      return fill(t.chainsWarnBadVehicles, { n: w.count });
+    case "tooManyVehicleTargets":
+      return fill(t.chainsWarnTooManyVehicles, { n: w.max });
+    case "unknownVehicle":
+      return fill(t.chainsWarnUnknownVehicle, { id: w.model });
+    case "vehicleNotComputed":
+      return fill(t.warnVehicleNotComputed, { model: vehicles.name?.(w.model) ?? w.model, reason: vehicles.reason?.(w.codes) ?? (w.codes ?? []).join(", ") });
     case "skippedChain":
       return fill(t.chainsWarnSkipped, { n: w.index + 1, reason: parseErrorText(w.error, lang) });
   }

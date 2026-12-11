@@ -97,7 +97,8 @@ export function buildWasteModel(cfg: WasteModelConfig, buildings: readonly Build
     mines: Object.fromEntries(Object.entries(cfg.mines).map(([t, p]) => [t, orderProfile(p)])),
   };
   const forms: Record<WasteForm, string[]> = { A: [], B: [], mine: [], mineRule: [], none: [] };
-  for (const b of buildings) forms[wasteForm(b, model)].push(b.id);
+  // Производственные линии: формы A/B и правило шахты к ним не применяются (SPEC, «Мусор» → «Производственные линии»).
+  for (const b of buildings) if (b.kind !== "productionLine") forms[wasteForm(b, model)].push(b.id);
   return { model, unprofiled, forms, warnings };
 }
 

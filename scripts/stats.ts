@@ -5,7 +5,7 @@ import { openAsBlob, readFileSync } from "node:fs";
 import { basename } from "node:path";
 import type { GameData } from "../src/core";
 import { dicts, type Lang } from "../src/i18n";
-import { readStatsBlob } from "../src/ui/stats/load";
+import { readStatsBlob, statsResources } from "../src/ui/stats/load";
 import { statsView } from "../src/ui/stats/view";
 
 const args = process.argv.slice(2);
@@ -18,7 +18,7 @@ if (!path) {
 }
 const data = JSON.parse(readFileSync("public/data/data.json", "utf8")) as GameData;
 const t = dicts[lang];
-const r = await readStatsBlob(await openAsBlob(path), new Set(Object.keys(data.resources)));
+const r = await readStatsBlob(await openAsBlob(path), statsResources(data));
 if (r.kind !== "ok") {
   console.error(r.kind === "empty" ? t.statsErrEmpty : t.statsErrNotStats);
   process.exit(1);

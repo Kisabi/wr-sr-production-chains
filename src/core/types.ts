@@ -72,19 +72,30 @@ export interface Vehicle {
   country?: { en?: string; ru?: string };
 }
 
+/** Вид производственной линии техники: автозавод, ж/д завод, авиазавод, сухой док (scripts/config/vehicle-lines.json). */
+export type LineKind = "vehicle" | "rail" | "air" | "dock";
+
 export interface Resource {
   id: string;
   names: { en?: string; ru?: string };
-  unit: "t" | "m3" | "MWh" | "other";
+  /** workday — трудодни линии (условный ресурс line:<вид>, только у ресурсов с полем line). */
+  unit: "t" | "m3" | "MWh" | "other" | "workday";
   icon?: string;
+  /** Условный ресурс «трудодни линии» (`line:<вид>`): вид линии. В интерфейсе не показывается (isLineResource). */
+  line?: LineKind;
 }
 
 export interface Building {
   id: string;
   /** workshop: path = "<ITEM_ID>/<папка>/building.ini", folder — папка из $OBJECT_BUILDING, itemName — $ITEM_NAME. */
   source: { kind: "vanilla" | "dlc" | "workshop"; path: string; dlc?: "dlc3" | "cwc" | "dlc5"; workshopId?: string; folder?: string; itemName?: string };
-  /** waterTreatment — станция водоподготовки ($TYPE_WATER_TREATMENT): в цепочке производит drinking_water (core/water.ts). */
-  kind: "factory" | "mine" | "waterTreatment" | "storage" | "station" | "other";
+  /**
+   * waterTreatment — станция водоподготовки ($TYPE_WATER_TREATMENT): в цепочке производит drinking_water (core/water.ts).
+   * productionLine — производственная линия техники ($TYPE_PRODUCTION_LINE в охвате vehicle-lines.json): производит line:<вид>.
+   */
+  kind: "factory" | "mine" | "waterTreatment" | "productionLine" | "storage" | "station" | "other";
+  /** Только у kind productionLine: вид линии. */
+  line?: { kind: LineKind };
   typeToken: string;            // "TYPE_FACTORY", "TYPE_MINE_COAL", ...
   obsolete: boolean;
   nameId?: number;              // $NAME, только vanilla/DLC

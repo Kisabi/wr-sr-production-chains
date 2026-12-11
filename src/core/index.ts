@@ -3,12 +3,35 @@ export { parseIni } from "./parseIni";
 export type { Token } from "./parseIni";
 export { buildBuilding, buildingId, isKnownToken, kindOf, NON_FLOW_RESOURCES } from "./buildBuilding";
 export type { BuildingSource } from "./buildBuilding";
-export type { Building, Flow, GameData, Resource, Vehicle, VehicleSkill, WasteKind, WasteModel, WasteProfile } from "./types";
+export type { Building, Flow, GameData, LineKind, Resource, Vehicle, VehicleSkill, WasteKind, WasteModel, WasteProfile } from "./types";
+export { isLineResource, lineResourceId, LINE_KINDS } from "./vehicleLine";
+export type { LineWasteModel } from "./vehicleLine";
+export {
+  DAYS_PER_MONTH,
+  DAYS_PER_YEAR,
+  lineConsumptionPerWorkDay,
+  lineTargets,
+  lineWorkDays,
+  modelLinePace,
+  modelLineKind,
+  resolveVehicleTargets,
+  unitsPerDay,
+  usableDemands,
+  withLineFlows,
+  MAX_FACTORY_MODELS,
+  normalizeShares,
+  setShare,
+  displayShares,
+  factoryLineKind,
+  factoryTargets,
+} from "./vehicleTarget";
+export type { FactoryInput, FactoryModelInput, VehicleCatalog, VehicleCatalogModel, VehicleDemand, VehiclePeriod, VehicleTargetError, VehicleTargetMode, VehicleTargetInput } from "./vehicleTarget";
 export {
   addWaste,
   buildingWaste,
   inputShares,
   isWasteMine,
+  lineWasteOf,
   livestockCapacity,
   livestockWaste,
   NO_WASTE,
@@ -79,6 +102,7 @@ export type {
   ChainResultTarget,
   ChainTarget,
   ChainTreeNode,
+  ChainVehicleRow,
   ExistingRow,
   ImportReason,
   ImportRow,

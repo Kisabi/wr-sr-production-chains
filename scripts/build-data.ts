@@ -8,10 +8,12 @@ import { buildVehicle, type VehicleSource } from "../src/core/buildVehicle";
 import { decodeIni } from "../src/core/decodeIni";
 import { parseIni } from "../src/core/parseIni";
 import { markRecycling } from "../src/core/recycling";
-import type { Building, GameData, Resource, Vehicle, VehicleSkill } from "../src/core/types";
+import type { Building, GameData, LineKind, Resource, Vehicle, VehicleSkill } from "../src/core/types";
+import { isLineResource, LINE_KINDS, lineResourceId } from "../src/core/vehicleLine";
 import { DRINKING_WATER, SEWAGE } from "../src/core/water";
 import { readBtf } from "./lib/btf";
 import { buildWasteModel, type WasteModelConfig } from "./lib/wasteModel";
+import { classifyLine, toLineBuilding, type LineConfig } from "./lib/lineBuild";
 import { gameBuild } from "./lib/gameBuild";
 import { findVehicleImage, ICON_KINDS, ICON_QUALITY, ICON_SIZE, iconKey, syncIcons, type IconJob } from "./lib/icons";
 
@@ -32,13 +34,19 @@ const WASTE_MODEL = "scripts/config/waste-model.json";
 const EXCLUDED_BUILDINGS = "scripts/config/excluded-buildings.json";
 /** Псевдоресурсы калькулятора (SPEC, «Вода — два ресурса»): названия, единица, иконка игры. */
 const PSEUDO_RESOURCES_CONFIG = "scripts/config/pseudo-resources.json";
+/** Производственные линии техники: подтип → вид линии (общая классификация с build-vehicles, scripts/lib/lineBuild.ts). */
+const LINES_CONFIG = "scripts/config/vehicle-lines.json";
 /** Размер и sha256 исходников иконок: неизменённые не перезаписываются. */
 const ICONS_MANIFEST = "reports/icons-manifest.json";
 /**
- * Псевдоресурсы калькулятора: в ini их нет, в общей таблице ресурсов тоже. Названия свои (короткой строки
- * в .btf игры для них нет); icon — имя png игры в media_soviet/resources/.
+ * Псевдоресурсы калькулятора: в ini их нет, в общей таблице ресурсов тоже. Вода — названия свои (короткой строки
+ * в .btf игры для них нет); icon — имя png игры в media_soviet/resources/. Трудодни линий (line:<вид>) — название vanilla-линии вида,
+ * иконка — значок рабочих игры (uiIcons.workers).
  */
-const PSEUDO_RESOURCES = JSON.parse(readFileSync(PSEUDO_RESOURCES_CONFIG, "utf8")) as Record<string, Pick<Resource, "names" | "unit"> & { icon?: string }>;
+type PseudoResource = { names?: Resource["names"]; unit: Resource["unit"]; icon?: string; line?: LineKind };
+const PSEUDO_RESOURCES = Object.fromEntries(
+  Object.entries(JSON.parse(readFileSync(PSEUDO_RESOURCES_CONFIG, "utf8")) as Record<string, PseudoResource | string>).filter((e): e is [string, PseudoResource] => typeof e[1] !== "string"),
+);
 /** Ресурсы, у которых иконка в игре под другим именем (у псевдоресурсов — поле icon конфига). */
 const RESOURCE_ICON_ALIAS: Record<string, string> = {
   waste: "waste_mixed",
@@ -58,11 +66,16 @@ const horseConfig = JSON.parse(readFileSync(HORSE_BUILDINGS, "utf8")) as HorseCo
 const wasteResources = JSON.parse(readFileSync(WASTE_RESOURCES, "utf8")) as string[];
 const wasteConfig = JSON.parse(readFileSync(WASTE_MODEL, "utf8")) as WasteModelConfig;
 const excludedBuildings = new Set(JSON.parse(readFileSync(EXCLUDED_BUILDINGS, "utf8")) as string[]);
+const lineConfig = JSON.parse(readFileSync(LINES_CONFIG, "utf8")) as LineConfig;
 
 /** Здание с $PRODUCTION вида factory, mine или водоочистная — кандидат в расчёт цепочек (общий фильтр с модами, core/buildBuilding.ts). */
 const isProducing = isProducingBuilding;
 /** В расчёт цепочек попадают производящие здания, кроме исключённых (scripts/config/excluded-buildings.json). */
 const isChainBuilding = (b: Building) => isProducing(b) && !excludedBuildings.has(b.id);
+/** Производственная линия в охвате vehicle-lines.json (kind productionLine): в data.json, но не в производители ресурсов. */
+const isLineBuilding = (b: Building) => b.kind === "productionLine";
+/** Что попадает в data.json: здания цепочек и линии. */
+const isDataBuilding = (b: Building) => isChainBuilding(b) || (isLineBuilding(b) && !excludedBuildings.has(b.id));
 
 function fail(message: string): never {
   console.error(`Ошибка: ${message}`);
@@ -130,6 +143,8 @@ const cp1250: string[] = [];
 const unknown = new Map<string, { files: number; uses: number; example: string }>();
 const prodButOther: Building[] = [];
 const nonFlows: { id: string; key: string; resource: string; value: number }[] = [];
+/** Здания $TYPE_PRODUCTION_LINE: вид линии (null — вне охвата), подтип, $OBSOLETE. */
+const lineClasses = new Map<string, NonNullable<ReturnType<typeof classifyLine>>>();
 
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 for (const c of candidates) {
@@ -141,7 +156,11 @@ for (const c of candidates) {
       cp1250.push(c.source.path);
     }
     const tokens = parseIni(decodeIni(bytes));
-    const b = buildBuilding(tokens, c.source);
+    const built = buildBuilding(tokens, c.source);
+    // Линия в охвате: kind productionLine, трудодни line:<вид>; нормы ini — в raw (lineBuild.toLineBuilding).
+    const lc = classifyLine(tokens, lineConfig);
+    const b = lc?.kind ? toLineBuilding(built, lc.kind) : built;
+    if (lc) lineClasses.set(b.id, lc);
 
     if (b.nameId !== undefined) {
       const en = locEn.get(b.nameId)?.trim();
@@ -161,8 +180,9 @@ for (const c of candidates) {
       unknown.set(t.key, u);
     }
     if (b.kind === "other" && tokens.some((t) => t.key === "PRODUCTION")) prodButOther.push(b);
+    // По зданию до превращения в линию: нормы линий — отдельной строкой в разделе «Производственные линии».
     for (const key of ["PRODUCTION", "CONSUMPTION"]) {
-      for (const args of b.raw?.[key] ?? []) nonFlows.push({ id: b.id, key, resource: String(args[0]), value: Number(args[1]) });
+      for (const args of built.raw?.[key] ?? []) nonFlows.push({ id: b.id, key, resource: String(args[0]), value: Number(args[1]) });
     }
   } catch (e) {
     errors.push({ path: c.source.path, message: e instanceof Error ? e.message : String(e) });
@@ -238,7 +258,8 @@ if (!vehicleMap.has(vehicleMining.default)) configWarnings.push(`${VEHICLE_MININ
 // Все ресурсы из таблицы scripts/data/resources.json (моды могут ссылаться на любой) плюс встреченные в ini.
 // Названия — по номеру строки .btf из таблицы.
 const usedResources = new Set<string>();
-for (const b of buildingMap.values()) for (const f of [...b.production, ...b.consumption]) usedResources.add(f.resource);
+// Трудодни линий (line:*) — псевдоресурсы из конфига, не ресурсы игры.
+for (const b of buildingMap.values()) for (const f of [...b.production, ...b.consumption]) if (!isLineResource(f.resource)) usedResources.add(f.resource);
 const notInTable = [...usedResources].filter((r) => !(r in resourceTable)).sort();
 
 const resources: [string, Resource][] = [];
@@ -270,9 +291,33 @@ for (const rid of [...new Set([...Object.keys(resourceTable), ...usedResources])
   }
   resources.push([rid, { id: rid, names, unit: entry?.unit ?? "t" }]);
 }
-for (const [rid, { names, unit }] of Object.entries(PSEUDO_RESOURCES)) {
-  if (resources.some(([id]) => id === rid)) configWarnings.push(`${PSEUDO_RESOURCES_CONFIG}: псевдоресурс ${rid} уже есть среди ресурсов игры`);
-  else resources.push([rid, { id: rid, names, unit }]);
+/** Название vanilla-линии вида (первая не устаревшая по id) — вторая часть названия трудодней. */
+const lineNameOf = (kind: LineKind): Building | undefined =>
+  [...buildingMap.values()].filter((b) => b.line?.kind === kind && b.source.kind === "vanilla" && !b.obsolete).sort((a, b) => (a.id < b.id ? -1 : 1))[0];
+for (const [rid, p] of Object.entries(PSEUDO_RESOURCES)) {
+  if (resources.some(([id]) => id === rid)) {
+    configWarnings.push(`${PSEUDO_RESOURCES_CONFIG}: псевдоресурс ${rid} уже есть среди ресурсов игры`);
+    continue;
+  }
+  let names: Resource["names"] = { ...p.names };
+  if (p.line) {
+    if (rid !== lineResourceId(p.line)) configWarnings.push(`${PSEUDO_RESOURCES_CONFIG}: ${rid} — вид линии ${p.line}, ожидается id ${lineResourceId(p.line)}`);
+    const line = lineNameOf(p.line);
+    if (!line) configWarnings.push(`${PSEUDO_RESOURCES_CONFIG}: ${rid} — нет vanilla-линии вида ${p.line}`);
+    names = {};
+    // Название — название vanilla-линии вида, без приписки «Трудодни:» (единица «трудодней» в строках есть; итерация 3, п. 2.2).
+    for (const lang of ["en", "ru"] as const) {
+      const lineName = line?.names[lang];
+      if (lineName) names[lang] = lineName;
+      else configWarnings.push(`${PSEUDO_RESOURCES_CONFIG}: ${rid} — нет названия (${lang}): нет имени линии`);
+    }
+  }
+  resources.push([rid, { id: rid, names, unit: p.unit, ...(p.line && { line: p.line }) }]);
+}
+// Каждому виду линии — свой ресурс трудодней, и наоборот.
+for (const k of LINE_KINDS) {
+  const p = PSEUDO_RESOURCES[lineResourceId(k)];
+  if (p?.line !== k) configWarnings.push(`${PSEUDO_RESOURCES_CONFIG}: нет псевдоресурса ${lineResourceId(k)} (line: ${k})`);
 }
 // Ядро ссылается на эти id: без них в data.json не будет названий и иконок.
 for (const rid of [DRINKING_WATER, SEWAGE]) {
@@ -289,7 +334,7 @@ const recyclingIds = markRecycling(buildingMap.values(), new Set(wasteResources)
 // ---------- иконки ----------
 // Только для того, что попадает в data.json: здания для расчёта (и hidden/obsolete), все ресурсы, машины с навыком.
 const iconJobs: IconJob[] = [];
-const chainBuildings = [...buildingMap.values()].filter(isChainBuilding);
+const chainBuildings = [...buildingMap.values()].filter(isDataBuilding);
 for (const b of chainBuildings) {
   const ini = join(gameRoot, b.source.path);
   const src =
@@ -298,7 +343,9 @@ for (const b of chainBuildings) {
       : join(media, "editor", `tool_${basename(ini).replace(/\.ini$/i, "")}.png`);
   iconJobs.push({ kind: "buildings", name: b.id.replace(":", "-"), src, srcLabel: rel(src) });
 }
-for (const [rid] of resources) {
+for (const [rid, r] of resources) {
+  // Трудодни линий — значок рабочих (uiIcons.workers), своего файла нет (в имени файла было бы «:»).
+  if (r.line) continue;
   const src = join(media, "resources", `${RESOURCE_ICON_ALIAS[rid] ?? rid}.png`);
   iconJobs.push({ kind: "resources", name: rid, src, srcLabel: rel(src) });
 }
@@ -332,6 +379,11 @@ for (const name of Object.keys(UI_ICONS) as (keyof typeof UI_ICONS)[]) {
   if (icon) uiIcons[name] = icon;
 }
 
+for (const [, r] of resources) if (r.line && uiIcons.workers) r.icon = uiIcons.workers;
+
+// Трудодни линий — значок рабочих игры (файла «line:…» нет: своего png у них в игре нет).
+for (const [, r] of resources) if (r.line && uiIcons.workers) r.icon = uiIcons.workers;
+
 // ---------- мусор производства ----------
 const waste = buildWasteModel(wasteConfig, [...buildingMap.values()].filter(isChainBuilding), WASTE_MODEL);
 configWarnings.push(...waste.warnings);
@@ -357,7 +409,7 @@ const cleanData: GameData = {
   ...header,
   resources: rawData.resources,
   buildings: sortedRecord(
-    [...buildingMap].filter(([, b]) => isChainBuilding(b)).map(([id, { raw: _raw, ...b }]): [string, Building] => [id, b]),
+    [...buildingMap].filter(([, b]) => isDataBuilding(b)).map(([id, { raw: _raw, ...b }]): [string, Building] => [id, b]),
   ),
   vehicles: vehiclesJson,
   defaultVehicle: vehicleMining.default,
@@ -380,7 +432,7 @@ const excludedList = all.filter((b) => excludedBuildings.has(b.id));
 const producedBy = (pred: (b: Building) => boolean) => new Set(all.filter(pred).flatMap((b) => b.production.map((f) => f.resource)));
 const keptProduced = producedBy(isChainBuilding);
 const orphaned = [...producedBy((b) => isProducing(b) && excludedBuildings.has(b.id))].filter((r) => !keptProduced.has(r)).sort();
-const kinds: Building["kind"][] = ["factory", "mine", "waterTreatment", "storage", "station", "other"];
+const kinds: Building["kind"][] = ["factory", "mine", "waterTreatment", "productionLine", "storage", "station", "other"];
 const sources = [
   { label: "vanilla", test: (b: Building) => b.source.kind === "vanilla" },
   { label: "dlc3", test: (b: Building) => b.source.dlc === "dlc3" },
@@ -407,6 +459,20 @@ for (const k of kinds) {
 }
 md.push(`| **всего** | ${sources.map((s) => count(s.test)).join(" | ")} | ${all.length} | ${count(withProd)} |`, "");
 md.push(`Помечены $OBSOLETE: ${count((b) => b.obsolete)}; hidden (${HIDDEN_BUILDINGS}): ${count((b) => b.hidden === true)}; гужевых ($HORSE_WORKPLACE, префикс h_, ${HORSE_BUILDINGS}): ${count((b) => b.horse === true)}.`, "");
+
+md.push("## Производственные линии", "");
+md.push(`Здания $TYPE_PRODUCTION_LINE с подтипом из ${LINES_CONFIG} → kind productionLine (классификация — scripts/lib/lineBuild.ts, общая с build-vehicles). Выпуск — трудодни line:<вид>, 1 на работника в сутки; consumption пустой.`, "");
+md.push("| id | вид | штат | $OBSOLETE | электричество | процесс, МВт | вода работникам |", "|---|---|---|---|---|---:|---|");
+const lineBuildings = all.filter(isLineBuilding).sort((a, b) => (a.id < b.id ? -1 : 1));
+for (const b of lineBuildings) {
+  md.push(`| ${b.id} | ${b.line!.kind} | ${b.workers}+${b.professors ?? 0} | ${b.obsolete ? "да" : ""} | ${b.electricity.totalAccuracy}${b.electricity.loading ? " (погрузка)" : ""} | ${b.electricity.processMW} | ${b.water?.disabled ? "нет" : "да"} |`);
+}
+md.push("");
+const lineNorms = lineBuildings.map((b) => `${b.id} (${(b.raw?.CONSUMPTION ?? []).map((a) => `${a[0]} ${a[1]}`).join(", ") || "нет"})`);
+md.push(`Нормы линии не используются ($CONSUMPTION … 1.0 из ini — не расход, recon-lines п. 3; остаются в raw): ${lineNorms.join("; ") || "нет"}.`, "");
+const outOfScope = [...lineClasses].filter(([, c]) => !c.kind).sort(byKey);
+md.push(`Вне охвата (подтип не из ${LINES_CONFIG}, в data.json не попадают): ${outOfScope.map(([id, c]) => `${id} (${c.subtype || "без подтипа"})`).join(", ") || "нет"}.`, "");
+md.push(`Трудодни: ${resources.filter(([, r]) => r.line).map(([id, r]) => `${id} — «${r.names.ru ?? ""}» / “${r.names.en ?? ""}”`).join("; ") || "нет"}.`, "");
 
 md.push("## Исключённые здания", "");
 md.push(`Из ${EXCLUDED_BUILDINGS}: в ${OUT_JSON} и интерфейс не попадают, в ${OUT_RAW_JSON} остаются.`, "");

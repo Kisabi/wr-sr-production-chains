@@ -1,6 +1,6 @@
 import { baselineInput, buildChainInput } from "../chainInput";
 import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
-import { calculateChain, hasDepositGroups, outputPerBuilding, selectedProducer, type ChainInput, type ChainResult, type GameData, type MachineChoice } from "../../core";
+import { calculateChain, factoryLineKind, factoryTargets, hasDepositGroups, lineResourceId, modelLineKind, modelLinePace, outputPerBuilding, resolveVehicleTargets, selectedProducer, type ChainInput, type ChainResult, type GameData, type MachineChoice, type LineKind, type VehicleDemand, type VehicleTargetError, type VehicleTargetMode } from "../../core";
 import { dicts, fill, type Dict, type Lang } from "../../i18n";
 import { loadData, SCHEMA_VERSION, type LoadResult } from "../data";
 import { depositsFromSaved, depositsToSaved, depositsView, isDepositBuilding, pruneDepositsInput, resolveDeposits, withoutDepositResources, type DepositsInput } from "../deposits";
@@ -12,11 +12,16 @@ import { activeChoices, pendingChoices } from "../mods/pending";
 import { ModStore, type StoredMod } from "../mods/store";
 import { modViews, neededModsNotice, reportView } from "../mods/view";
 import { statsLayer } from "../stats/fill";
-import { readStatsBlob } from "../stats/load";
+import { readStatsBlob, statsResources } from "../stats/load";
 import { loadStatsState, saveStatsState, type StatsState } from "../stats/store";
 import { statsDateText, statsView } from "../stats/view";
 import { formatBuildings, formatTons } from "../format";
-import { buildingLabels, defaultLang, perDayUnit, resourceName, shortUnit } from "../names";
+import { buildingLabels, defaultLang, perDayUnit, pickName, resourceName, shortUnit } from "../names";
+import { buildMismatch, loadVehicles, retryVehicles, VEHICLES_SCHEMA_VERSION, type VehiclesFile, type VehiclesLoadResult } from "../vehiclesData";
+import { findModel, reasonText, vehicleRows, vehicleWarnings } from "../vehicleRows";
+import { vehicleOutputs, vehicleShows } from "../vehicleOutput";
+import { vehicleCard, type VehicleCard, type VehicleCardLookup } from "../vehicleCard";
+import { catLabel, DEFAULT_SORT, DEFAULT_SORT_DIR, pickerItems, type PickerSort, type SortDir } from "../vehiclePicker";
 import { RESOURCE_GROUPS, resourceGroups, type ResourceGroup } from "../resourceGroups";
 import {
   emptySettings,
@@ -43,6 +48,7 @@ import {
   type Saved,
   type Tab,
   type TargetMode,
+  type VehicleCostView,
 } from "../storage";
 import { chainRows, chainSlot, newChainOutcome } from "../chainsView";
 import { downloadText } from "../download";
@@ -64,7 +70,9 @@ import {
   removeChain,
   renameChain,
   resolveSnapshot,
+  resolveSnapshotVehicles,
   saveAsNew,
+  groupedWarningItems,
   warningText,
   writeSavedChains,
   type ChainSnapshot,
@@ -74,8 +82,16 @@ import {
 import {
   chainRecipe,
   changeResource,
+  defaultTarget,
+  defaultVehicleTarget,
   loadChain,
+  MAX_VEHICLE_TARGETS,
   mergeDuplicateTargets,
+  mergeVehicleTargets,
+  factoryModelsOf,
+  pruneUnknownVehicles,
+  vehicleAmount,
+  vehiclePerDay,
   newTarget,
   noProducerResources,
   pruneExactOverrides,
@@ -92,6 +108,7 @@ import {
   type ResolvedTarget,
   type ResourceModes,
   type TargetInput,
+  type VehicleTargetInput,
 } from "../targets";
 import { applyTheme, type Theme } from "../theme";
 import { buildingCard, pickSide, targetProducerView, toViewModel } from "../viewModel";
@@ -99,7 +116,9 @@ import { Header, type Section } from "./Header";
 import { ChainsDialog, type DialogMessage } from "./Chains";
 import { InputPanel, PanelRail, type Inputs, type Invalid, type TargetRowView } from "./InputPanel";
 import type { ResourceGroupView } from "./ResourcePicker";
-import { BuildingsTable, ResourcesTab, Summary, TableOptions, TableView, Tabs, WarningsList, WasteTab, type StatsLineView, type StatsMark } from "./Results";
+import { ModelCardContext } from "./ModelIcon";
+import { dropForeignKinds, factoryAdd, factoryRemove, factoryReplace, factoryShare, switchVehicleMode } from "../factory";
+import { BuildingsTable, HowItWorks, ResourcesTab, Summary, TableOptions, TableView, Tabs, WarningsList, WasteTab, type StatsLineView, type StatsMark } from "./Results";
 import { Scheme } from "./Scheme";
 import { Settings, SETTINGS_ANCHORS } from "./Settings";
 import { STATS_ANCHOR } from "./SaveStats";
@@ -143,10 +162,18 @@ function initialSettings(saved: Saved): SettingsState {
   return Object.keys(s.machines).length === 0 && saved.machines ? { ...s, machines: saved.machines } : s;
 }
 
-/** Строка цели в состоянии: ввод + стабильный ключ для списка. */
+/** Строка цели в состоянии: ввод + стабильный ключ для списка (общий счётчик для целей-ресурсов и целей-техники). */
 type TargetState = TargetInput & { key: number };
+type VehicleState = VehicleTargetInput & { key: number };
 let nextKey = 1;
-const withKey = (t: TargetInput): TargetState => ({ ...t, key: nextKey++ });
+/** Ряд строки завода одной строкой: подсказка о снятой модели живёт, пока ряд не изменён. */
+const rowSig = (v: VehicleTargetInput): string => `${v.period}:${factoryModelsOf(v).map((m) => m.model).join("|")}`;
+const withKey = <T extends object>(t: T): T & { key: number } => ({ ...t, key: nextKey++ });
+
+type VehiclesFailure = Exclude<VehiclesLoadResult, { ok: true }>;
+/** Каталог техники: не нужен (idle), грузится, загружен, ошибка. */
+type VehiclesStatus = "idle" | "loading" | "ok" | "error";
+const NO_VEHICLES: { demands: VehicleDemand[]; errors: VehicleTargetError[] } = { demands: [], errors: [] };
 
 export function App({ saved }: { saved: Saved }) {
   const [lang, setLang] = useState<Lang>(saved.lang ?? defaultLang(navigator.language));
@@ -164,6 +191,17 @@ export function App({ saved }: { saved: Saved }) {
   const [exactOverrides, setExactOverrides] = useState<Record<string, boolean>>(initialChain.exactLoad);
   // Ручные записи режима: «Уже есть», «Импорт», «Производить» поверх статистики; нет записи — статистика или «Производить».
   const [modes, setModes] = useState<ResourceModes>(initialChain.modes);
+  // Цели-техника (этап «Техника», шаг 4, этап 3): каталог vehicles.json грузится лениво — по «+ Техника» и при старте с целями-техникой.
+  const [vehTargets, setVehTargets] = useState<VehicleState[]>(() => (initialChain.vehicles ?? []).map(withKey));
+  const [vehCatalog, setVehCatalog] = useState<VehiclesFile | null>(null);
+  const [vehStatus, setVehStatus] = useState<VehiclesStatus>("idle");
+  const [vehFailure, setVehFailure] = useState<VehiclesFailure | null>(null);
+  /** Открыт выбор модели: каталог нужен и без целей-техники. */
+  const [vehWanted, setVehWanted] = useState(false);
+  /** Модели, удалённые из целей при сверке с каталогом (нет в данных): предупреждение unknownVehicle до сброса цепочки. */
+  const [vehRemoved, setVehRemoved] = useState<string[]>([]);
+  /** Одноразовые подсказки под строками завода: модель другого вида линии убрана при загрузке (S-91). sig — ряд на момент подсказки: ряд изменили — подсказка пропадает. */
+  const [vehNotes, setVehNotes] = useState<Record<number, { sig: string; texts: string[] }>>({});
   // Статистика сохранения (2.2b): итог в wrsr-chains:stats.v1; «Уже есть» из неё накладывается при расчёте (statsLayer, S-62).
   const [statsState, setStatsState] = useState<StatsState>(() => loadStatsState());
   const [statsLoading, setStatsLoading] = useState(false);
@@ -173,6 +211,8 @@ export function App({ saved }: { saved: Saved }) {
   const [excludeTreatmentChemicals, setExcludeTreatmentChemicals] = useState(saved.excludeTreatmentChemicals ?? DEFAULT_EXCLUDE_TREATMENT_CHEMICALS);
   const [showWater, setShowWater] = useState(saved.showWater ?? DEFAULT_SHOW_WATER);
   const [warningsOpen, setWarningsOpen] = useState(saved.warningsOpen ?? false);
+  const [vehCostView, setVehCostView] = useState<VehicleCostView>(saved.vehCostView ?? "unit");
+  const [vehSort, setVehSortState] = useState<{ field: PickerSort; dir: SortDir }>({ field: saved.vehSort ?? DEFAULT_SORT, dir: saved.vehSortDir ?? DEFAULT_SORT_DIR });
   const warningsId = useId();
   // Вкладка «Схема» (M6.3): панель свёрнута в полосу (хранится) и открыта поверх схемы (не хранится).
   const [schemePanelCollapsed, setSchemePanelCollapsed] = useState(saved.schemePanelCollapsed ?? DEFAULT_SCHEME_PANEL_COLLAPSED);
@@ -243,11 +283,78 @@ export function App({ saved }: { saved: Saved }) {
   }, [lang]);
   useEffect(() => applyTheme(theme), [theme]);
   useEffect(
-    () => save({ lang, theme, tab, ...inputs, excludeRaw, exactLoad, excludeTreatmentChemicals, showWater, schemePanelCollapsed, warningsOpen, deposits: depositsToSaved(depositsInput), currentChainId }),
-    [lang, theme, tab, inputs, excludeRaw, exactLoad, excludeTreatmentChemicals, showWater, schemePanelCollapsed, warningsOpen, depositsInput, currentChainId],
+    () => save({ lang, theme, tab, ...inputs, excludeRaw, exactLoad, excludeTreatmentChemicals, showWater, schemePanelCollapsed, warningsOpen, deposits: depositsToSaved(depositsInput), currentChainId, vehCostView, vehSort: vehSort.field, vehSortDir: vehSort.dir }),
+    [lang, theme, tab, inputs, excludeRaw, exactLoad, excludeTreatmentChemicals, showWater, schemePanelCollapsed, warningsOpen, depositsInput, currentChainId, vehCostView, vehSort],
   );
   // Пока данные не загружены, переопределения не сверены — цели пишем, а переопределения берём как прочитали.
-  useEffect(() => saveChain(targets, overrides, exactOverrides, modes), [targets, overrides, exactOverrides, modes]);
+  useEffect(() => saveChain(targets, overrides, exactOverrides, modes, vehTargets), [targets, overrides, exactOverrides, modes, vehTargets]);
+
+  // ---- Каталог техники ----
+  /** Загрузка каталога; промис — каталог или null (ошибка — в состоянии). */
+  const startVehicles = (load: () => Promise<VehiclesLoadResult>): Promise<VehiclesFile | null> => {
+    setVehStatus("loading");
+    return load().then((r) => {
+      if (r.ok) {
+        setVehCatalog(r.data);
+        setVehFailure(null);
+        setVehStatus("ok");
+        return r.data;
+      }
+      setVehFailure(r);
+      setVehStatus("error");
+      return null;
+    });
+  };
+  // Каталог нужен и списку «Цепочки», если в сохранённых цепочках есть техника (названия и иконки моделей).
+  const listNeedsVehicles = chainsDialog !== null && savedChains.chains.some((c) => c.state.vehicleTargets.length > 0);
+  const needVehicles = vehWanted || vehTargets.length > 0 || listNeedsVehicles;
+  useEffect(() => {
+    if (needVehicles && vehStatus === "idle") void startVehicles(() => loadVehicles());
+  }, [needVehicles, vehStatus]);
+  const onRetryVehicles = () => void startVehicles(() => retryVehicles());
+  /** Каталог для сверки импортированных цепочек: уже загружен — он; иначе загрузка (после ошибки — новая попытка). */
+  const ensureVehicles = (): Promise<VehiclesFile | null> =>
+    vehCatalog ? Promise.resolve(vehCatalog) : startVehicles(() => (vehStatus === "error" ? retryVehicles() : loadVehicles()));
+  /** Выбор модели открыт: каталог нужен; после ошибки — новая попытка. */
+  const onRequestVehicles = () => {
+    setVehWanted(true);
+    if (vehStatus === "error") onRetryVehicles();
+  };
+  // Сборки data.json и vehicles.json должны совпадать (коммитятся вместе): расхождение — только в консоль браузера.
+  useEffect(() => {
+    if (vehCatalog && data && buildMismatch(vehCatalog, data.gameBuild)) console.warn(`vehicles.json: game.build ${vehCatalog.game.build} ≠ data.json gameBuild ${data.gameBuild}`);
+  }, [vehCatalog, data?.gameBuild]);
+  /** Модели другого вида линии убираются из рядов завода (S-91); подсказки — по ключу строки. */
+  const reconcileKinds = (list: VehicleState[], catalog: VehiclesFile) => {
+    const notes: Record<number, { sig: string; texts: string[] }> = {};
+    let changed = false;
+    const out = list.map((v) => {
+      const r = dropForeignKinds(v, catalog);
+      if (r.dropped.length === 0) return v;
+      changed = true;
+      notes[v.key] = { sig: rowSig(r.v), texts: r.dropped.map((id) => fill(t.vehForeignKindRemoved, { model: pickName(findModel(catalog, id), id, lang) })) };
+      return r.v;
+    });
+    return { list: changed ? out : list, notes };
+  };
+  // Сверка с каталогом: модели нет — строка удаляется с предупреждением; «не считается» — остаётся (пометка в строке).
+  // Модель другого вида линии в ряду завода (сохранение) — убирается из ряда с подсказкой под строкой.
+  useEffect(() => {
+    if (!vehCatalog) return;
+    const k = reconcileKinds(vehTargets, vehCatalog);
+    if (k.list !== vehTargets) {
+      setVehTargets(k.list);
+      setVehNotes((n) => ({ ...n, ...k.notes }));
+    }
+    const ids = new Set(vehCatalog.vehicles.map((v) => v.id));
+    const r = pruneUnknownVehicles(k.list, (id) => ids.has(id));
+    if (r.unknown.length === 0) return;
+    setVehRemoved((x) => [...x, ...r.unknown]);
+    setVehTargets(r.list);
+
+    // Не осталось ни одной цели — цель по умолчанию (как noTargets у снимка).
+    if (r.list.length === 0 && targets.length === 0) setTargets([withKey(defaultTarget())]);
+  }, [vehCatalog]);
   // Пока данные не загружены, настройки не сверены — не перезаписываем ими хранилище.
   useEffect(() => {
     if (data) saveSettings(settings);
@@ -287,11 +394,24 @@ export function App({ saved }: { saved: Saved }) {
    * в режиме «меньше всего рабочих» цель «N зданий» закреплена за фиксированным умолчанием (chainRecipe).
    */
   const targetModesKey = JSON.stringify(targets.map((tg) => [resourceOf(tg), tg.targetMode]));
+  // Завод (режим «зданий» цели-техники) считает мощность по штату выбранной линии, поэтому в режиме «меньше всего рабочих»
+  // линия вида завода, как и здание цели «N зданий», закреплена за фиксированным умолчанием: автовыбор не подменит её (загрузка 100 %).
+  const factoryKinds = vehCatalog ? [...new Set(vehTargets.filter((v) => v.period === "buildings").map((v) => factoryLineKind(vehCatalog, factoryModelsOf(v))).filter((k): k is LineKind => k !== null))].sort() : [];
+  const factoryKindsKey = factoryKinds.join(",");
   const recipe = useMemo(() => {
     const plain = { ...baseRecipe, ...activeOverrides };
     if (!data || !outOpts) return plain;
-    return chainRecipe(data, baseRecipe, activeOverrides, targets.map((tg) => ({ resource: resourceOf(tg), targetMode: tg.targetMode })), outOpts, mode);
-  }, [data, baseRecipe, activeOverrides, targetModesKey, outKey, mode]);
+    const r = chainRecipe(data, baseRecipe, activeOverrides, targets.map((tg) => ({ resource: resourceOf(tg), targetMode: tg.targetMode })), outOpts, mode);
+    if (mode === "minWorkers") {
+      for (const k of factoryKindsKey === "" ? [] : (factoryKindsKey.split(",") as LineKind[])) {
+        const res = lineResourceId(k);
+        if (r[res] !== undefined) continue;
+        const p = selectedProducer(data, res, r, outOpts);
+        if (p) r[res] = p.id;
+      }
+    }
+    return r;
+  }, [data, baseRecipe, activeOverrides, targetModesKey, outKey, mode, factoryKindsKey]);
 
   // Переопределение, совпавшее с умолчанием (или здание пропало из данных), удаляется.
   useEffect(() => {
@@ -335,10 +455,51 @@ export function App({ saved }: { saved: Saved }) {
       `${name} ${tg.targetMode === "buildings" && target.buildings !== null ? formatBuildings(target.buildings, lang) : `${targetRaw(tg)} ${tg.targetMode === "buildings" ? t.modeBuildings : unitPerDay}`}`,
     );
     if (target.perDay === null) resolved = null;
-    else resolved?.push({ resource, perDay: target.perDay, mode: tg.targetMode, buildings: target.buildings });
+    else resolved?.push({ resource, perDay: target.perDay, mode: tg.targetMode, buildings: target.buildings, ...(tg.coversChain ? { coversChain: true } : {}) });
   }
   const invalid: Invalid = { year: year === null, quality: quality === null };
 
+  // Цели-техника: шт/сут по строкам (null — ввод неверен: расчёт держит прошлый результат); разбор по каталогу — спрос и ошибки.
+  // Режим «зданий»: N линий на полную мощность → N × темп одной линии выбранного вида (штат — у производителя line:<вид> в цепочке).
+  const lineBuilding = (kind: LineKind) => (data && outOpts ? selectedProducer(data, lineResourceId(kind), recipe, outOpts) : undefined);
+  const paceOf = (model: string): number | null => (vehCatalog ? modelLinePace(vehCatalog, model, (k) => lineBuilding(k)?.workers) : null);
+  // Режим «зданий» — завод (итерация 3, п. 4): N линий выбранного в recipe здания (то же, что в расчёте цепочки: выбор не зависит от
+  // результата, цикла нет), мощность W = N × штат линии делится по долям ряда; каждая модель — шт/сут = доля × W / трудодни на штуку.
+  const factoryKind = (v: VehicleState): LineKind | null => (vehCatalog ? factoryLineKind(vehCatalog, factoryModelsOf(v)) : null);
+  const factoryWorkers = (v: VehicleState): number => {
+    const k = factoryKind(v);
+    return k ? (lineBuilding(k)?.workers ?? 0) : 0;
+  };
+  const vehPerDay = vehTargets.flatMap((v): { model: string; unitsPerDay: number | null }[] => {
+    if (v.period !== "buildings") return [{ model: v.model, unitsPerDay: vehiclePerDay(v) }];
+    const n = vehicleAmount(v);
+    const models = factoryModelsOf(v);
+    if (n === null) return models.map((m) => ({ model: m.model, unitsPerDay: null }));
+    if (!vehCatalog) return models.map((m) => ({ model: m.model, unitsPerDay: 0 }));
+    return factoryTargets(vehCatalog, { lines: n, workers: factoryWorkers(v), models });
+  });
+  const vehInvalid = vehPerDay.some((v) => v.unitsPerDay === null);
+  /** Каталог ещё грузится (или загрузка не началась): расчёт ждёт, чтобы цепочка без техники не мелькнула. */
+  const vehWaiting = vehTargets.length > 0 && (vehStatus === "idle" || vehStatus === "loading");
+  const vehKey = JSON.stringify(vehPerDay);
+  const vehResolved = useMemo(() => {
+    if (!vehCatalog) return NO_VEHICLES;
+    const valid = vehPerDay.filter((v): v is { model: string; unitsPerDay: number } => v.unitsPerDay !== null);
+    // Пометка «не считается» не зависит от количества: ошибки — по всем моделям строк.
+    const errors = resolveVehicleTargets(vehCatalog, vehTargets.flatMap((v) => factoryModelsOf(v).map((m) => ({ model: m.model, unitsPerDay: 1 })))).errors;
+    return { demands: resolveVehicleTargets(vehCatalog, valid).demands, errors };
+  }, [vehCatalog, vehKey]);
+  const vehDemands = vehStatus === "ok" ? vehResolved.demands : [];
+  const vehDemandsKey = JSON.stringify(vehDemands);
+
+  // «Покрывает нужды цепочки»: строка цели (панель) и колонка «Режим» вкладки «Ресурсы» меняют одно и то же поле цели.
+  const setCovers = (match: (tg: TargetState) => boolean, on: boolean) =>
+    setTargets((ts) => ts.map((tg) => {
+      if (!match(tg)) return tg;
+      const { coversChain: _c, ...rest } = tg;
+      return on ? { ...rest, coversChain: true } : rest;
+    }));
+  const onTargetCovers = (key: number, on: boolean) => setCovers((tg) => tg.key === key, on);
   const patchTarget = (key: number, f: (tg: TargetState) => TargetState) => setTargets((ts) => ts.map((tg) => (tg.key === key ? f(tg) : tg)));
   const onTargetValue = (key: number, v: string) =>
     patchTarget(key, (tg) => (tg.targetMode === "buildings" ? { ...tg, buildings: v } : { ...tg, perDay: v }));
@@ -348,7 +509,37 @@ export function App({ saved }: { saved: Saved }) {
   // Ресурс, который уже есть в другой строке: строки сливаются в эту (сумма), повтор удаляется (S-15).
   const onTargetResource = (key: number, r: string) =>
     setTargets((ts) => mergeDuplicateTargets(ts.map((tg) => (tg.key === key ? { ...changeResource(tg, r, outOf(r)), key } : tg)), outOf, key));
-  const onRemoveTarget = (key: number) => setTargets((ts) => (ts.length > 1 ? ts.filter((tg) => tg.key !== key) : ts));
+  // Всего целей ≥ 1: единственную строку (любого вида) не удалить.
+  const onRemoveTarget = (key: number) => setTargets((ts) => (ts.length + vehTargets.length > 1 ? ts.filter((tg) => tg.key !== key) : ts));
+  const patchVehicle = (key: number, f: (v: VehicleState) => VehicleState) => setVehTargets((vs) => vs.map((v) => (v.key === key ? f(v) : v)));
+  const onVehAmount = (key: number, amount: string) => patchVehicle(key, (v) => ({ ...v, amount }));
+  // Смена периода не пересчитывает число: «12» остаётся «12 в год» (журнал SPEC, 2026-12-10).
+  // В «зданий» дробное или нулевое число (линий — целое ≥ 1) заменяется на «1».
+  // Из «зданий» в период — только при одной модели, число пересчитывается в эквивалент; в «зданий» — один слот, N = ⌈нужное число линий⌉.
+  const onVehPeriod = (key: number, period: VehicleTargetMode) =>
+    patchVehicle(key, (v) => switchVehicleMode(v, period, paceOf(v.model)).v);
+  // Ряд завода: добавить, заменить, убрать модель, ввести долю. Недопустимое действие (повтор, переполнение) ничего не меняет.
+  const patchFactory = (key: number, f: (v: VehicleState) => VehicleState | null) => setVehTargets((vs) => vs.map((v) => (v.key === key ? (f(v) ?? v) : v)));
+  const onFactoryAdd = (key: number, model: string) => patchFactory(key, (v) => factoryAdd(v, model));
+  const onFactoryReplace = (key: number, index: number, model: string) => patchFactory(key, (v) => factoryReplace(v, index, model));
+  const onFactoryRemove = (key: number, index: number) => patchFactory(key, (v) => factoryRemove(v, index));
+  /** Доля из поля: false — ввод недопустим (панель показывает подсказку), строка не меняется. */
+  const onFactoryShare = (key: number, index: number, text: string): boolean => {
+    const row = vehTargets.find((v) => v.key === key);
+    if (!row || factoryShare(row, index, text) === null) return false;
+    patchFactory(key, (v) => factoryShare(v, index, text));
+    return true;
+  };
+  // Модель, которая уже есть в другой строке: строки сливаются в первую по порядку (сумма в шт/сут, её период).
+  const onVehModel = (key: number, model: string) => setVehTargets((vs) => mergeVehicleTargets(vs.map((v) => (v.key === key ? { ...v, model } : v)), paceOf));
+  const onVehRemove = (key: number) => setVehTargets((vs) => (vs.length + targets.length > 1 ? vs.filter((v) => v.key !== key) : vs));
+  const onVehAdd = (model: string): number | null => {
+    if (vehTargets.length >= MAX_VEHICLE_TARGETS) return null;
+    const row = withKey(defaultVehicleTarget(model));
+    const merged = mergeVehicleTargets([...vehTargets, row], paceOf);
+    setVehTargets(merged);
+    return merged.includes(row) ? row.key : (merged.find((v) => v.model === model)?.key ?? null);
+  };
   const onAddTarget = (): number | null => {
     const tg = newTarget(targets.map((x) => ({ ...x, resource: resourceOf(x) })), allResources.map((o) => o.id));
     if (!tg) return null;
@@ -366,16 +557,19 @@ export function App({ saved }: { saved: Saved }) {
     [statsState],
   );
   const calc = useMemo(() => {
-    if (!data || resolved === null || resolved.length === 0 || year === null || quality === null || dep.invalid) return null;
-    const chainTargets = resolved.map(({ resource, perDay }) => ({ resource, perDay }));
-    const state = { targets: chainTargets, year, quality: quality / 100, settings, recipe, excludeRaw, exactLoad, exactLoadOverrides: exactOverrides, excludeTreatmentChemicals, deposits: chainDeposits };
+    if (!data || resolved === null || year === null || quality === null || dep.invalid || vehInvalid || vehWaiting) return null;
+    // Цепочка только из техники считается и тогда, когда техника не учтена (ошибка загрузки, «не считается»): видны предупреждения.
+    if (resolved.length === 0 && vehTargets.length === 0) return null;
+    const chainTargets = resolved.map(({ resource, perDay, coversChain }) => ({ resource, perDay, ...(coversChain ? { coversChain } : {}) }));
+    const vehicles = vehDemands.length > 0 ? { vehicles: vehDemands, ...(vehCatalog?.lineWaste ? { lineWaste: vehCatalog.lineWaste } : {}) } : {};
+    const state = { targets: chainTargets, year, quality: quality / 100, settings, recipe, excludeRaw, exactLoad, exactLoadOverrides: exactOverrides, excludeTreatmentChemicals, deposits: chainDeposits, ...vehicles };
     const input: ChainInput = buildChainInput({ ...state, modes, stats });
     const result = calculateChain(data, input);
     // «Не учтено × N»: тот же расчёт с «Производить» у всех ресурсов; без режимов и статистики он совпадает с основным.
     const anyMode = Object.keys(modes).length > 0 || Object.keys(stats).length > 0;
     const baseline = anyMode ? calculateChain(data, baselineInput(state, result)) : undefined;
     return { result, baseline, targets: resolved };
-  }, [data, resolvedKey, year, quality, settings, recipe, excludeRaw, exactLoad, exactOverrides, excludeTreatmentChemicals, dep, modes, stats]);
+  }, [data, resolvedKey, year, quality, settings, recipe, excludeRaw, exactLoad, exactOverrides, excludeTreatmentChemicals, dep, modes, stats, vehInvalid, vehWaiting, vehDemandsKey, vehCatalog, vehTargets.length > 0]);
   if (calc) last.current = calc;
   const shownCalc = calc ?? last.current;
   const result = shownCalc?.result ?? null;
@@ -385,22 +579,82 @@ export function App({ saved }: { saved: Saved }) {
     const n = Number(row.input.buildings);
     const built = row.producer && Number.isInteger(n) ? totalBuilt(result, row.input.resource, row.producer.id, n) : undefined;
     if (built !== undefined) row.total = fill(t.targetTotal, { value: formatBuildings(built, lang) });
+    // «Покрывает нужды цепочки»: цепочке нужно больше цели — строится по внутреннему спросу.
+    const rt = row.input.coversChain ? result?.targets.find((x) => x.resource === row.input.resource) : undefined;
+    if (rt?.chainNeed !== undefined && rt.chainNeed > rt.perDay * (1 + 1e-9) + 1e-9) row.needMore = fill(t.targetCoversMore, { value: formatTons(rt.chainNeed, lang), unit: row.unitPerDay });
   }
+  const vehRows = vehicleRows(vehTargets, vehCatalog, vehResolved.errors, result, labels, t, lang, (v) => {
+    const kind = factoryKind(v);
+    const b = kind ? lineBuilding(kind) : undefined;
+    const lineResource = kind ? lineResourceId(kind) : null;
+    const producer = data && outOpts && b && lineResource ? targetProducerView(data, lineResource, b.id, lang, settings.machines, labels ?? undefined, { ...outOpts, wellQuality: settings.water.quality / 100 }) : undefined;
+    return { workers: b?.workers ?? 0, lineName: b ? (labels?.[b.id]?.short ?? b.id) : "", kind, lineResource, ...(producer ? { producer } : {}), overridden: lineResource !== null && overrides[lineResource] !== undefined };
+  });
+  for (const v of vehRows) {
+    const n = vehNotes[v.key];
+    if (n && n.sig === rowSig(v.input)) v.notes = n.texts;
+  }
+  for (const v of vehRows) shortParts.push(`${v.name} ${v.input.amount} ${v.input.period === "buildings" ? t.modeBuildings : v.input.period === "month" ? t.vehPeriodMonth : t.vehPeriodYear}`);
+  // Окно выбора модели: пункты (один раз на каталог и язык) и карточка модели по id (кэш на каталог, язык и данные).
+  const vehPickItems = useMemo(() => (vehCatalog ? pickerItems(vehCatalog, t, lang) : null), [vehCatalog, lang]);
+  const vehCardOf = useMemo(() => {
+    const cache = new Map<string, VehicleCard | null>();
+    const reasons = new Map((vehPickItems ?? []).map((i) => [i.id, i.reasons]));
+    const lookup: VehicleCardLookup = {
+      resource: (id) => ({ name: data ? resourceName(data, id, lang) : id, ...(data?.resources[id]?.icon ? { icon: data.resources[id]!.icon } : {}) }),
+      building: (id) => ({ name: labels?.[id]?.short ?? id, ...(labels?.[id]?.dlc ? { dlc: labels[id]!.dlc } : {}) }),
+    };
+    return (id: string): VehicleCard | null => {
+      if (!vehCatalog) return null;
+      if (!cache.has(id)) {
+        const m = vehCatalog.vehicles.find((v) => v.id === id);
+        cache.set(id, m ? vehicleCard(m, vehCatalog, lookup, t, lang, reasons.get(id)) : null);
+      }
+      return cache.get(id)!;
+    };
+  }, [vehCatalog, vehPickItems, data, labels, lang]);
+  const vehFailureText = vehFailure
+    ? vehFailure.error === "fetch"
+      ? fill(t.vehiclesErrFetch, { detail: vehFailure.detail })
+      : fill(t.vehiclesErrSchema, { got: vehFailure.got, expected: VEHICLES_SCHEMA_VERSION })
+    : "";
+  const vehPickEmpty = vehStatus === "error" ? fill(t.vehiclesLoadFailed, { reason: vehFailureText }) : vehStatus === "ok" ? t.vehNothing : t.vehiclesLoading;
   const flow = useMemo(
     () => (year !== null && quality !== null ? { year, quality: quality / 100, machines: settings.machines, wellQuality: settings.water.quality / 100, deposits: chainDeposits } : undefined),
     [year, quality, settings.machines, settings.water, chainDeposits],
   );
   const baseline = shownCalc?.baseline;
-  const vm = useMemo(
-    () => (shown && data ? toViewModel(shown, data, lang, { overrides: activeOverrides, flow, modes, stats, ...(baseline ? { baseline } : {}), pending: { recipe: pending, name: (id) => storedBuildingName(mods, id, lang) } }) : null),
-    [shown, baseline, data, lang, activeOverrides, flow, modes, stats, pending, mods],
+  // Модели целей-техники для «Выпуска» линий и узлов схемы: название, иконка, период цели (этап 5).
+  const vehShowTargets = vehTargets.flatMap((v) => factoryModelsOf(v).map((m) => ({ model: m.model, period: v.period })));
+  const vehShowsKey = JSON.stringify(vehShowTargets);
+  const vehShows = useMemo(() => vehicleShows(vehCatalog, vehShowTargets, lang), [vehCatalog, vehShowsKey, lang]);
+  const vm0 = useMemo(
+    () => (shown && data ? toViewModel(shown, data, lang, { overrides: activeOverrides, flow, modes, stats, ...(baseline ? { baseline } : {}), pending: { recipe: pending, name: (id) => storedBuildingName(mods, id, lang) }, vehicles: vehShows }) : null),
+    [shown, baseline, data, lang, activeOverrides, flow, modes, stats, pending, mods, vehShows],
   );
+  const schemeVehicles = useMemo(() => (shown?.vehicles ? { outputs: vehicleOutputs(shown, vehShows, lang), card: vehCardOf } : undefined), [shown, vehShows, lang, vehCardOf]);
+  // Предупреждения целей-техника: модель «не считается» (vehicleNotComputed) и удалённые неизвестные модели (unknownVehicle).
+  const vehErrorsKey = JSON.stringify(vehResolved.errors);
+  const vm = useMemo(() => {
+    const extra = vehicleWarnings(vehCatalog, vehResolved.errors, vehRemoved, t, lang);
+    if (!vm0 || extra.length === 0) return vm0;
+    const warningItems = [...vm0.warningItems, ...extra];
+    return { ...vm0, warningItems, warnings: warningItems.map((w) => w.text) };
+  }, [vm0, vehCatalog, vehErrorsKey, vehRemoved, lang]);
   const onProducer = (r: string, id: string) => {
     if (data && outOpts) setOverrides((o) => setOverride(data, o, r, id, baseRecipe, outOpts, mode));
   };
   const onMode = (r: string, e: ModeEntry | null) => setModes((m) => setMode(m, r, e));
   const noProducer = useMemo(() => (data ? noProducerResources(data) : new Set<string>()), [data]);
-  const modeActions = useMemo(() => ({ modes, stats, format: (v: number) => formatTons(v, lang), goals: new Set(vm?.goals ?? []), noProducer, onMode }), [modes, stats, lang, vm, noProducer]);
+  const coversKey = JSON.stringify(targets.filter((tg) => tg.coversChain).map(resourceOf));
+  const modeActions = useMemo(
+    () => ({
+      modes, stats, format: (v: number) => formatTons(v, lang), goals: new Set(vm?.goals ?? []), noProducer, onMode,
+      covers: new Set<string>(JSON.parse(coversKey) as string[]),
+      onCovers: (r: string, on: boolean) => setCovers((tg) => resourceOf(tg) === r, on),
+    }),
+    [modes, stats, lang, vm, noProducer, coversKey],
+  );
   const onExactRow = (r: string, v: boolean) => setExactOverrides((o) => setExactOverride(o, r, v, exactLoad));
   // Общий переключатель: переопределения строк, совпавшие с новым значением, больше не нужны.
   const onExactLoad = (v: boolean) => {
@@ -459,7 +713,7 @@ export function App({ saved }: { saved: Saved }) {
     setStatsError("");
     try {
       await nextFrame();
-      const r = await readStatsBlob(file, new Set(Object.keys(data.resources)));
+      const r = await readStatsBlob(file, statsResources(data));
       if (r.kind === "ok") setStatsState((s) => ({ ...s, stats: { fileName: file.name, summary: r.summary } }));
       else setStatsError(r.kind === "empty" ? t.statsErrEmpty : t.statsErrNotStats);
     } catch {
@@ -479,6 +733,8 @@ export function App({ saved }: { saved: Saved }) {
         ...(statsState.stats.summary.short ? { short: fill(t.statsStatusShort, { days: statsState.stats.summary.days }) } : {}),
         autofill: statsState.autofill,
         onAutofill: onStatsAutofill,
+        exportFree: statsState.exportFree,
+        onExportFree: onStatsExportFree,
       }
     : null;
   const statsMark: StatsMark | undefined = !statsState.stats
@@ -497,7 +753,7 @@ export function App({ saved }: { saved: Saved }) {
   /** Текущее состояние цепочки в формах хранилища (как в снимке). */
   const chainState: ChainSnapshotState = chainStateOf(
     { ...inputs, excludeRaw, exactLoad, excludeTreatmentChemicals, deposits: depositsToSaved(depositsInput) },
-    { targets, recipe: overrides, exactLoad: exactOverrides, modes },
+    { targets, recipe: overrides, exactLoad: exactOverrides, modes, vehicles: vehTargets },
   );
   const currentChain = currentChainId !== undefined ? savedChains.chains.find((c) => c.id === currentChainId) : undefined;
   /** Переопределение, совпавшее с умолчанием при текущих настройках, не делает цепочку изменённой. */
@@ -505,7 +761,9 @@ export function App({ saved }: { saved: Saved }) {
   // Без текущей цепочки состояние сравнивается с пустым («Новая цепочка»): точка «изменено» горит, только если есть что терять.
   const chainModified = isChainModified(chainState, currentChain ? currentChain.state : emptyChainState(), pruneRecipe);
   const chainSlotNow = chainSlot(currentChain, chainModified);
-  const chainDefaultName = defaultChainName(data, chainState.targets, lang);
+  /** Название модели на языке интерфейса; каталог не загружен или модели нет — id. */
+  const vehNameIn = (catalog: VehiclesFile | null) => (id: string) => pickName(findModel(catalog, id), id, lang);
+  const chainDefaultName = defaultChainName(data, chainState.targets, lang, vehTargets.flatMap((v) => factoryModelsOf(v).map((m) => vehNameIn(vehCatalog)(m.model))));
   // «Сохранено: …» для скринридера — до следующей правки.
   useEffect(() => {
     if (chainModified) setChainStatus("");
@@ -519,7 +777,9 @@ export function App({ saved }: { saved: Saved }) {
     setChainError(ok ? "" : t.chainsWriteFailed);
     return ok;
   };
-  const warnItems = (ws: ChainWarning[]) => ws.map((w) => warningText(w, data, lang));
+  /** Строки предупреждений с заголовками: «отброшено» и (отдельно) «остаётся, но не считается» (vehicleNotComputed). */
+  const warnItems = (ws: ChainWarning[], catalog: VehiclesFile | null = vehCatalog) =>
+    groupedWarningItems(ws, t, (w) => warningText(w, data, lang, { name: vehNameIn(catalog), reason: (codes) => reasonText(t, codes) }));
   const writeFailedMsg = (): DialogMessage => ({ tone: "error", text: t.chainsWriteFailed });
   /** Цепочке нужны моды, которых нет или они выключены: «нужны моды: …» и «Включить» у сохранённых. */
   const neededMods = (st: ChainSnapshotState): DialogMessage | undefined => {
@@ -542,6 +802,13 @@ export function App({ saved }: { saved: Saved }) {
   /** Состояние цепочки целиком из снимка; остальные поля wrsr-chains:v1 не трогаются (их пишет тот же эффект из своих состояний). */
   const applyChainState = (st: ChainSnapshotState, id: string | undefined) => {
     setTargets(mergeDuplicateTargets(st.targets.map(withKey), outOf));
+    // Цели-техника — из снимка («Новая цепочка» — пусто); повтор модели сливается в первую строку, как в панели.
+    // Каталог не загружен — записи «в ожидании»: загрузка начнётся сама (needVehicles), сверка — эффектом каталога.
+    const merged = mergeVehicleTargets(st.vehicleTargets).map(withKey);
+    const k = vehCatalog ? reconcileKinds(merged, vehCatalog) : { list: merged, notes: {} };
+    setVehTargets(k.list);
+    setVehNotes(k.notes);
+    setVehRemoved([]);
     setOverrides(st.recipe);
     setExactOverrides(st.exactLoadByResource);
     setModes(st.modeByResource);
@@ -610,9 +877,13 @@ export function App({ saved }: { saved: Saved }) {
     }
     const snap = chains.find((c) => c.id === id);
     if (!snap) return;
-    const { snapshot, warnings } = resolveSnapshot(data, snap);
+    const resolved = resolveSnapshot(data, snap);
+    // Каталог техники уже есть — цели-техника сверяются сразу (предупреждения — в этом же сообщении).
+    const veh = vehCatalog ? resolveSnapshotVehicles(vehCatalog, resolved.snapshot) : { snapshot: resolved.snapshot, warnings: [] };
+    const snapshot = veh.snapshot;
+    const warnings = [...resolved.warnings, ...veh.warnings];
     applyChainState(snapshot.state, snapshot.id);
-    msgs.push({ tone: warnings.length > 0 ? "warn" : "ok", text: fill(t.chainsLoaded, { name: snapshot.name || t.chainUntitled }), ...(warnings.length > 0 ? { items: [t.chainsWarnTitle, ...warnItems(warnings)] } : {}) });
+    msgs.push({ tone: warnings.length > 0 ? "warn" : "ok", text: fill(t.chainsLoaded, { name: snapshot.name || t.chainUntitled }), ...(warnings.length > 0 ? { items: warnItems(warnings) } : {}) });
     const need = neededMods(snapshot.state);
     if (need) msgs.push(need);
     setChainMessages(msgs);
@@ -647,10 +918,22 @@ export function App({ saved }: { saved: Saved }) {
         msgs.push({ tone: "error", text: fill(t.chainsFileError, { file: f.name, reason: parseErrorText(r.error, lang) }) });
         continue;
       }
-      const res = importChains(chains, r.value, newChainId);
+      // Цели-техника сверяются с каталогом (он грузится, если ещё не загружен); не загрузился — записи «в ожидании»,
+      // сверка — при загрузке цепочки.
+      let incoming = r.value;
+      const warnings = [...r.warnings];
+      const catalog = incoming.some((c) => c.state.vehicleTargets.length > 0) ? await ensureVehicles() : null;
+      if (catalog) {
+        incoming = incoming.map((c) => {
+          const v = resolveSnapshotVehicles(catalog, c);
+          warnings.push(...v.warnings);
+          return v.snapshot;
+        });
+      }
+      const res = importChains(chains, incoming, newChainId);
       chains = res.chains;
       added += res.added.length;
-      if (r.warnings.length > 0) msgs.push({ tone: "warn", text: `${f.name}: ${t.chainsWarnTitle}`, items: warnItems(r.warnings) });
+      if (warnings.length > 0) msgs.push({ tone: "warn", text: `${f.name}:`, items: warnItems(warnings, catalog ?? vehCatalog) });
     }
     if (added > 0) {
       msgs.unshift({ tone: "ok", text: fill(t.chainsImported, { n: added }) });
@@ -659,8 +942,11 @@ export function App({ saved }: { saved: Saved }) {
     setChainMessages(msgs);
   };
   const chainListRows = useMemo(
-    () => chainRows(data, savedChains.chains, currentChain?.id, chainModified, lang),
-    [data, savedChains, currentChain, chainModified, lang],
+    () => chainRows(data, savedChains.chains, currentChain?.id, chainModified, lang, (id) => {
+      const m = findModel(vehCatalog, id);
+      return { name: pickName(m, id, lang), ...(m?.icon ? { icon: m.icon } : {}) };
+    }),
+    [data, savedChains, currentChain, chainModified, lang, vehCatalog],
   );
 
   // «Залежи по шахтам»: шахты цепочки (производители узлов; у исключённого сырья — здание, которое строилось бы)
@@ -784,8 +1070,6 @@ export function App({ saved }: { saved: Saved }) {
               view: statsShown,
               loading: statsLoading,
               ...(statsError ? { error: statsError } : {}),
-              exportFree: statsState.exportFree,
-              onExportFree: onStatsExportFree,
               autofill: statsState.autofill,
               onAutofill: onStatsAutofill,
               onFile: (f) => void onStatsFile(f),
@@ -796,8 +1080,20 @@ export function App({ saved }: { saved: Saved }) {
       </main>
     );
   } else {
-    const body = notReady ?? (!vm ? <p class="muted" role="status">{t.loading}</p> : (
+    const vehNotice = (
       <>
+        {vehStatus === "error" && vehTargets.length > 0 && (
+          <div class="veh-error" role="alert">
+            <p class="error">{fill(t.vehiclesLoadFailed, { reason: vehFailureText })}</p>
+            <button type="button" class="btn btn-sm" onClick={onRetryVehicles}>{t.retry}</button>
+          </div>
+        )}
+        {vehWaiting && vm && <p class="muted" role="status">{t.vehiclesLoading}</p>}
+      </>
+    );
+    const body = notReady ?? (!vm ? <p class="muted" role="status">{vehWaiting ? t.vehiclesLoading : t.loading}</p> : (
+      <>
+        {vehNotice}
         <Summary t={t} vm={vm} warnings={{ open: warningsOpen, onToggle: setWarningsOpen, id: warningsId }} />
         {warningsOpen && vm.warningItems.length > 0 && <WarningsList t={t} items={vm.warningItems} id={warningsId} />}
         <TableOptions t={t} excludeRaw={excludeRaw} exactLoad={exactLoad} excludeTreatmentChemicals={excludeTreatmentChemicals} skippedChemicals={vm.skippedChemicals} onExcludeRaw={setExcludeRaw} onExactLoad={onExactLoad} onExcludeTreatmentChemicals={setExcludeTreatmentChemicals} />
@@ -810,33 +1106,18 @@ export function App({ saved }: { saved: Saved }) {
         >
           {{
             scheme: shown && data ? (
-              <Scheme t={t} lang={lang} data={data} result={shown} cards={cards} nameMode={settings.table.buildingName} showWater={showWater} onShowWater={setShowWater} />
+              <Scheme t={t} lang={lang} data={data} result={shown} cards={cards} nameMode={settings.table.buildingName} showWater={showWater} onShowWater={setShowWater} {...(schemeVehicles ? { vehicles: schemeVehicles } : {})} />
             ) : null,
             buildings: (
-              <BuildingsTable t={t} vm={vm} nameMode={settings.table.buildingName} detail={settings.table.detail} onProducer={onProducer} onResetProducer={onResetProducer} onExactRow={onExactRow} mode={modeActions} />
+              <ModelCardContext.Provider value={vehCardOf}>
+                <BuildingsTable t={t} vm={vm} nameMode={settings.table.buildingName} detail={settings.table.detail} onProducer={onProducer} onResetProducer={onResetProducer} onExactRow={onExactRow} mode={modeActions} />
+              </ModelCardContext.Provider>
             ),
             resources: <ResourcesTab t={t} rows={vm.resources} mode={modeActions} stats={statsLine} settingsHref={`#${STATS_ANCHOR}`} />,
             waste: vm.waste ? <WasteTab t={t} w={vm.waste} /> : <p class="muted">{t.wasteNone}</p>,
           }}
         </Tabs>
-        <details class="how">
-          <summary>{t.howTitle}</summary>
-          {(
-            [
-              [t.howGroupBuildings, [t.how1, t.how2, t.howProfessors, t.how3, t.how10, t.how9, t.how6, t.how13, t.howForestry]],
-              [t.howGroupPower, [t.how4]],
-              [t.howGroupWater, [t.how5, t.how11, t.how8, t.how7, t.how12]],
-              [t.howGroupModes, [t.howModes]],
-              [t.howGroupWaste, [t.howWaste]],
-              [t.howGroupStorage, [t.how14, t.howMods]],
-            ] as const
-          ).map(([title, items]) => (
-            <section key={title} class="how-group">
-              <h3>{title}</h3>
-              <ul>{items.map((x) => <li key={x}>{x}</li>)}</ul>
-            </section>
-          ))}
-        </details>
+        <HowItWorks t={t} />
       </>
     ));
     const layoutClass = rail ? `layout layout-rail${overlay ? " panel-open" : ""}` : "layout";
@@ -844,7 +1125,7 @@ export function App({ saved }: { saved: Saved }) {
       <main class={layoutClass}>
         <div class="side" ref={sideRef}>
           {rail && (
-            <PanelRail t={t} rows={rows} labels={shortParts} open={overlay} controls={panelId} openRef={railOpenRef} onOpen={() => setPanelOverlay((o) => !o)}
+            <PanelRail t={t} rows={rows} labels={shortParts} vehicles={vehRows.map((v, i) => ({ key: v.key, icon: v.icon, label: shortParts[rows.length + i] ?? v.name }))} open={overlay} controls={panelId} openRef={railOpenRef} onOpen={() => setPanelOverlay((o) => !o)}
               chains={data ? { slot: chainSlotNow, onOpen: () => openChains(railChainsRef), openRef: railChainsRef } : undefined} />
           )}
           <InputPanel
@@ -861,11 +1142,26 @@ export function App({ saved }: { saved: Saved }) {
             onInputs={(patch) => setInputs((s) => ({ ...s, ...patch }))}
             onTargetValue={onTargetValue}
             onTargetMode={onTargetMode}
+            onTargetCovers={onTargetCovers}
             onTargetResource={onTargetResource}
             onRemoveTarget={onRemoveTarget}
             onAddTarget={onAddTarget}
             onProducer={onProducer}
             onResetProducer={onResetProducer}
+            vehicles={{
+              rows: vehRows,
+              picker: { items: vehPickItems, empty: vehPickEmpty, lang, card: vehCardOf, catName: (id: string) => catLabel(t, lang, vehCatalog?.cats, id), costView: vehCostView, onCostView: setVehCostView, sort: vehSort, onSort: setVehSortState },
+              onRequest: onRequestVehicles,
+              onAmount: onVehAmount,
+              onPeriod: onVehPeriod,
+              onModel: onVehModel,
+              onFactoryAdd,
+              onFactoryReplace,
+              onFactoryRemove,
+              onFactoryShare,
+              onRemove: onVehRemove,
+              onAdd: onVehAdd,
+            }}
             chain={
               data
                 ? {

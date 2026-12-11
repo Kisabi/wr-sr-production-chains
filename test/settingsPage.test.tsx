@@ -109,7 +109,7 @@ describe("страница целиком", () => {
       producerMode={s.producerMode} onProducerMode={noop} modsInAuto={false} onModsInAuto={noop} horseInAuto={false} onHorseInAuto={noop}
       changed={false} onMachine={noop} onProducer={noop} onClearProducer={noop} onReset={noop}
       mods={{ mods: [], notPersistent: false, loading: false, onEntries: noop, onFiles: noop, onToggle: noop, onRemove: noop }}
-      stats={{ view: null, loading: false, exportFree: false, onExportFree: noop, autofill: true, onAutofill: noop, onFile: noop, onForget: noop }}
+      stats={{ view: null, loading: false, autofill: true, onAutofill: noop, onFile: noop, onForget: noop }}
     />,
   );
 

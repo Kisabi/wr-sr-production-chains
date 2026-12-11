@@ -32,7 +32,7 @@ const css = readFileSync("src/styles/app.css", "utf8");
 
 const st = (year: string): ChainSnapshotState => ({
   targets: [{ resource: "steel", targetMode: "perDay", perDay: "10", buildings: "1" }, { resource: "ecomponents", targetMode: "buildings", perDay: "10", buildings: "2" }],
-  recipe: {}, exactLoadByResource: {}, modeByResource: {}, excludeRaw: true, exactLoad: false, excludeTreatmentChemicals: true, year, quality: "60", deposits: {},
+  recipe: {}, exactLoadByResource: {}, modeByResource: {}, excludeRaw: true, exactLoad: false, excludeTreatmentChemicals: true, year, quality: "60", deposits: {}, vehicleTargets: [],
 });
 const a = makeSnapshot(st("1960"), "Старая", { now: new Date("2026-12-01T10:00:00Z"), newId: () => "a" });
 const b = makeSnapshot(st("1980"), "Новая", { now: new Date("2026-12-05T10:00:00Z"), newId: () => "b" });
@@ -267,10 +267,10 @@ describe("«Новая цепочка»: исходы подтверждения
 });
 
 describe("«Новая цепочка»: состояние и настройки", () => {
-  it("пустое состояние = старт первого запуска: цель по умолчанию, год и богатство, без залежей и выбора производителей", () => {
+  it("пустое состояние = старт первого запуска: цель по умолчанию, год и богатство, без залежей, выбора производителей и техники", () => {
     expect(emptyChainState()).toEqual({
       targets: [{ resource: "ecomponents", targetMode: "buildings", perDay: "10", buildings: "1" }], recipe: {}, exactLoadByResource: {}, modeByResource: {},
-      excludeRaw: true, exactLoad: false, excludeTreatmentChemicals: true, year: "1960", quality: "60", deposits: {},
+      excludeRaw: true, exactLoad: false, excludeTreatmentChemicals: true, year: "1960", quality: "60", deposits: {}, vehicleTargets: [],
     });
   });
   it("настройки не содержат режима слота: старое значение в settings.v1 молча игнорируется", () => {
@@ -291,6 +291,15 @@ describe("стили: место под полосу прокрутки не п�
   it("без ручного отступа под полосу", () => {
     expect(css).not.toMatch(/padding-right:\s*1[5-9]px/);
   });
+  it("вид полосы — одно правило в theme.css для всех областей (8 px, бегунок — цвет границ, наведение — приглушённый текст); по месту не задаётся", () => {
+    expect(css).not.toMatch(/scrollbar-(width|color)|::-webkit-scrollbar/);
+    const theme = readFileSync("src/styles/theme.css", "utf8");
+    expect(theme).toContain("--scroll-thumb: var(--border-strong)");
+    expect(theme).toContain("--scroll-thumb-hover: var(--text-muted)");
+    expect(theme).toMatch(/::-webkit-scrollbar \{ width: 8px; height: 8px; background: transparent; \}/);
+    expect(theme).toMatch(/::-webkit-scrollbar-button \{ display: none;/);
+    expect(theme).toMatch(/scrollbar-width: thin; scrollbar-color: var\(--scroll-thumb\) transparent;/);
+  });
 });
 
 describe("удалённый режим слота не оставил следов", () => {
@@ -299,5 +308,18 @@ describe("удалённый режим слота не оставил след�
       readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${d}/${e.name}`) : [`${d}/${e.name}`]));
     const text = walk("src").map((f) => readFileSync(f, "utf8")).join("\n");
     expect(text).not.toMatch(/detached|chainSlotMode(?!l)|ChainSlotMode(?!l)|ChainSlotField|Не сохранено|Not saved|chainNotSaved|chainBasedOn/);
+  });
+});
+
+describe("список «Цепочки»: цели-техника (2.2.0)", () => {
+  it("после иконок ресурсов — модели (название и иконка из каталога; без каталога — id); цепочка только из техники — только модели", () => {
+    const v = makeSnapshot({ ...st("1960"), vehicleTargets: [{ model: "vanilla:personal_f125", amount: "30", period: "month" }] }, "Т", { now: new Date("2026-12-06T10:00:00Z"), newId: () => "v" });
+    const only = makeSnapshot({ ...st("1960"), targets: [], vehicleTargets: [{ model: "vanilla:an12", amount: "1", period: "year" }] }, "", { now: new Date("2026-12-07T10:00:00Z"), newId: () => "o" });
+    const lookup = (m: string) => (m === "vanilla:personal_f125" ? { name: "Ф-125П", icon: "icons/models/vanilla-personal_f125.webp" } : { name: m });
+    const [o, r] = chainRows(data, [v, only], undefined, false, "ru", lookup);
+    expect(r!.targets.map((x) => x.resource)).toEqual(["steel", "ecomponents", "veh:vanilla:personal_f125"]);
+    expect(r!.targets[2]).toEqual({ resource: "veh:vanilla:personal_f125", name: "Ф-125П", icon: "icons/models/vanilla-personal_f125.webp" });
+    expect(o!.targets).toEqual([{ resource: "veh:vanilla:an12", name: "vanilla:an12" }]);
+    expect(chainRows(data, [only], undefined, false, "ru")[0]!.targets).toEqual([{ resource: "veh:vanilla:an12", name: "vanilla:an12" }]);
   });
 });

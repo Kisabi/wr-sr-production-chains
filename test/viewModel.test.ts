@@ -62,7 +62,9 @@ describe("toViewModel", () => {
       totalMW: { text: "2.40" }, totalMWh: { text: "144.0" },
     });
     expect(vm.total).toMatchObject({ id: null, name: "Total", count: "3", workers: "1,500", totalMW: { text: "≥ 2.40" } });
-    expect(vm.total.totalMW.title).toBeUndefined();
+    // Итерация 3, п. 6: у итога МВт и МВт·ч — пояснение «расчётное минимальное потребление» (один ключ i18n с карточкой).
+    expect(vm.total.totalMW.title).toBe(dicts.en.powerMinNote);
+    expect(vm.total.totalMWh.title).toBe(dicts.en.powerMinNote);
   });
 
   it("итог электричества — всегда «≥»; строки зданий без «≥»", () => {

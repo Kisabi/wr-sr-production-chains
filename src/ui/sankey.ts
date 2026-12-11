@@ -1,6 +1,6 @@
 // Модель вкладки «Схема» (Sankey): узлы и ленты из ChainResult. Чистая функция, без DOM.
 // SPEC, «Отображение» → «Вкладка «Схема»».
-import { DRINKING_WATER, type ChainResult, type GameData, type Resource } from "../core";
+import { DRINKING_WATER, isLineResource, lineResourceId, type ChainResult, type GameData, type Resource } from "../core";
 
 export type SankeyNodeKind = "building" | "raw" | "import" | "stock" | "target" | "surplus" | "workersWater";
 
@@ -16,8 +16,10 @@ export interface SankeyNode {
   load?: number;
   /** import: источник замыкающей ленты цикла на уровне зданий («↺ из цепочки»), а не настоящий импорт. */
   cycle?: boolean;
-  /** Стоки: порядок в правой колонке (цели — по result.targets, затем излишки, затем «Рабочим»). */
+  /** Стоки: порядок в правой колонке (цели — по result.targets, затем цели-техника, излишки, «Рабочим»). */
   order?: number;
+  /** Цель-техника (узел "veh:<модель>", kind target, resource — line:k): id модели. */
+  model?: string;
 }
 
 export interface SankeyLink {
@@ -33,6 +35,11 @@ export interface SankeyLink {
   cycle?: boolean;
   /** cycle: здание, от которого лента шла на самом деле (для баланса и подписи). */
   origin?: string;
+  /**
+   * Лента «линия → техника»: perDay — трудодни модели в сутки (баланс узла line:* — в трудоднях), толщина (layoutValue) —
+   * масса материалов модели в сутки, т (S-72), чтобы лента была соизмерима со входами линии в тоннах.
+   */
+  vehicle?: { model: string; unitsPerDay: number; massPerDay: number };
 }
 
 export interface SankeyModel {
@@ -57,6 +64,9 @@ export const isSink = (n: Pick<SankeyNode, "kind">): boolean => SINK_KINDS.has(n
 export const isWaterResource = (data: GameData, resource: string): boolean => data.resources[resource]?.unit === "m3";
 
 export const buildingNodeId = (id: string) => `b:${id}`;
+export const vehicleNodeId = (model: string) => `veh:${model}`;
+/** Ширина ленты до масштаба воды: у ленты «линия → техника» — масса материалов, у остальных — поток. */
+const baseValue = (l: Pick<SankeyLink, "perDay" | "vehicle">) => (l.vehicle ? l.vehicle.massPerDay : l.perDay);
 
 export function sankeyModel(result: ChainResult, data: GameData, opts: { showWater: boolean }): SankeyModel {
   const waterForced = result.targets.some((t) => isWaterResource(data, t.resource));
@@ -74,12 +84,12 @@ export function sankeyModel(result: ChainResult, data: GameData, opts: { showWat
   };
   /** Ленты с одинаковой тройкой (источник, получатель, ресурс) суммируются. */
   const links = new Map<string, SankeyLink>();
-  const link = (source: string, target: string, resource: string, perDay: number, extra: Pick<SankeyLink, "cycle" | "origin"> = {}) => {
+  const link = (source: string, target: string, resource: string, perDay: number, extra: Pick<SankeyLink, "cycle" | "origin" | "vehicle"> = {}) => {
     if (!(perDay > EPS)) return;
     const key = `${source}\0${target}\0${resource}`;
     const l = links.get(key);
     if (l) l.perDay += perDay;
-    else links.set(key, { source, target, resource, perDay, unit: unitOf(resource), layoutValue: perDay, ...extra });
+    else links.set(key, { source, target, resource, perDay, unit: unitOf(resource), layoutValue: extra.vehicle ? extra.vehicle.massPerDay : perDay, ...extra });
   };
 
   const stock = (r: string) => node({ id: `stk:${r}`, kind: "stock", resource: r });
@@ -120,9 +130,19 @@ export function sankeyModel(result: ChainResult, data: GameData, opts: { showWat
   }
 
   // 2. Цели: производитель → цель.
+  // Внутренние цели line:* (трудодни линий) узлом не показываются: вместо них — узел на каждую модель цели-техники.
   result.targets.forEach((t, i) => {
+    if (t.internal) return;
     const sink = node({ id: `tgt:${t.resource}`, kind: "target", resource: t.resource, order: i });
     link(supplierOf(t.resource, false), sink, t.resource, t.perDay);
+  });
+  // Цели-техника (этап 5): линия → модель; лента несёт трудодни модели, толщина — масса её материалов в сутки.
+  const vehicles = (result.vehicles ?? []).filter((v) => v.producerId !== null && (result.nodes[lineResourceId(v.line)]?.built ?? 0) > 0);
+  vehicles.forEach((v, j) => {
+    const r = lineResourceId(v.line);
+    const sink = node({ id: vehicleNodeId(v.model), kind: "target", resource: r, model: v.model, order: result.targets.length + j });
+    const massPerDay = Object.values(v.resources).reduce((a, x) => a + x, 0);
+    link(building(v.producerId!), sink, r, v.workDaysPerDay, { vehicle: { model: v.model, unitsPerDay: v.unitsPerDay, massPerDay } });
   });
 
   // 3. Излишки — по зданиям: произведено − ушло потребителям и в цели. drinking_water — «Рабочим».
@@ -131,12 +151,14 @@ export function sankeyModel(result: ChainResult, data: GameData, opts: { showWat
     for (const l of links.values()) if (l.source === source && l.resource === resource) s += l.perDay;
     return s;
   };
-  let surplusOrder = result.targets.length;
+  let surplusOrder = result.targets.length + vehicles.length;
   const workersSink = () => node({ id: "workers", kind: "workersWater", order: Number.MAX_SAFE_INTEGER });
   for (const [id, row] of Object.entries(result.buildings)) {
     const b = buildingNodeId(id);
     if (!nodes.has(b)) building(id);
     for (const p of row.produced) {
+      // Трудодни линии не уходят в «излишек»: линия считается по загрузке, весь её выход — ленты к моделям.
+      if (isLineResource(p.resource)) continue;
       const rest = p.perDay - outflow(b, p.resource);
       if (!(rest > EPS)) continue;
       const sink = p.resource === DRINKING_WATER
@@ -166,7 +188,10 @@ export function sankeyModel(result: ChainResult, data: GameData, opts: { showWat
     const removed = new Set<string>();
     for (;;) {
       const hasOut = new Set(linkList.filter((l) => kindOf.get(l.target) !== "surplus").flatMap((l) => (l.origin ? [l.source, l.origin] : [l.source])));
-      const dead = nodeList.filter((n) => !removed.has(n.id) && !isSink(n) && !hasOut.has(n.id));
+      // Линия — не тупик ни при каких переключателях: она построена ради цели-техники (лента к модели есть всегда, а без
+      // каталога или при нулевой массе её может не быть).
+      const isLine = (n: SankeyNode) => n.kind === "building" && n.buildingId !== undefined && data.buildings[n.buildingId]?.kind === "productionLine";
+      const dead = nodeList.filter((n) => !removed.has(n.id) && !isSink(n) && !isLine(n) && !hasOut.has(n.id));
       if (dead.length === 0) break;
       for (const n of dead) {
         removed.add(n.id);
@@ -183,11 +208,11 @@ export function sankeyModel(result: ChainResult, data: GameData, opts: { showWat
   // 5. Вода показана: водяные ленты не шире самой широкой ленты в тоннах.
   let waterScale = 1;
   if (showWater) {
-    const maxOf = (water: boolean) => Math.max(0, ...linkList.filter((l) => (l.unit === "m3") === water).map((l) => l.perDay));
+    const maxOf = (water: boolean) => Math.max(0, ...linkList.filter((l) => (l.unit === "m3") === water).map(baseValue));
     const maxTon = maxOf(false);
     const maxWater = maxOf(true);
     if (maxTon > 0 && maxWater > 0) waterScale = Math.min(1, maxTon / maxWater);
-    for (const l of linkList) l.layoutValue = l.unit === "m3" ? l.perDay * waterScale : l.perDay;
+    for (const l of linkList) l.layoutValue = l.unit === "m3" ? l.perDay * waterScale : baseValue(l);
   }
 
   return { nodes: nodeList, links: linkList, showWater, waterForced, hiddenBuildings, waterScale };
@@ -225,7 +250,7 @@ function breakBuildingCycles(nodes: SankeyNode[], links: SankeyLink[], cycleSour
     if (m) m.perDay += moved.perDay;
     else merged.set(key, { ...moved });
   }
-  return [...merged.values()].map((l) => ({ ...l, layoutValue: l.perDay }));
+  return [...merged.values()].map((l) => ({ ...l, layoutValue: baseValue(l) }));
 }
 
 /** Узлы, связанные с id лентами вверх (поставщики) и вниз (потребители), и эти ленты — для выделения. */

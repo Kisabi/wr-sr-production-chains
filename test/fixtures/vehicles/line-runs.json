@@ -1,0 +1,34 @@
+{
+  "_comment": "Прогоны производственных линий автора, 2026-12-09…10 (reports/measurements-2026-12-09-vehicles.md, «Сессия 2»): vanilla-линии, июль 1960, вывоз мусора выключен, бак очищался перед прогоном; только числа замеров. tank — состав бака линии, т (виды WasteKind; BIO — только мусор работников); warehouse — склад материалов линии до и после прогона, т [до, после]; pieces — готовые штуки + доля текущей; people — работники + инженеры на линии; workersShift — работники сдали смену (мусор работников в баке есть); days — игровые сутки прогона (null — не засечены); paceObserved — ч-д/сут из замера темпа.",
+  "runs": [
+    { "id": "В0", "line": "vanilla:production_vehicle", "model": null, "pieces": 0, "people": 502, "workersShift": true, "days": 1, "tank": { "total": 0.29, "bio": 0.05, "burnable": 0.1, "other": 0.14 }, "note": "production_vehicle, 402/400 + 100/100, материалов нет, после смены" },
+    { "id": "В0д", "line": "vanilla:production_vehicle", "model": null, "pieces": 0, "people": 502, "workersShift": true, "days": null, "tank": { "total": 0.6, "bio": 0.1, "burnable": 0.2, "other": 0.3 }, "note": "то же, > 3 суток, материалов нет" },
+    {
+      "id": "В1", "line": "vanilla:production_vehicle", "model": "vanilla:personal_f125", "pieces": 9.0422, "people": 502, "workersShift": false, "days": null,
+      "warehouse": { "plastics": [9.58, 9.2], "mcomponents": [77.25, 74.76], "ecomponents": [12.16, 11.85], "fabric": [9.86, 9.73], "steel": [288.69, 278.5] },
+      "tank": { "total": 0.17, "metal": 0.08, "plastic": 0.04, "burnable": 0.01, "other": 0.03 }
+    },
+    {
+      "id": "В2", "line": "vanilla:production_vehicle", "model": "vanilla:open_t813_6x6tp", "pieces": 0.8204, "people": 502, "workersShift": false, "days": null,
+      "warehouse": { "plastics": [9.2, 8.51], "mcomponents": [74.76, 73.0], "ecomponents": [11.85, 11.6], "fabric": [9.73, 9.73], "steel": [278.5, 263.0] },
+      "tank": { "total": 0.23, "metal": 0.11, "plastic": 0.05, "burnable": 0.02, "other": 0.05 }
+    },
+    {
+      "id": "В6", "line": "vanilla:production_airplane", "model": "vanilla:an12", "pieces": 0.1501, "people": 799, "workersShift": false, "days": null,
+      "warehouse": { "plastics": [9.93, 9.86], "mcomponents": [47.74, 45.76], "ecomponents": [9.67, 9.37], "eletronics": [9.89, 9.79], "fabric": [10.0, 10.0], "steel": [186.76, 186.55], "aluminium": [183.38, 180.19] },
+      "tank": { "total": 0.07, "metal": 0.03, "aluminium": 0.01, "plastic": 0.01 },
+      "note": "один работник ушёл"
+    },
+    { "id": "Цистерны", "line": "vanilla:production_train2", "model": "vanilla:russian_vagon_tank_15_871", "pieces": 3, "people": 494, "workersShift": true, "days": null, "paceObserved": 397, "tank": { "total": 2.76, "metal": 0.86, "plastic": 0.39, "bio": 0.17, "burnable": 0.47, "other": 0.86 } },
+    { "id": "Container express", "line": "vanilla:drydock", "model": "vanilla:container_ship_medium", "pieces": 0.2412, "people": 498, "workersShift": true, "days": null, "paceObserved": 403, "tank": { "total": 4.37, "metal": 1.4, "plastic": 0.63, "bio": 0.26, "burnable": 0.74, "other": 1.35 } },
+    { "id": "An-12 ×2", "line": "vanilla:production_airplane", "model": "vanilla:an12", "pieces": 2, "people": 785, "workersShift": true, "days": null, "paceObserved": 503, "tank": { "total": 4.35, "metal": 0.39, "aluminium": 0.19, "plastic": 0.18, "bio": 0.56, "burnable": 1.18, "other": 1.84 } },
+    { "id": "Zvezda", "line": "vanilla:drydock", "model": "dlc3:kamikawa", "pieces": 0.1052, "people": null, "workersShift": true, "days": null, "tank": { "total": 3.5, "metal": 1.07, "plastic": 0.48, "bio": 0.23, "burnable": 0.62, "other": 1.11 }, "note": "2026-12-10, сухой док, текущая 10.52 %, штат не записан; карточка 71355 / 1431 / — / 177 / 14 / 0.002" },
+    { "id": "Кран", "line": "vanilla:production_train2", "model": "dlc3:russian_service_dampfdrehkran_v2", "pieces": 1, "people": 494, "workersShift": true, "days": null, "paceObserved": 397, "card": { "workDays": 2927, "steel": 55, "plastics": 0, "mcomponents": 6.2, "ecomponents": 0.85, "fabric": 0.025 }, "tank": { "total": 1.16, "metal": 0.39, "plastic": 0.18, "bio": 0.06, "burnable": 0.18, "other": 0.34 } },
+    { "id": "Ant-9", "line": "vanilla:production_airplane", "model": "dlc3:ant9", "pieces": 3, "people": 785, "workersShift": true, "days": null, "paceObserved": 503, "tank": { "total": 0.53, "metal": 0.06, "aluminium": 0.03, "plastic": 0.03, "bio": 0.06, "burnable": 0.13, "other": 0.21 } }
+  ],
+  "pace": [
+    { "line": "vanilla:production_train2", "model": "vanilla:russian_vagon_tank_15_871", "workers": 400, "staff": "393–395/400 + 99–100/100", "from": 0.0, "to": 18.37, "tank": [0.65, 0.83] },
+    { "line": "vanilla:drydock", "model": "vanilla:container_ship_medium", "workers": 400, "staff": "393–403/400 + 100/100", "from": 0.0, "to": 1.02, "tank": [4.65, 4.77] },
+    { "line": "vanilla:production_airplane", "model": "vanilla:an12", "workers": 500, "staff": "500/500 + 270→299/300", "from": 0.0, "to": 7.45 }
+  ]
+}

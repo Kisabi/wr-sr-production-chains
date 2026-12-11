@@ -7,6 +7,7 @@
 import type { ComponentChildren } from "preact";
 import { createPortal } from "preact/compat";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { passWheel } from "../wheel";
 import { ChevronIcon, Icon } from "./Icon";
 
 export interface SelectOption {
@@ -45,6 +46,8 @@ interface Props {
    * фильтр — по названию и id без учёта регистра. Подпись поля и текст «ничего не найдено».
    */
   search?: { label: string; empty: string };
+  /** Без слота иконки в пунктах (у вариантов нет иконок: например, список «Вид» в окне выбора техники). */
+  noIcons?: boolean;
 }
 
 /** Пункты, подходящие под запрос: название или id содержат его (без учёта регистра). Пустой запрос — все. */
@@ -85,7 +88,7 @@ export function placeDetail(list: Box, card: { width: number; height: number }, 
   return { left: clampX(list.left), top: list.top - GAP - height, maxHeight: Math.max(0, above) };
 }
 
-export function Select({ options: all, value, label, onPick, children, class: cls, onOpenChange, noTitle, search }: Props) {
+export function Select({ options: all, value, label, onPick, children, class: cls, onOpenChange, noTitle, search, noIcons }: Props) {
   const uid = useId();
   const [open, setOpenState] = useState(false);
   const [query, setQuery] = useState("");
@@ -210,6 +213,11 @@ export function Select({ options: all, value, label, onPick, children, class: cl
     };
   }, [open]);
 
+  // Колесо: список крутится сам, а если некуда — панель под ним (слой в body её не прокручивает).
+  useEffect(() => {
+    if (open && pop.current) return passWheel(pop.current, () => btn.current);
+  }, [open]);
+
   // Фокус — на список, как только он виден (скрытый элемент фокус не берёт).
   const placed = pos !== null;
   useEffect(() => {
@@ -328,7 +336,7 @@ export function Select({ options: all, value, label, onPick, children, class: cl
                   onPointerMove={() => setActive(o.id)}
                   onClick={() => pick(o.id)}
                 >
-                  <Icon icon={o.icon} alt="" size={32} />
+                  {!noIcons && <Icon icon={o.icon} alt="" size={32} />}
                   <span class="sel-opt-text">
                     <span class="sel-opt-name">
                       <span>{o.name}</span>

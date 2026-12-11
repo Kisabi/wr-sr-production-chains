@@ -1,4 +1,9 @@
 {
+ "_comment": "Псевдоресурсы калькулятора (в ini и таблице ресурсов их нет). Вода: names свои, icon — png игры в media_soviet/resources/. Трудодни линий (line:<вид>, unit workday): line — вид линии; название — название vanilla-линии вида (без приписки «Трудодни»), иконка — значок рабочих игры (resources/workers.png).",
  "drinking_water": { "names": { "en": "Treated water", "ru": "Очищенная вода" }, "unit": "m3", "icon": "water" },
- "sewage": { "names": { "en": "Sewage", "ru": "Сточные воды" }, "unit": "m3", "icon": "usagewater" }
+ "sewage": { "names": { "en": "Sewage", "ru": "Сточные воды" }, "unit": "m3", "icon": "usagewater" },
+ "line:vehicle": { "unit": "workday", "line": "vehicle" },
+ "line:rail": { "unit": "workday", "line": "rail" },
+ "line:air": { "unit": "workday", "line": "air" },
+ "line:dock": { "unit": "workday", "line": "dock" }
 }

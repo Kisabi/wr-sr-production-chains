@@ -1,6 +1,7 @@
 // Форматирование чисел. ПРЕДВАРИТЕЛЬНЫЕ правила (M4), будут внесены в SPEC.md:
 // тонны, n, вода, МВт — 2 знака; МВт·ч — 1 знак; рабочие и количество зданий — целые;
 // разделители по языку; ноль в колонках электричества — «—».
+import { DAYS_PER_MONTH, DAYS_PER_YEAR } from "../core";
 import { dicts, fill, type Lang } from "../i18n";
 
 export const DASH = "—";
@@ -25,6 +26,13 @@ export function formatNumber(v: number, digits: number, lang: Lang): string {
 }
 
 export const formatTons = (v: number, lang: Lang) => formatNumber(v, 2, lang);
+/**
+ * Тонны груза и вместимости, как в игре: ≥ 10 т — целое (дробь отброшена: 69, 19 при 19,8), < 10 т — всегда один знак после запятой,
+ * в том числе «,0»: «5,0», «2,5», «9,9». Аргумент уже в округлении игры (cargoTons); здесь только запись.
+ */
+export function formatGameTons(v: number, lang: Lang): string {
+  return v >= 10 - 1e-9 ? formatNumber(Math.floor(v + 1e-9), 0, lang) : formatNumber(v, 1, lang);
+}
 /** Мусор, т/день: ноль → «—»; 0 < x < 0,005 (округлилось бы в «0,00») → «< 0,01». */
 export const formatWasteTons = (v: number, lang: Lang) => (!(v > 0) ? DASH : v < 0.005 ? `< ${formatNumber(0.01, 2, lang)}` : formatTons(v, lang));
 /** Доля в составе: 0 < x < 0,05 % (округлилось бы в «0 %») → «< 0,1 %». */
@@ -54,16 +62,29 @@ function orDash(v: number, digits: number, lang: Lang): string {
 }
 
 const PLURAL_KEY = { one: "buildingsOne", few: "buildingsFew", many: "buildingsMany", other: "buildingsOther" } as const;
+const LINES_KEY = { one: "linesOne", few: "linesFew", many: "linesMany", other: "linesOther" } as const;
+type PluralKeys = typeof PLURAL_KEY | typeof LINES_KEY;
+
+/** Число со словом в нужной форме: форма — по числу так, как оно напечатано (digits знаков), Intl.PluralRules. */
+function formatCount(n: number, lang: Lang, keys: PluralKeys, digits: number): string {
+  const rules = new Intl.PluralRules(LOCALE[lang], { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const cat = rules.select(Math.abs(n) < 10 ** -digits / 2 ? 0 : n);
+  const key = cat === "one" || cat === "few" || cat === "many" ? keys[cat] : keys.other;
+  return fill(dicts[lang][key], { n: formatNumber(n, digits, lang) });
+}
+
+/** «1 линия», «3 линии», «5 линий» / «1 line», «2 lines». */
+export const formatLines = (n: number, lang: Lang): string => formatCount(n, lang, LINES_KEY, 0);
+
+/** Штук в сутки: от 1 — 2 знака («1,02»), меньше — 2 значащие цифры («0,033», «0,0027»), чтобы малый темп не печатался нулём. */
+export const formatUnitsPerDay = (v: number, lang: Lang): string => (v >= 1 || v <= 0 ? formatNumber(v, 2, lang) : formatSignificant(v, 2, lang));
 
 /**
  * «1 здание», «3 здания», «5 зданий», «2,30 здания» / «1 building», «1.00 buildings».
  * Форма выбирается по числу так, как оно напечатано (digits знаков): Intl.PluralRules.
  */
 export function formatBuildings(n: number, lang: Lang, digits = 0): string {
-  const rules = new Intl.PluralRules(LOCALE[lang], { minimumFractionDigits: digits, maximumFractionDigits: digits });
-  const cat = rules.select(Math.abs(n) < 10 ** -digits / 2 ? 0 : n);
-  const key = cat === "one" || cat === "few" || cat === "many" ? PLURAL_KEY[cat] : PLURAL_KEY.other;
-  return fill(dicts[lang][key], { n: formatNumber(n, digits, lang) });
+  return formatCount(n, lang, PLURAL_KEY, digits);
 }
 
 /** Число с digits значащими цифрами: масштаб воды на схеме «1 : 4,3», «1 : 120». */
@@ -79,4 +100,27 @@ export function formatDateTime(iso: string, lang: Lang): string {
   const d = new Date(iso);
   if (!Number.isFinite(d.getTime())) return iso;
   return new Intl.DateTimeFormat(LOCALE[lang], { dateStyle: "medium", timeStyle: "short" }).format(d);
+}
+
+/** Штук за период без хвостовых нулей: «30», «0,5», «2,47»; меньше 0,01 — 2 значащие цифры. */
+export function formatVehicleAmount(v: number, lang: Lang): string {
+  if (v > 0 && v < 0.01) return formatSignificant(v, 2, lang);
+  return new Intl.NumberFormat(lang === "ru" ? "ru-RU" : "en-US", { maximumFractionDigits: 2 }).format(v);
+}
+
+/** Порог выбора периода темпа: значение периода ≥ 0,25 показывается в нём, иначе берётся следующий (сут → мес → год). */
+export const PACE_MIN = 0.25;
+/** Допуск сравнения с порогом: 0,25 шт/мес, пересчитанное в сутки и обратно, не должно проваливаться в «год» из-за округления double. */
+const PACE_EPS = 1e-9;
+
+/**
+ * Темп техники «v шт/сут» в читаемом периоде (SPEC, правило периода темпа): v ≥ 0,25 — «шт/сут»; иначе m = v × DAYS_PER_MONTH,
+ * m ≥ 0,25 — «шт/мес»; иначе «шт/год». Число — formatVehicleAmount (до 2 знаков, малые — 2 значащие цифры).
+ */
+export function formatPace(perDay: number, lang: Lang): string {
+  const d = dicts[lang];
+  if (perDay >= PACE_MIN - PACE_EPS) return `${formatVehicleAmount(perDay, lang)} ${d.vehUnitDay}`;
+  const m = perDay * DAYS_PER_MONTH;
+  if (m >= PACE_MIN - PACE_EPS) return `${formatVehicleAmount(m, lang)} ${d.vehUnitMonth}`;
+  return `${formatVehicleAmount(perDay * DAYS_PER_YEAR, lang)} ${d.vehUnitYear}`;
 }

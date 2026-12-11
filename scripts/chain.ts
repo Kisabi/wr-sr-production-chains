@@ -13,10 +13,18 @@
 // Режим ресурса: have:<ресурс>=<N|all> — «Уже есть» (т/день, м³/сут.), import:<ресурс> — «Импорт».
 // Статистика сохранения: --stats <путь к stats.ini> — как включённое «Уже есть» из статистики на сайте (остаток P − S − E за 365 дней
 // у всех ресурсов; --stats-export-free — P − S); have:/import: из строки — ручные записи, они главнее.
+// Цель-техника: veh:<id модели>=<N>[m|y] — N штук в месяц (m, по умолчанию; месяц = 365/12 сут) или в год (y), в любом месте строки,
+// вместе с целями-ресурсами или без них; каталог — public/data/vehicles.json. Вывод — блок «Техника» (модели, шт/сут, линии, загрузка,
+// материалы, мусор линий) и обычные таблицы.
 import { openAsBlob, readFileSync } from "node:fs";
 import {
   calculateChain,
+  isLineResource,
+  lineResourceId,
+  LINE_KINDS,
   outputPerBuilding,
+  resolveVehicleTargets,
+  unitsPerDay,
   producersOf,
   selectedProducer,
   usesDepositQuality,
@@ -24,13 +32,15 @@ import {
   type Deposits,
   type GameData,
   type MachineChoice,
+  type VehicleCatalog,
+  type VehicleDemand,
 } from "../src/core";
 import { dicts, fill, type Lang } from "../src/i18n";
 import { baselineInput, buildChainInput } from "../src/ui/chainInput";
 import { emptySettings } from "../src/ui/settings";
 import type { ResourceModes } from "../src/ui/targets";
 import { statsLayer } from "../src/ui/stats/fill";
-import { readStatsBlob } from "../src/ui/stats/load";
+import { readStatsBlob, statsResources } from "../src/ui/stats/load";
 import { statsDateText } from "../src/ui/stats/view";
 import { DEFAULT_EXACT_LOAD, DEFAULT_EXCLUDE_RAW, DEFAULT_EXCLUDE_TREATMENT_CHEMICALS } from "../src/ui/storage";
 import { checkSchema } from "../src/ui/data";
@@ -40,6 +50,7 @@ import { buildingName, labelText, perDayUnit, resourceName, vehicleName } from "
 import { toViewModel, type BuildingRow, type Cell } from "../src/ui/viewModel";
 
 const DATA = "public/data/data.json";
+const VEHICLES = "public/data/vehicles.json";
 
 function fail(message: string): never {
   console.error(`Ошибка: ${message}`);
@@ -51,7 +62,8 @@ const usage =
   "  b — зданий, без суффикса — т/день. Старый формат: <res> <тонн/день> [год] [качество%].\n" +
   "  Залежи: dep:<здание>=<N>x<%>[,<N>x<%>...] rest:<здание>=<%>, например dep:vanilla:bauxite_mine=2x80,1x40 rest:vanilla:bauxite_mine=60.\n" +
   "  Режим ресурса: have:<ресурс>=<N|all> («Уже есть», т/день), import:<ресурс> («Импорт»), например have:bauxite=50 import:chemicals.\n" +
-  "  Статистика сохранения: --stats <путь к stats.ini> [--stats-export-free] — «Уже есть» из остатка за 365 дней.";
+  "  Статистика сохранения: --stats <путь к stats.ini> [--stats-export-free] — «Уже есть» из остатка за 365 дней.\n" +
+  "  Техника: veh:<модель>=<N>[m|y] — N штук в месяц (m, по умолчанию) или в год (y), например veh:vanilla:personal_f125=30 veh:vanilla:an12=12y.";
 const args = process.argv.slice(2);
 const lang: Lang = args.includes("--en") ? "en" : "ru";
 let machinesArg: string | undefined;
@@ -87,9 +99,9 @@ const loaded = checkSchema(JSON.parse(readFileSync(DATA, "utf8")));
 if (!loaded.ok) fail(`${DATA}: schemaVersion ${loaded.error === "schema" ? loaded.got : "?"}, ожидается 1`);
 const data: GameData = loaded.data;
 
-const producible = Object.keys(data.resources)
-  .filter((r) => producersOf(data, r).length > 0)
-  .sort();
+// Трудодни линий (line:*) — не цель и не режим: их задаёт только цель-техника (veh:).
+const resourceIds = Object.keys(data.resources).filter((r) => !isLineResource(r)).sort();
+const producible = resourceIds.filter((r) => producersOf(data, r).length > 0);
 const parsed = parseChainArgs(positional);
 if (!parsed.ok) fail(`${parsed.error}.\n${usage}\nРесурсы: ${producible.join(", ")}`);
 const { year, quality } = parsed.args;
@@ -106,11 +118,11 @@ for (const [id, d] of Object.entries(parsed.args.deposits)) {
 // Режимы ресурсов: ресурс должен быть в data.json; в UI-форме — строки полей, как в хранилище сайта.
 const modes: ResourceModes = {};
 for (const [r, v] of Object.entries(parsed.args.existing)) {
-  if (!data.resources[r]) fail(`have:${r}: такого ресурса нет в data.json.\nРесурсы: ${Object.keys(data.resources).sort().join(", ")}`);
+  if (!resourceIds.includes(r)) fail(`have:${r}: такого ресурса нет в data.json.\nРесурсы: ${resourceIds.join(", ")}`);
   modes[r] = { mode: "existing", amount: v === "all" ? "" : String(v), all: v === "all" };
 }
 for (const r of parsed.args.imports) {
-  if (!data.resources[r]) fail(`import:${r}: такого ресурса нет в data.json.\nРесурсы: ${Object.keys(data.resources).sort().join(", ")}`);
+  if (!resourceIds.includes(r)) fail(`import:${r}: такого ресурса нет в data.json.\nРесурсы: ${resourceIds.join(", ")}`);
   modes[r] = { mode: "import" };
 }
 for (const tg of parsed.args.targets) {
@@ -143,8 +155,40 @@ const targets = parsed.args.targets.map((tg) => {
   return { resource: tg.resource, perDay: tg.value * out };
 });
 
+// Цели-техника: каталог читается, только если есть veh:.
+type CatalogFile = Omit<VehicleCatalog, "vehicles"> & { vehicles: (VehicleCatalog["vehicles"][number] & { names: { en?: string; ru?: string }; nameRaw?: string })[] };
+let catalog: CatalogFile | undefined;
+let vehicleDemands: VehicleDemand[] | undefined;
+const vehicleArgs = parsed.args.vehicles ?? [];
+const vehicleWarnings: string[] = [];
+if (vehicleArgs.length > 0) {
+  catalog = JSON.parse(readFileSync(VEHICLES, "utf8")) as CatalogFile;
+  const res = resolveVehicleTargets(catalog, vehicleArgs.map((v) => ({ model: v.model, unitsPerDay: unitsPerDay(v.amount, v.period) })));
+  for (const e of res.errors) {
+    if (e.reason === "unknown") fail(`veh:${e.model}: такой модели нет в ${VEHICLES}`);
+    vehicleWarnings.push(`${e.model}: расход не известен (${(e.codes ?? []).join(", ")}), цель не учтена`);
+  }
+  vehicleDemands = res.demands;
+  if (vehicleDemands.length === 0 && parsed.args.targets.length === 0) fail(`ни одна цель-техника не считается.\n${vehicleWarnings.join("\n")}`);
+}
+const modelName = (id: string) => {
+  const v = catalog?.vehicles.find((x) => x.id === id);
+  return v ? (v.names[lang] ?? v.names.en ?? v.names.ru ?? v.nameRaw ?? id) : id;
+};
+
 const settings = { ...defaults, machines: machines ?? defaults.machines, water: { ...defaults.water, quality: waterQuality }, producerMode };
-const chainState = { targets, year, quality: quality / 100, settings, recipe, excludeRaw, exactLoad, excludeTreatmentChemicals, deposits };
+const chainState = {
+  targets,
+  year,
+  quality: quality / 100,
+  settings,
+  recipe,
+  excludeRaw,
+  exactLoad,
+  excludeTreatmentChemicals,
+  deposits,
+  ...(vehicleDemands ? { vehicles: vehicleDemands, lineWaste: catalog!.lineWaste } : {}),
+};
 const run = (m: ResourceModes, layer?: Record<string, number>) => calculateChain(data, buildChainInput({ ...chainState, modes: m, stats: layer }));
 // --stats: слой «Уже есть» из статистики под ручными записями (как на сайте при включённом автозаполнении).
 let stats: Record<string, number> | undefined;
@@ -156,7 +200,7 @@ if (statsArg !== undefined) {
   } catch {
     fail(`--stats: не удалось открыть «${statsArg}»`);
   }
-  const st = await readStatsBlob(blob, new Set(Object.keys(data.resources)));
+  const st = await readStatsBlob(blob, statsResources(data));
   if (st.kind === "notStats") fail(`--stats: ${dicts[lang].statsErrNotStats}`);
   if (st.kind === "empty") fail(`--stats: ${dicts[lang].statsErrEmpty}`);
   const s = st.summary;
@@ -184,6 +228,7 @@ function table(head: string[], rows: string[][]): string {
 const bRow = (r: BuildingRow) => [r.id ? `${labelText(r, lang)} [${r.id}]${r.auto ? ` (${t.autoBadge})` : ""}${r.deposits ? ` {${r.deposits}}` : ""}` : r.name, r.count, r.professors ? `${r.workers} ${r.professors.text}` : r.workers, r.water, r.techWater, r.processMW, text(r.totalMW), text(r.totalMWh)];
 
 for (const tg of result.targets) {
+  if (tg.internal) continue;
   const n = tg.outPerBuilding > 0 ? ` (${formatBuildings(tg.perDay / tg.outPerBuilding, lang, 2)})` : "";
   console.log(`${resourceName(data, tg.resource, lang)} [${tg.resource}]: ${formatTons(tg.perDay, lang)} ${perDayUnit(data, tg.resource, lang)}${n}`);
 }
@@ -201,6 +246,34 @@ const machineLines = Object.entries(result.machines).map(
 );
 if (machineLines.length > 0) console.log(`${t.machinesTitle}\n${machineLines.join("\n")}\n`);
 
+// Техника: модели, линии (по видам), материалы и мусор линий.
+if (result.vehicles && result.vehicles.length > 0) {
+  const num = (x: number, d = 3) => x.toLocaleString(lang === "ru" ? "ru-RU" : "en-US", { maximumFractionDigits: d, minimumFractionDigits: 0 });
+  console.log("Техника");
+  for (const v of result.vehicles) {
+    const arg = vehicleArgs.find((a) => a.model === v.model);
+    const per = arg ? `${num(arg.amount)} шт/${arg.period === "month" ? "мес" : "год"}, ` : "";
+    console.log(`  ${modelName(v.model)} [${v.model}]: ${per}${num(v.unitsPerDay, 4)} шт/сут, ${num(v.workDaysPerDay, 2)} трудодней/сут → ${v.producerId ? buildingName(data, v.producerId, lang) : "—"}`);
+    const mats = Object.entries(v.resources).filter(([, x]) => x > 0);
+    const total = mats.reduce((s, [, x]) => s + x, 0);
+    console.log(`    материалы, т/сут: ${mats.map(([r, x]) => `${resourceName(data, r, lang)} ${num(x, 4)}`).join(", ")}; всего ${num(total, 4)}`);
+  }
+  for (const k of LINE_KINDS) {
+    const node = result.nodes[lineResourceId(k)];
+    if (!node || !node.producerId) continue;
+    const id = node.producerId;
+    const row = result.buildings[id];
+    const auto = result.autoProducers[node.resource] ? ` (${t.autoBadge})` : "";
+    console.log(
+      `  ${buildingName(data, id, lang)} [${id}]${auto}: линий ${node.built}, трудодней ${num(node.demand, 2)} из ${num(node.built * node.outPerBuilding, 0)} в сутки, загрузка ${num(node.load * 100, 1)} %`,
+    );
+    const w = row?.waste;
+    if (w) console.log(`    мусор линий, т/сут: производство ${num(w.production, 4)}, работники ${num(w.workers, 4)} (смешанный ${num(w.mixed, 4)})`);
+  }
+  for (const l of vehicleWarnings) console.log(`! ${l}`);
+  console.log("");
+} else for (const l of vehicleWarnings) console.log(`! ${l}`);
+
 if (vm.warnings.length > 0) console.log(vm.warnings.map((w) => `! ${w}`).join("\n") + "\n");
 if (vm.skippedChemicals) console.log(`! ${vm.skippedChemicals.label}\n`);
 
@@ -209,7 +282,7 @@ console.log(
   table([t.colBuilding, t.colCount, t.colWorkers, t.colDrinking, t.colTechnical, t.colProcessMW, t.colTotalMW, t.colTotalMWh], [...vm.buildings.map(bRow), bRow(vm.total)]),
 );
 if (vm.notCounted) console.log(`${fill(t.notCountedRow, { n: vm.notCounted.count })}: ${vm.notCounted.items.map((x) => `${x.name} [${x.id}] × ${x.count}`).join(", ")}`);
-console.log(`≥ — ${t.summaryPowerHint}`);
+console.log(`≥ — ${t.powerMinNote}`);
 
 for (const [title, rows] of [
   ...(excludeRaw ? ([[t.rawInputsTitle, vm.rawInputs]] as const) : []),

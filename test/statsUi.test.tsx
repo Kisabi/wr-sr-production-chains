@@ -20,20 +20,19 @@ const summary = summarizeStats(parseStatsRecords(readFileSync("test/fixtures/sta
 const view = statsView(data, { fileName: "stats.ini", summary }, false, "ru");
 
 describe("раздел «Статистика сохранения»", () => {
-  const html = render(<SaveStats t={ru} view={view} loading={false} exportFree={false} onExportFree={noop} autofill onAutofill={noop} onFile={noop} onForget={noop} />);
+  const html = render(<SaveStats t={ru} view={view} loading={false} autofill onAutofill={noop} onFile={noop} onForget={noop} />);
 
   it("выбор файла .ini, переключатели экспорта (выкл.) и автозаполнения (вкл.), дата, короткая история, «Забыть»", () => {
     expect(html).toContain('accept=".ini"');
-    expect(html).toContain(ru.statsExportFree);
+    // «Свободный экспорт» переехал на вкладку «Ресурсы» (2.2.0, итерация 2): в настройках его нет.
+    expect(html).not.toContain(ru.statsExportFree);
     expect(html).toContain(ru.statsAutofill);
-    expect(html).toMatch(/role="switch"(?![^>]*checked)/);
     expect(html).toMatch(/role="switch"[^>]*checked/);
     expect(html).toContain("Статистика на 04.02.1960 (stats.ini)");
     expect(html).toContain("История 35 дн.");
     expect(html).toContain(ru.statsForget);
     expect(html).toContain(`>${ru.statsOther}<`);
     // Файл загружен: строка состояния выше переключателей, зоны загрузки нет, таблица — по раскрытию.
-    expect(html.indexOf("Статистика на 04.02.1960")).toBeLessThan(html.indexOf(ru.statsExportFree));
     expect(html).not.toContain(ru.statsDrop);
     expect(html).toMatch(/<details class="stats-details"><summary>Таблица ресурсов \(\d+\)<\/summary>/);
   });
@@ -46,11 +45,11 @@ describe("раздел «Статистика сохранения»", () => {
   });
 
   it("без статистики — «не загружена»; ошибка — alert", () => {
-    const empty = render(<SaveStats t={ru} view={null} loading={false} error={ru.statsErrEmpty} exportFree={false} onExportFree={noop} autofill onAutofill={noop} onFile={noop} onForget={noop} />);
+    const empty = render(<SaveStats t={ru} view={null} loading={false} error={ru.statsErrEmpty} autofill onAutofill={noop} onFile={noop} onForget={noop} />);
     expect(empty).toContain(ru.statsDrop);
     expect(empty).toContain(ru.statsNeedFile);
     // Переключатели видны, но неактивны, пока файла нет.
-    expect(empty.match(/role="switch"[^>]*disabled/g)).toHaveLength(2);
+    expect(empty.match(/role="switch"[^>]*disabled/g)).toHaveLength(1);
     expect(empty).not.toContain(ru.statsForget);
     expect(empty).toMatch(new RegExp(`role="alert"[^>]*>${ru.statsErrEmpty}`));
   });
@@ -63,7 +62,7 @@ describe("вкладка «Ресурсы» со статистикой", () => 
   const result = calculateChain(data, buildChainInput({ ...state, stats }));
   const vm = toViewModel(result, data, "ru", { modes: {}, stats, baseline: calculateChain(data, baselineInput(state, result)) });
   const actions: ModeActions = { modes: {}, stats, format: (v) => formatTons(v, "ru"), goals: new Set(vm.goals), onMode: noop };
-  const line = { text: "Статистика на 04.02.1960 (stats.ini), среднее за 35 дн.", short: "История 35 дн.: меньше года", autofill: true, onAutofill: noop };
+  const line = { text: "Статистика на 04.02.1960 (stats.ini), среднее за 35 дн.", short: "История 35 дн.: меньше года", autofill: true, onAutofill: noop, exportFree: false, onExportFree: noop };
   const html = render(<ResourcesTab t={ru} rows={vm.resources} mode={actions} stats={line} settingsHref="#settings-stats" />);
 
   it("строка статистики: дата, короткая история, переключатель автозаполнения", () => {
@@ -73,11 +72,25 @@ describe("вкладка «Ресурсы» со статистикой", () => 
     expect(html).not.toContain(ru.resNoStats);
   });
 
+  it("«Свободный экспорт» рядом с автозаполнением: активен при статистике и автозаполнении, иначе disabled с причиной", () => {
+    expect(html).toContain(ru.statsExportFree);
+    expect(html).toContain(ru.statsExportFreeHint);
+    expect(html.indexOf(ru.statsAutofill)).toBeLessThan(html.indexOf(ru.statsExportFree));
+    const off = render(<ResourcesTab t={ru} rows={vm.resources} mode={actions} stats={{ ...line, autofill: false }} settingsHref="#s" />);
+    expect(off).toMatch(/<input[^>]*disabled[^>]*>(?:(?!<label).)*?Свободный экспорт/s);
+    expect(off).toContain(ru.statsExportFreeNeedAutofill);
+    const none = render(<ResourcesTab t={ru} rows={vm.resources} mode={actions} stats={null} settingsHref="#s" />);
+    expect(none).toContain(ru.statsExportFreeNeedFile);
+  });
+
   it("«Уже есть» из статистики: источник «стат.», «свободно X, взято Y», кнопка режима «Уже есть»", () => {
     const iron = vm.resources.find((r) => r.resource === "iron")!;
     expect(iron.existing).toMatchObject({ src: "stats", all: false, used: "5,81" });
     expect(iron.existing!.sub).toBe("свободно 5,81, взято 5,81");
-    expect(html).toContain(">стат.<");
+    // Подпись одна и короткая; полный текст и источник — в подсказке (aria-label ячейки). Бейдж источника при длинной подписи — в подсказке.
+    expect(html).toContain("своб. 5,81 · взято 5,81");
+    expect(html).toContain(`стат.: ${ru.resSrcStatsHint}`);
+    expect(html).toContain("свободно 5,81, взято 5,81");
     expect(html).toContain(`aria-label="Источник ресурса «${iron.name}»: Уже есть"`);
     expect(iron.statsValue).toBeUndefined(); // ручной записи нет — «↺» не нужен
   });

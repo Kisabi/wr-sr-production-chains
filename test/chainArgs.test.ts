@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseChainArgs, parseDepositArgs, parseTargetArg } from "../scripts/lib/chainArgs";
+import { DEFAULT_CLI_QUALITY, DEFAULT_CLI_YEAR, parseChainArgs, parseDepositArgs, parseTargetArg, parseVehicleArg } from "../scripts/lib/chainArgs";
 
 describe("parseTargetArg", () => {
   it("суффикс b — зданий, без суффикса — т/день", () => {
@@ -58,5 +58,30 @@ describe("залежи: dep: и rest:", () => {
       expect(typeof parseDepositArgs([a]), a).toBe("string");
       expect(parseChainArgs(["steel:1b", a]), a).toMatchObject({ ok: false });
     }
+  });
+});
+
+describe("цель-техника veh:", () => {
+  it("по умолчанию — в месяц; m / y; дробное; id модели с «:»", () => {
+    expect(parseVehicleArg("veh:vanilla:personal_f125=30")).toEqual({ model: "vanilla:personal_f125", amount: 30, period: "month" });
+    expect(parseVehicleArg("veh:vanilla:an12=12y")).toEqual({ model: "vanilla:an12", amount: 12, period: "year" });
+    expect(parseVehicleArg("veh:vanilla:an12=0.5m")).toEqual({ model: "vanilla:an12", amount: 0.5, period: "month" });
+  });
+  it("ошибки: нет «=», ноль, не число", () => {
+    for (const a of ["veh:vanilla:an12", "veh:=3", "veh:x=0", "veh:x=abc", "veh:x=y"]) expect(typeof parseVehicleArg(a)).toBe("string");
+  });
+  it("в любом месте строки, вместе с ресурсами или без них; без veh: поля vehicles нет", () => {
+    const only = parseChainArgs(["veh:vanilla:personal_f125=30"]);
+    expect(only).toEqual({ ok: true, args: { targets: [], year: DEFAULT_CLI_YEAR, quality: DEFAULT_CLI_QUALITY, deposits: {}, existing: {}, imports: [], vehicles: [{ model: "vanilla:personal_f125", amount: 30, period: "month" }] } });
+    const mixed = parseChainArgs(["steel:10", "veh:vanilla:an12=1y", "1970"]);
+    expect(mixed.ok && mixed.args.targets).toEqual([{ resource: "steel", mode: "perDay", value: 10 }]);
+    expect(mixed.ok && mixed.args.year).toBe(1970);
+    expect(mixed.ok && mixed.args.vehicles).toEqual([{ model: "vanilla:an12", amount: 1, period: "year" }]);
+    const plain = parseChainArgs(["steel:10"]);
+    expect(plain.ok && "vehicles" in plain.args).toBe(false);
+  });
+  it("не больше 10 целей-техники", () => {
+    const r = parseChainArgs(Array.from({ length: 11 }, (_, i) => `veh:m${i}=1`));
+    expect(r.ok).toBe(false);
   });
 });

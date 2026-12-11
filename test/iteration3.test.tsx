@@ -79,7 +79,7 @@ describe("вкладка «Ресурсы»: без скачков", () => {
   it("«Настройки →» — кнопка в стиле кнопок левой панели, в обоих состояниях статистики", () => {
     const none = render(<ResourcesTab t={ru} rows={vm.resources} mode={actions} stats={null} settingsHref="#s" />);
     expect(none).toContain(`<a href="#s" class="btn btn-sm stats-settings">${ru.statsToSettings}</a>`);
-    const on = render(<ResourcesTab t={ru} rows={vm.resources} mode={actions} stats={{ text: "x", autofill: true, onAutofill: noop }} settingsHref="#s" />);
+    const on = render(<ResourcesTab t={ru} rows={vm.resources} mode={actions} stats={{ text: "x", autofill: true, onAutofill: noop, exportFree: false, onExportFree: noop }} settingsHref="#s" />);
     expect(on).toContain('class="btn btn-sm stats-settings"');
   });
 
@@ -87,7 +87,7 @@ describe("вкладка «Ресурсы»: без скачков", () => {
     const a = render(<ResourcesTab t={ru} rows={vm.resources} mode={actions} stats={null} settingsHref="#s" />);
     const cols = (h: string) => h.slice(h.indexOf("<colgroup>"), h.indexOf("</colgroup>"));
     const withImport = toViewModel(calculateChain(data, { targets: [{ resource: "steel", perDay: 50 }], year: 1960, quality: 0.6, recipe: {}, imports: ["coal"] }), data, "ru");
-    const b = render(<ResourcesTab t={ru} rows={withImport.resources} mode={actions} stats={{ text: "x", autofill: true, onAutofill: noop }} settingsHref="#s" />);
+    const b = render(<ResourcesTab t={ru} rows={withImport.resources} mode={actions} stats={{ text: "x", autofill: true, onAutofill: noop, exportFree: false, onExportFree: noop }} settingsHref="#s" />);
     expect(cols(a)).toBe(cols(b));
     expect(css).toMatch(/table\.res-table \.mode-btn-text \{ width: 100%;/);
     for (const c of ["col-bal", "col-need", "col-produced", "col-existing", "col-import", "col-surplus", "col-mode"]) expect(css).toContain(`col.${c}`);

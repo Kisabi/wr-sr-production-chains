@@ -1,6 +1,6 @@
 {
   "name": "wr-sr-production-chains",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "build-data": "tsx scripts/build-data.ts",
     "chain": "tsx scripts/chain.ts",
-    "stats": "tsx scripts/stats.ts"
+    "stats": "tsx scripts/stats.ts",
+    "build-vehicles": "tsx scripts/build-vehicles.ts"
   },
   "devDependencies": {
     "@types/d3-sankey": "^0.12.5",
