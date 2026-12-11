@@ -249,7 +249,7 @@ export const ru = {
   depositsOutside: "Не в цепочке",
   depositsMines: "шахт",
   depositsMinesLabel: "{name}, залежь {n}: шахт",
-  depositsQualityLabel: "{name}, залежь {n}: богатство, %",
+  depositsQualityLabel: "{name}, залежь {n}: богатство",
   depositsAdd: "залежь",
   depositsRemove: "Удалить залежь {n}",
   depositsRest: "Остальные шахты",

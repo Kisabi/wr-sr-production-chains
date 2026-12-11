@@ -830,7 +830,7 @@ export function App({ saved }: { saved: Saved }) {
     setChainStatus("");
   };
   const onSaveAsChain = (name: string): ChainSnapshot[] => {
-    const { chains, snapshot } = saveAsNew(savedChains.chains, chainState, name, saveCtx());
+    const { chains, snapshot } = saveAsNew(savedChains.chains, chainState, name, saveCtx(), t.chainUntitled);
     const ok = persistChains(chains);
     if (ok && newAfterSave) {
       // «Сохранить и продолжить» у «Новой цепочки» без текущей: после сохранения — пустой лист.
@@ -872,7 +872,7 @@ export function App({ saved }: { saved: Saved }) {
     const msgs: DialogMessage[] = [];
     if (saveFirst) {
       // «Сохранить и продолжить» — перезаписывает текущую (подтверждение бывает только при текущей цепочке).
-      chains = currentChain ? overwriteChain(chains, currentChain.id, chainState, saveCtx()) : saveAsNew(chains, chainState, chainDefaultName, saveCtx()).chains;
+      chains = currentChain ? overwriteChain(chains, currentChain.id, chainState, saveCtx()) : saveAsNew(chains, chainState, chainDefaultName, saveCtx(), t.chainUntitled).chains;
       if (!persistChains(chains)) msgs.push(writeFailedMsg());
     }
     const snap = chains.find((c) => c.id === id);
@@ -930,7 +930,7 @@ export function App({ saved }: { saved: Saved }) {
           return v.snapshot;
         });
       }
-      const res = importChains(chains, incoming, newChainId);
+      const res = importChains(chains, incoming, newChainId, t.chainUntitled);
       chains = res.chains;
       added += res.added.length;
       if (warnings.length > 0) msgs.push({ tone: "warn", text: `${f.name}:`, items: warnItems(warnings, catalog ?? vehCatalog) });

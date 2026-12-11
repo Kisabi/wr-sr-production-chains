@@ -491,9 +491,19 @@ export function defaultChainName(data: GameData | null, targets: readonly { reso
   return full.length <= DEFAULT_NAME_MAX ? full : `${full.slice(0, DEFAULT_NAME_MAX - 1).trimEnd()}…`;
 }
 
-/** «Сохранить как…»: новая цепочка в начало списка. */
-export function saveAsNew(chains: readonly ChainSnapshot[], state: ChainSnapshotState, name: string, ctx: SaveContext): { chains: ChainSnapshot[]; snapshot: ChainSnapshot } {
-  const snapshot = makeSnapshot(state, name, ctx);
+/** Занятые имена: пустое имя в списке показывается запасным (untitled), поэтому занимает его. */
+const takenNames = (chains: readonly ChainSnapshot[], untitled: string | undefined): Set<string> =>
+  new Set(chains.map((c) => (c.name === "" && untitled ? untitled : c.name)));
+
+/**
+ * «Сохранить как…»: новая цепочка в начало списка. Имя занято — «Имя (2)» (решение автора 2026-12-11, S-52); пустое имя
+ * при заданном запасном (untitled, «Без названия») получает запасное, тоже с номером (P-15).
+ */
+export function saveAsNew(chains: readonly ChainSnapshot[], state: ChainSnapshotState, name: string, ctx: SaveContext, untitled?: string): { chains: ChainSnapshot[]; snapshot: ChainSnapshot } {
+  const trimmed = name.trim();
+  const base = trimmed === "" ? untitled ?? "" : trimmed;
+  const unique = base === "" ? "" : uniqueName(base, takenNames(chains, untitled));
+  const snapshot = makeSnapshot(state, unique, ctx);
   return { chains: [snapshot, ...chains], snapshot };
 }
 
@@ -528,16 +538,17 @@ export function uniqueName(name: string, taken: ReadonlySet<string>): string {
  * Импорт: при совпадении id — новый id, при совпадении имени — «Имя (2)». Импортированные — в начало списка
  * в порядке файла; даты из файла сохраняются.
  */
-export function importChains(chains: readonly ChainSnapshot[], incoming: readonly ChainSnapshot[], newId: () => string): { chains: ChainSnapshot[]; added: ChainSnapshot[] } {
+export function importChains(chains: readonly ChainSnapshot[], incoming: readonly ChainSnapshot[], newId: () => string, untitled?: string): { chains: ChainSnapshot[]; added: ChainSnapshot[] } {
   const ids = new Set(chains.map((c) => c.id));
-  const names = new Set(chains.map((c) => c.name));
+  const names = takenNames(chains, untitled);
   const added: ChainSnapshot[] = [];
   for (const c of incoming) {
     let id = c.id;
     while (ids.has(id)) id = newId();
-    const name = c.name === "" ? "" : uniqueName(c.name, names);
+    const base = c.name === "" ? untitled ?? "" : c.name;
+    const name = base === "" ? "" : uniqueName(base, names);
     ids.add(id);
-    names.add(name);
+    if (name !== "") names.add(name);
     added.push({ ...c, id, name });
   }
   return { chains: [...added, ...chains], added };

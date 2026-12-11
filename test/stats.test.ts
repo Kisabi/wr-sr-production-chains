@@ -225,8 +225,27 @@ describe("чтение хвоста файла (Blob)", () => {
 describe("«Уже есть» из статистики", () => {
   const s = summary("4231");
 
-  it("число — остаток, округлённый вниз до сотых; ≤ 0 и вода — нет", () => {
-    expect(statsAmount(s, "rawcoal", false)).toBe(0.06);
+  it("порог автозаполнения max(0.1 т/день, 1 % выпуска) (S-61, 2026-12-11): на данных сейва 4231", () => {
+    // Остаток rawcoal 0.061 при выпуске 828 — шум склада: порог 8.28.
+    const f = s.resources.rawcoal!;
+    expect(statsRemainder(f, false)).toBeGreaterThan(0);
+    expect(statsRemainder(f, false)).toBeLessThan(0.1 * 1);
+    expect(statsAmount(s, "rawcoal", true)).toBeNull();
+    // Электричество: при свободном экспорте остаток 216.7 при выпуске 3456 (порог 34.6) — заполняется; без экспорта 0.516 — шум.
+    expect(statsAmount(s, "eletric", true)).toBe(216.65);
+    expect(statsAmount(s, "eletric", false)).toBeNull();
+    // Ниже абсолютного порога при малом выпуске: порог 0.1, не 1 %.
+    const tiny = { ...s, resources: { steel: { produced: 5, spend: { f: 4.95, s: 0, c: 0, v: 0 }, import: 0, export: 0 } } };
+    expect(statsAmount(tiny, "steel", false)).toBeNull(); // 0.05 < 0.1
+    const edge = { ...s, resources: { steel: { produced: 5, spend: { f: 4.875, s: 0, c: 0, v: 0 }, import: 0, export: 0 } } };
+    expect(statsAmount(edge, "steel", false)).toBe(0.12); // выше порога — заполняется (0.125, вниз до сотых)
+    // Порог — только для автозаполнения: ручное значение в режиме не проходит через statsAmount.
+    const input = modesToInput({ rawcoal: { mode: "existing", amount: "0.06", all: false } }, statsLayer(s, true));
+    expect(input.existing.rawcoal).toBe(0.06);
+  });
+
+  it("число — остаток, округлённый вниз до сотых; ≤ 0, шум ниже порога и вода — нет", () => {
+    expect(statsAmount(s, "rawcoal", false)).toBeNull(); // 0.061 т/день при выпуске 828 — ниже max(0.1; 1 %) = 8.28
     expect(statsAmount(s, "cement", false)).toBeNull();
     expect(statsAmount(s, "cement", true)).toBe(61.58);
     expect(statsAmount(s, "water", true)).toBeNull();
@@ -235,7 +254,7 @@ describe("«Уже есть» из статистики", () => {
 
   it("слой: все ресурсы статистики с остатком > 0 (не только цепочки); вода и тепло — нет", () => {
     const layer = statsLayer(s, true);
-    expect(layer.rawcoal).toBe(0.06);
+    expect(layer.rawcoal).toBeUndefined();
     expect(layer.cement).toBe(61.58);
     expect(layer.steel).toBe(statsAmount(s, "steel", true));
     expect(layer.water).toBeUndefined();
@@ -254,7 +273,7 @@ describe("«Уже есть» из статистики", () => {
     };
     const input = modesToInput(modes, layer);
     expect(input.existing.cement).toBe(5);
-    expect(input.existing.rawcoal).toBe(0.06);
+    expect(input.existing.rawcoal).toBeUndefined();
     expect(input.existing.steel).toBeUndefined();
     expect(input.existing.oil).toBeUndefined();
     expect(input.imports).toEqual(["oil"]);

@@ -8,11 +8,20 @@ import { statsRemainder, type StatsSummary } from "../../core";
  */
 export const STATS_NOT_FILLED: ReadonlySet<string> = new Set(["water", "heat", "workers", "drinking_water", "sewage"]);
 
-/** Число для «Уже есть»: остаток в день, округлённый вниз до сотых (не обещаем больше, чем есть); ≤ 0 — null. */
+/** Порог автозаполнения (решение автора 2026-12-11, S-61): остаток меньше max(0.1 т/день, 1 % выпуска) — шум складов, не заполняется. */
+export const STATS_MIN_ABS = 0.1;
+export const STATS_MIN_SHARE = 0.01;
+
+/**
+ * Число для «Уже есть»: остаток в день, округлённый вниз до сотых (не обещаем больше, чем есть); меньше порога
+ * max(0.1, 1 % выпуска) или ≤ 0 — null. Порог — только для автозаполнения; ручные значения его не знают.
+ */
 export function statsAmount(summary: StatsSummary, resource: string, exportFree: boolean): number | null {
   if (STATS_NOT_FILLED.has(resource)) return null;
   const f = summary.resources[resource];
   if (!f) return null;
+  const rest = statsRemainder(f, exportFree);
+  if (rest < Math.max(STATS_MIN_ABS, STATS_MIN_SHARE * f.produced)) return null;
   const v = Math.floor(statsRemainder(f, exportFree) * 100 + 1e-9) / 100;
   return v > 0 ? v : null;
 }

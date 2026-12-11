@@ -302,6 +302,33 @@ describe("действия", () => {
   });
 });
 
+describe("уникальные имена (2.3.0, S-52, P-15)", () => {
+  it("«Сохранить как…» с занятым именем — «Имя (2)», «Имя (3)»", () => {
+    const a = saveAsNew([], state(), "Сталь", ctx());
+    const b = saveAsNew(a.chains, state(), "Сталь", ctx());
+    const c = saveAsNew(b.chains, state(), " Сталь ", ctx());
+    expect(b.snapshot.name).toBe("Сталь (2)");
+    expect(c.snapshot.name).toBe("Сталь (3)");
+    expect(saveAsNew(c.chains, state(), "Другая", ctx()).snapshot.name).toBe("Другая");
+  });
+  it("пустое имя — запасное «Без названия», тоже с номером; безымянная в списке занимает запасное имя", () => {
+    const first = saveAsNew([], state(), "", ctx(), "Без названия");
+    expect(first.snapshot.name).toBe("Без названия");
+    expect(saveAsNew(first.chains, state(), "  ", ctx(), "Без названия").snapshot.name).toBe("Без названия (2)");
+    const nameless = [makeSnapshot(state(), "", ctx())];
+    expect(saveAsNew(nameless, state(), "", ctx(), "Без названия").snapshot.name).toBe("Без названия (2)");
+  });
+  it("без запасного имени пустое остаётся пустым (прежнее поведение)", () => {
+    expect(saveAsNew([], state(), "", ctx()).snapshot.name).toBe("");
+  });
+  it("импорт безымянных: «Без названия», «Без названия (2)»", () => {
+    const empty = makeSnapshot(state(), "", ctx());
+    const r = importChains([], [empty, { ...empty, id: "x" }], () => `n-${++n}`, "Без названия");
+    expect(r.added.map((c) => c.name)).toEqual(["Без названия", "Без названия (2)"]);
+    expect(importChains([], [empty], () => "z").added[0]!.name).toBe("");
+  });
+});
+
 describe("«изменено»", () => {
   const v1: Saved = { lang: "ru", theme: "dark", tab: "buildings", showWater: false, year: "1975", quality: "70", excludeRaw: false, exactLoad: false, excludeTreatmentChemicals: true, deposits: state().deposits };
   const chain = { targets: state().targets, recipe: state().recipe, exactLoad: state().exactLoadByResource };

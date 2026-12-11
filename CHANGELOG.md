@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Русская версия — [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## Unreleased (2.3.0)
+
+### Changed
+- **Saved chains: unique names.** “Save as…” with a name that is already taken now adds a number (“Steel (2)”), the same as import; a chain without a name gets “Untitled”, also numbered.
+- **“Already have” from statistics: noise threshold.** A leftover below max(0.1 t/day, 1 % of the output) is no longer filled in automatically (for example 0.06 t/day of raw coal at an output of 828 t/day). Values typed by hand are not affected.
+- The hidden label of the deposit richness fields no longer ends with “, %” (the visible “%” stays next to the field).
+
+### Internal
+- Tests with a real DOM (`happy-dom`, enabled per file): the chains dialog, the resource popover and the vehicle picker (Esc, focus return, click outside, arrow keys on the type grid).
+- `npm run measure-baseline`: timing of the second “Not counted × N” calculation (0.6–1.4 ms, no lazy calculation needed).
+
 ## 2.2.0 — 2026-12-10 — Vehicle production
 
 ### Added

@@ -15,11 +15,13 @@
     "build-data": "tsx scripts/build-data.ts",
     "chain": "tsx scripts/chain.ts",
     "stats": "tsx scripts/stats.ts",
-    "build-vehicles": "tsx scripts/build-vehicles.ts"
+    "build-vehicles": "tsx scripts/build-vehicles.ts",
+    "measure-baseline": "tsx scripts/measure-baseline.ts"
   },
   "devDependencies": {
     "@types/d3-sankey": "^0.12.5",
     "@types/node": "^22.0.0",
+    "happy-dom": "^21.0.4",
     "preact-render-to-string": "^6.8.3",
     "sharp": "^0.35.6",
     "tsx": "^4.23.15",

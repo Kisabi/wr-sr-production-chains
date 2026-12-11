@@ -249,7 +249,7 @@ export const en: Record<keyof typeof ru, string> = {
   depositsOutside: "Not in chain",
   depositsMines: "mines",
   depositsMinesLabel: "{name}, source {n}: mines",
-  depositsQualityLabel: "{name}, source {n}: quality, %",
+  depositsQualityLabel: "{name}, source {n}: quality",
   depositsAdd: "source",
   depositsRemove: "Remove source {n}",
   depositsRest: "Other mines",
