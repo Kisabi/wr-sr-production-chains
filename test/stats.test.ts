@@ -73,7 +73,7 @@ describe("разбор stats.ini: 4231 (поздняя игра)", () => {
     expect(s.unknownResources).toEqual([]);
   });
 
-  it("т/день за 365 дней = таблица разведки (reports/recon-stats.md, п. 3)", () => {
+  it("т/день за 365 дней = таблица разведки (reports/archive/2.1.0/recon-stats.md, п. 3)", () => {
     const r = s.resources;
     expect(r.rawcoal!.produced).toBeCloseTo(828.02, 2);
     expect(spendTotal(r.rawcoal!)).toBeCloseTo(827.96, 2);

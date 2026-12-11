@@ -172,7 +172,7 @@ describe("vehicles (контейнеры): X = норма × $WORKERS_NEEDED", (
   });
 });
 
-/** Здание игры с изменениями тест-мода (только числа из reports/waste-form-experiments.md; ini не нужен). */
+/** Здание игры с изменениями тест-мода (только числа из reports/archive/2.1.0/waste-form-experiments.md; ini не нужен). */
 const variant = (id: string, patch: { workers?: number; mwh?: number; consumption?: [string, number][]; production?: [string, number][] }): Building => {
   const b = data.buildings[id]!;
   const flows = (pairs: [string, number][]) => pairs.map(([resource, perWorkerDay]) => ({ resource, perWorkerDay }));

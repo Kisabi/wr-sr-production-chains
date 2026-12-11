@@ -1,5 +1,5 @@
 // Сверка конфига груза со SPECIAL-токенами складов зданий игры: `$STORAGE_SPECIAL`, `$STORAGE_IMPORT_SPECIAL`, `$STORAGE_EXPORT_SPECIAL`
-// и их `_TRASH_BIG` / `_TRASH_SMALL` — `<токен> RESOURCE_TRANSPORT_<ТИП> <ёмкость> <id ресурса>` (reports/cargo-types-recon.md, п. 2).
+// и их `_TRASH_BIG` / `_TRASH_SMALL` — `<токен> RESOURCE_TRANSPORT_<ТИП> <ёмкость> <id ресурса>` (reports/archive/2.2.0/cargo-types-recon.md, п. 2).
 // Единственное место в ini, где игра сама связывает ресурс с типом груза. Эвристику «единственный ресурс здания» не используем.
 // Чистые функции, без fs: тексты ini приходят снаружи (строки, уже декодированные).
 import type { CargoConfig } from "./cargoRules";

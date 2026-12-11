@@ -3,8 +3,8 @@ import { atof, cardOf, resolveGroup, roundCard, vehicleCost, yearUncertain, type
 import { cards, costModel, fixtureBuild } from "./vehicleFixtures";
 
 /**
- * Эталоны: 74 модели, 480 чисел карточек игры (замеры автора 2026-12-07, 2026-12-09 и 2026-12-10 — суда Zvezda, Cherkessiya, Abchazja; reports/vehicles-formula.md,
- * reports/measurements-2026-12-09-vehicles.md; числа игры, не расчёт). «—» на карточке записано как 0 (строки нет).
+ * Эталоны: 74 модели, 480 чисел карточек игры (замеры автора 2026-12-07, 2026-12-09 и 2026-12-10 — суда Zvezda, Cherkessiya, Abchazja; reports/archive/2.2.0/vehicles-formula.md,
+ * reports/archive/2.2.0/measurements-2026-12-09-vehicles.md; числа игры, не расчёт). «—» на карточке записано как 0 (строки нет).
  * Расходится одно число — МК E512; остальные совпадают после округления карточки. Подгонки нет:
  * коэффициенты — scripts/config/vehicle-cost.json, единицы — из урезанных script.ini через сборку.
  */
