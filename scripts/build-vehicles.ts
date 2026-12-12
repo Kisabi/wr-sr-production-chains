@@ -8,13 +8,14 @@ import { gzipSync } from "node:zlib";
 import { decodeIni } from "../src/core/decodeIni";
 import { parseIni } from "../src/core/parseIni";
 import type { CostModel } from "../src/core/vehicleCost";
+import { parseBbox } from "./lib/bbox";
 import { readBtf } from "./lib/btf";
 import { gameBuild } from "./lib/gameBuild";
 import { findVehicleImage, ICON_SIZE, iconKey, syncIcons, type IconJob } from "./lib/icons";
 import { buildCargoRules, cargoTypeNameIds, type CargoConfig } from "./lib/cargoRules";
 import { checkSpecial, specialPairs } from "./lib/specialTokens";
 import { buildLines, type LineConfig, type LineIniFile, type LineWasteConfig } from "./lib/lineBuild";
-import { buildCatCatalog, buildSkillCatalog, buildVehicles, CAT_LINE, type SkillConfig, PROVISIONAL_RULES, REASON_CODES, VEHICLE_CATS, type VehicleIniFile, type VehicleRecord, type VehicleSrc } from "./lib/vehicleBuild";
+import { buildCatCatalog, buildSkillCatalog, buildVehicles, CAT_LINE, type SkillConfig, REASON_CODES, VEHICLE_CATS, type VehicleIniFile, type VehicleRecord, type VehicleSrc } from "./lib/vehicleBuild";
 import { lineKindOfGroup, LINE_KINDS } from "../src/core/vehicleLine";
 
 const OUT_JSON = "public/data/vehicles.json";
@@ -98,7 +99,9 @@ for (const [src, dir] of ROOTS) {
     } catch {
       cp1250.push(`${dir}/${folder}`);
     }
-    files.push({ src, folder, path: `media_soviet/${dir}/${folder}/script.ini`, tokens: parseIni(decodeIni(bytes)) });
+    const bboxPath = join(abs, folder, "bbox.bin");
+    const bbox = isFile(bboxPath) ? parseBbox(new Uint8Array(readFileSync(bboxPath))) : null;
+    files.push({ src, folder, path: `media_soviet/${dir}/${folder}/script.ini`, tokens: parseIni(decodeIni(bytes)), ...(bbox && { bbox }) });
   }
 }
 
@@ -172,12 +175,12 @@ const cargoBuild = buildCargoRules(cargoConfig, gameResources);
 if (cargoBuild.badSources.length > 0) fail(`в ${CARGO_CONFIG} неизвестный src: ${cargoBuild.badSources.join(", ")}`);
 if (cargoBuild.unknownResources.length > 0) fail(`в ${CARGO_CONFIG} ресурсы, которых нет в data.json: ${cargoBuild.unknownResources.join(", ")}`);
 // Названия типов груза — строки .btf из конфига (en, ru); без названия тип не получает строку «Тип груза».
-const cargoTypeCatalog: Record<string, { names: { en?: string; ru?: string }; hideName?: true }> = {};
+const cargoTypeCatalog: Record<string, { names: { en?: string; ru?: string } }> = {};
 const cargoNameErrors: string[] = [];
-for (const [type, { btf, hideName }] of Object.entries(cargoTypeNameIds(cargoConfig))) {
+for (const [type, { btf }] of Object.entries(cargoTypeNameIds(cargoConfig))) {
   const names = { en: locale.en.get(btf), ru: locale.ru.get(btf) };
   if (!names.en && !names.ru) cargoNameErrors.push(`${type}: нет строки № ${btf}`);
-  cargoTypeCatalog[type] = { names: Object.fromEntries(Object.entries(names).filter(([, v]) => v)), ...(hideName ? { hideName } : {}) };
+  cargoTypeCatalog[type] = { names: Object.fromEntries(Object.entries(names).filter(([, v]) => v)) };
 }
 if (cargoNameErrors.length > 0) fail(`в ${CARGO_CONFIG} нет строк локализации: ${cargoNameErrors.join("; ")}`);
 // Сверка со SPECIAL-токенами складов зданий (vanilla buildings_types, cwc / dlc3 / dlc5 buildings): отчёт, сборку не останавливает.
@@ -245,14 +248,15 @@ const RULES: Record<string, string> = {
   horse: "$HORSE (группа формул horse)", trolleybus: "ROAD + $PARTICLE_MOVEMENT train_eletric", personalCar: "$SKILL_PERSONAL", ambulance: "$SKILL_AMBULANCE",
   policeCar: "$SKILL_POLICECAR", prisonBus: "$SKILL_POLICEBUS", fireTruck: "$SKILL_FIRETRUCK", harvester: "$SKILL_HARVESTING", tractor: "$SKILL_SEEDING",
   excavator: "$SKILL_CONSTRUCTION_GROUNDWORKS", bulldozer: "$SKILL_CONSTRUCTION_BULLDOZER", paver: "$SKILL_CONSTRUCTION_ASPHALT_LAYING", roller: "$SKILL_CONSTRUCTION_ROLLING",
-  roadCrane: "$SKILL_CONSTRUCTION_CRANE + $PARTICLE_MOVEMENT (или $HORSE)", towerCrane: "$SKILL_CONSTRUCTION_CRANE без $PARTICLE_MOVEMENT — **временно** (S-100)",
+  roadCrane: "$SKILL_CONSTRUCTION_CRANE + $PARTICLE_MOVEMENT (или $HORSE)", towerCrane: "$SKILL_CONSTRUCTION_CRANE без $PARTICLE_MOVEMENT (11 моделей, сверено с игрой 2026-12-12)",
   woodCarrier: "$SKILL_WOODCARRING", snowplow: "$SKILL_SNOWPLOW", forklift: "$SKILL_FORKLIFT", wasteTruck: "$SKILL_WASTE_CONTAINER_* или груз WASTE",
   bus: "ROAD, груз PASSANGER, без $SKILL_*, не троллейбус", openHull: "груз OPEN", dumpTruck: "груз GRAVEL", coveredHull: "груз COVERED", refrigerated: "груз COOLER",
   livestock: "груз LIVESTOCK", oilTank: "груз OIL", dryBulkTank: "груз CEMENT", waterTank: "груз WATER", sewageTank: "груз SEWAGE", concreteMixer: "груз CONCRETE",
   cryoTank: "груз CRYO", hypergolicTank: "груз HYPERGOLIC", cablewayCabins: "кабина канатной дороги (CABIN) — вне охвата", cablewayCars: "вагончик канатной дороги (CABIN) — вне охвата",
-  locoE: "$TRAINGROUP_LOCOMOTIVE, тяга E", locoD: "$TRAINGROUP_LOCOMOTIVE, тяга D", steam: "$TRAINGROUP_LOCOMOTIVE_STEAM (без MOTORVAGON / TRACKBUILDER)",
+  locoE: "$TRAINGROUP_LOCOMOTIVE, тяга E", locoD: "$TRAINGROUP_LOCOMOTIVE, тяга D", steam: "$TRAINGROUP_LOCOMOTIVE_STEAM (в т. ч. автомотриса и путевые машины — они и в своей группе)",
   motorWagon: "$TRAINGROUP_MOTORVAGON", trainset: "$TRAINGROUP_TRAINSET", tram: "$TRAINGROUP_TRAM", metro: "$TRAINGROUP_METRO",
-  trackBuilder: "$TRAINGROUP_TRACKBUILDER*; дорожные с $TRAINBOX — **временно** (S-100)", wagonPass: "RAIL_VAGON, груз PASSANGER", wagonCargo: "RAIL_VAGON, не PASSANGER",
+  trackBuilder: "$TRAINGROUP_TRACKBUILDER*",
+  disassembled: "ROAD с $TRAINBOX (замер 2026-12-12)", wagonPass: "RAIL_VAGON, груз PASSANGER", wagonCargo: "RAIL_VAGON, не PASSANGER",
   heli: "HELICOPTER, груз PASSANGER", heliCargo: "HELICOPTER, не PASSANGER", planePass: "AIRPLANE, груз PASSANGER", planeCargo: "AIRPLANE, не PASSANGER",
   shipPass: "группа формул shipPassenger", shipCargo: "группа формул ship",
 };
@@ -272,7 +276,7 @@ const nm = (v: VehicleRecord) => v.names.ru ?? v.names.en ?? v.nameRaw ?? "";
 md.push(`- Модели ни в одной группе (${noCat.length}): ${noCat.map((v) => `\`${v.id}\` ${nm(v)} (${v.group}, ${v.transport ?? "без груза"})`).join("; ") || "нет"}.`);
 md.push(`- Модели в нескольких группах: ${multiCat.length}; сочетания: ${[...new Map(multiCat.map((v) => [v.cats.join(" + "), multiCat.filter((x) => x.cats.join(" + ") === v.cats.join(" + ")).length])).entries()].map(([k, n]) => `${k} ${n}`).join("; ") || "нет"}.`);
 md.push(`- Группа не своей вкладки (модель видна в чужой группе на своей вкладке): ${otherTab.map((v) => `\`${v.id}\` (${v.cats.join(", ")})`).join(", ") || "нет"}.`);
-md.push(`- Временные правила (S-100): ${PROVISIONAL_RULES.trainbox} — ${count((v) => v.type === "ROAD" && v.cats.includes("trackBuilder"))} (${vehicles.filter((v) => v.type === "ROAD" && v.cats.includes("trackBuilder")).map((v) => `\`${v.id}\``).join(", ")}); ${PROVISIONAL_RULES.towerCrane} — ${count((v) => v.cats.includes("towerCrane"))} (${vehicles.filter((v) => v.cats.includes("towerCrane")).map((v) => `\`${v.id}\``).join(", ")}).`, "");
+md.push(`- Группы по замерам автора 2026-12-12: «Разобрано» (ROAD + $TRAINBOX) — ${count((v) => v.cats.includes("disassembled"))} (${vehicles.filter((v) => v.cats.includes("disassembled")).map((v) => `\`${v.id}\``).join(", ")}); башенные краны — ${count((v) => v.cats.includes("towerCrane"))}; «Паровоз» — ${count((v) => v.cats.includes("steam"))}; электровозы ${count((v) => v.cats.includes("locoE"))}, тепловозы ${count((v) => v.cats.includes("locoD"))}.`);
 
 md.push("## Составы", "");
 const multi = vehicles.filter((v) => v.units.length > 1);
@@ -323,6 +327,10 @@ md.push(
     : "Неизвестных токенов нет.",
   "",
 );
+md.push(
+  `- Размеры (bbox.bin): у ${count((v) => !!v.size)} из ${vehicles.length} моделей; ширина — у ${count((v) => v.size?.w !== undefined)} (самолёты, суда), высота — у ${count((v) => v.size?.h !== undefined)} (суда). Без размеров: ${report.noBbox.length ? report.noBbox.map((n) => `\`${n.model}\` (нет bbox.bin: ${n.folders.join(", ")})`).join("; ") : "нет"}.`,
+);
+md.push(`- Валюта покупки ($COST_RUB / $COST_USD): рубли ${count((v) => v.currency === "rub")}, доллары ${count((v) => v.currency === "usd")}; без однозначной валюты: ${report.noCurrency.length ? report.noCurrency.join(", ") : "нет"}.`);
 md.push(`- Не найдены части составов ($TRAINSET*): ${report.unresolved.length ? report.unresolved.map((u) => `${u.model} → ${u.ref}`).join("; ") : "нет"}.`);
 md.push(`- Тяга по звуку и по частице не совпала: ${report.tractionConflicts.length ? report.tractionConflicts.map((c) => `${c.id} (звук ${c.sound}, частица ${c.particle})`).join("; ") : "нет"}.`);
 md.push(`- Вид тяги не определён у ж/д локомотивов (группа railUnknown): ${vehicles.filter((v) => v.group === "railUnknown").map((v) => v.id).join(", ") || "нет"}.`);

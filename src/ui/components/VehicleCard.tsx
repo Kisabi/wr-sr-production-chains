@@ -69,7 +69,7 @@ export function VehicleCardView({ t, c, iconSize = 64, interactive = false, hide
       </div>
       <div class="veh-card-body">
         {c.notComputed && !hideReason && <p class="hcard-row veh-unknown">{c.notComputed}</p>}
-        {(c.tiles.length > 0 || c.skills || c.trainset || c.cargoType) && (
+        {(c.tiles.length > 0 || c.skills || c.features || c.trainset || c.cargoType) && (
           <Section title={t.vehCardSpecs} class="veh-sec-specs">
             {c.tiles.length > 0 && (
               <dl class="veh-tiles">
@@ -86,9 +86,15 @@ export function VehicleCardView({ t, c, iconSize = 64, interactive = false, hide
                 <span class="muted">{t.vehCardCargoType}</span> {c.cargoType}
               </p>
             )}
-            {c.skills && (
+            {(c.skills || c.features) && (
               <ul class="veh-skills">
-                {c.skills.map((s) => (
+                {c.features?.map((f) => (
+                  <li key={f.id} class="veh-skill" title={f.value ? `${f.label}: ${f.value}` : f.label}>
+                    {f.label}
+                    {f.value && <span class="num"> · {f.value}</span>}
+                  </li>
+                ))}
+                {c.skills?.map((s) => (
                   <li key={s.token} class="veh-skill" title={s.value ? `${s.label} — ${t.vehSkillValue}: ${s.value}` : s.label}>
                     {s.label}
                     {s.value && <span class="num"> · {s.value}</span>}

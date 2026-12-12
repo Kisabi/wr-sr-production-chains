@@ -1,10 +1,11 @@
 import { hasDepositGroups, normalizeDeposits, restQuality, usesDepositQuality, type Deposits } from "./deposits";
+import { buildingDlc, buildingDlcOn, dlcEnabled, type DlcId } from "./dlc";
 import { buildingFlows, buildingOutput } from "./flows";
 import { resolveMachines, type MachineChoice } from "./machines";
 import { buildingPower, MWH_PER_MW_DAY, type Accuracy } from "./power";
 import { professorsOf, staff, withoutStaff } from "./staff";
 import type { Building, GameData, LineKind } from "./types";
-import { isLineResource, type LineWasteModel } from "./vehicleLine";
+import { isLineResource, lineResourceId, type LineWasteModel } from "./vehicleLine";
 import { lineTargets, usableDemands, withLineFlows, type VehicleDemand } from "./vehicleTarget";
 import { addWaste, buildingWaste, lineWasteOf, NO_WASTE, splitWaste, type WasteAmounts } from "./waste";
 import {
@@ -101,6 +102,12 @@ export interface ChainInput {
   /** Гужевые здания в автовыборе (настройка «Гужевые здания в автовыборе», по умолчанию выкл.): без неё их берёт только явный выбор (recipe). */
   horseInAuto?: boolean;
   /**
+   * Какие DLC есть у игрока (настройка «Какие DLC есть», S-79): список включённых. Нет поля — все включены.
+   * Автовыбор и правило шахт не берут здания выключенных DLC; ресурс, у которого не осталось производителя, — в импорт (noProducer).
+   * Явный выбор (recipe, залежи, линия, модель-цель) на выключенный DLC считается как задан, плюс предупреждение dlcRequired.
+   */
+  dlcs?: readonly DlcId[];
+  /**
    * Цели-техника, уже разобранные по каталогу (vehicleTarget.ts, resolveVehicleTargets). По видам линий трудодни D_k = Σ шт/сут ×
    * трудодни на штуку становятся внутренними целями line:k (result.targets, internal: true); линии вида k расходуют средний расход
    * смеси на трудодень (withLineFlows) и всегда работают по загрузке. Нет поля или пусто — расчёт как без техники.
@@ -115,29 +122,31 @@ export type ProducerMode = "fixed" | "minWorkers";
 
 /**
  * Почему ресурс ввозится (result.imports): "user" — выбран пользователем (ChainInput.imports); "noProducer" — производителя нет
- * (или он не даёт выпуска); "cycle" — вход замыкает цикл; "deposits" — остальные шахты типа не дают выпуска, а заданных залежей мало.
+ * (или он не даёт выпуска; "dlc" — производитель есть, но его DLC выключен, S-113); "cycle" — вход замыкает цикл; "deposits" — остальные шахты типа не дают выпуска, а заданных залежей мало.
  */
-export type ImportReason = "user" | "noProducer" | "cycle" | "deposits";
+export type ImportReason = "user" | "noProducer" | "cycle" | "deposits" | "dlc";
 
 /** Здание мода Workshop (source.kind workshop). */
 export const isWorkshopBuilding = (b: Pick<Building, "source">): boolean => b.source.kind === "workshop";
 
-/** Опции автовыбора: mods — брать здания модов (ChainInput.modsInAuto), horse — гужевые (ChainInput.horseInAuto). */
+/** Опции автовыбора: mods — брать здания модов (ChainInput.modsInAuto), horse — гужевые (ChainInput.horseInAuto), dlcs — включённые DLC (ChainInput.dlcs). */
 export interface AutoOptions {
   mods?: boolean;
   horse?: boolean;
+  dlcs?: readonly DlcId[];
 }
 
 /**
  * Берётся ли здание в автовыбор (выбор по умолчанию, «меньше всего работников», пропуск зданий без выпуска) —
- * единое правило «только явный выбор»: здание мода — при auto.mods, гужевое — при auto.horse (оба признака — оба условия).
+ * единое правило «только явный выбор»: здание мода — при auto.mods, гужевое — при auto.horse (оба признака — оба условия);
+ * здание выключенного DLC (auto.dlcs) не берётся совсем — только явным выбором.
  * Явный выбор пользователя (recipe, залежи) этим правилом не ограничен.
  */
 export const takenInAuto = (b: Pick<Building, "source" | "horse">, auto: AutoOptions = {}): boolean =>
-  (auto.mods === true || !isWorkshopBuilding(b)) && (auto.horse === true || b.horse !== true);
+  (auto.mods === true || !isWorkshopBuilding(b)) && (auto.horse === true || b.horse !== true) && buildingDlcOn(b, auto.dlcs);
 
 /** Опции автовыбора из настроек цепочки. */
-export const autoOf = (o: { modsInAuto?: boolean; horseInAuto?: boolean }): AutoOptions => ({ mods: o.modsInAuto, horse: o.horseInAuto });
+export const autoOf = (o: { modsInAuto?: boolean; horseInAuto?: boolean; dlcs?: readonly DlcId[] }): AutoOptions => ({ mods: o.modsInAuto, horse: o.horseInAuto, dlcs: o.dlcs });
 
 /** Залежь в результате: count шахт с богатством quality, выпуск основного ресурса одной шахтой. */
 export interface NodeDepositGroup {
@@ -208,12 +217,19 @@ export type ChainWarningCode =
   | "defaultVehicleMissing"
   | "lowWaterQuality"
   | "waterNotConverged"
-  | "treatmentNotNeeded";
+  | "treatmentNotNeeded"
+  | "dlcRequired"
+  | "coversCycle";
 
 export interface ChainWarning {
   code: ChainWarningCode;
   resource: string;
   message: string;
+  /** dlcRequired: нужный DLC; здание (buildingId) или модель техники (model), выбранные явно при выключенном DLC. */
+  dlc?: DlcId;
+  model?: string;
+  /** coversCycle: вторая цель пары (первая — resource). */
+  other?: string;
   /** lowWaterQuality: здание, которому мало качества воды, его требование и качество скважин (0–1). */
   buildingId?: string;
   requiredQuality?: number;
@@ -252,6 +268,8 @@ export interface ChainNode {
   existing: number;
   /** Причина импорта (только isImport). */
   importReason?: ImportReason;
+  /** Причина "dlc": нужный DLC (производитель есть, но его DLC выключен, ChainInput.dlcs). */
+  importDlc?: DlcId;
   /** Загрузка построенных зданий D / (⌈n⌉ × out), 0–1; 0 — не строится. */
   load: number;
   /** «Без излишков» для этого узла: exactLoadOverrides[resource] ?? exactLoad (у станции водоподготовки расчёт по загрузке всегда). */
@@ -318,6 +336,8 @@ export interface ResourcePerDay {
 /** Импорт с причиной; один ресурс может быть в списке несколько раз (разные причины). */
 export interface ImportRow extends ResourcePerDay {
   reason: ImportReason;
+  /** reason "dlc": нужный DLC. */
+  dlc?: DlcId;
 }
 
 export interface ExistingRow {
@@ -581,6 +601,11 @@ export function calculateChain(data: GameData, input: ChainInput): ChainResult {
   const r = calculateMerged(prepared.data, prepared.input);
   if (demands.length > 0) {
     for (const t of r.targets) if (isLineResource(t.resource)) t.internal = true;
+    // Модель выключенного DLC остаётся целью и считается; предупреждение — как у здания (явный выбор, Q2).
+    for (const d of demands) {
+      if (d.dlc === undefined || dlcEnabled(d.dlc, input.dlcs)) continue;
+      r.warnings.push({ code: "dlcRequired", resource: lineResourceId(d.line), model: d.model, dlc: d.dlc, message: `Vehicle ${d.model} needs DLC ${d.dlc}, which is turned off` });
+    }
     r.vehicles = demands.map((d) => {
       const resources: Record<string, number> = {};
       for (const [res, x] of Object.entries(d.resources)) resources[res] = d.unitsPerDay * x;
@@ -859,6 +884,8 @@ function solve(data: GameData, input: ChainInput, workersWater: number, stock: R
   const postorder: string[] = [];
   /** Здания, о качестве воды которых уже предупредили. */
   const qualityWarned = new Set<string>();
+  /** Здания выключенных DLC, о которых уже предупредили (dlcRequired). */
+  const dlcWarned = new Set<string>();
   let technicalTreated = 0;
 
   const warn = (node: ChainNode, code: ChainWarningCode, message: string) => {
@@ -901,6 +928,15 @@ function solve(data: GameData, input: ChainInput, workersWater: number, stock: R
       }
       producer ??= depositProducer(all, resource, deposits);
       producer ??= defaultProducer(all, resource, (b) => buildingOutput(data, b, resource, outOpts), autoOf(input));
+      if (!producer && all.length > 0) {
+        // Производителя нет только из-за выключенного DLC: причина импорта «нужен DLC …», а не «нет в игре».
+        const would = defaultProducer(all, resource, undefined, { ...autoOf(input), dlcs: undefined });
+        const dlc = would ? buildingDlc(would) : undefined;
+        if (dlc !== undefined && !dlcEnabled(dlc, input.dlcs)) {
+          node.importReason = "dlc";
+          node.importDlc = dlc;
+        }
+      }
 
       // Тип шахты с заданными залежами строится всегда: запас его не отменяет.
       const hasGroups =
@@ -974,6 +1010,13 @@ function solve(data: GameData, input: ChainInput, workersWater: number, stock: R
             for (const c of skipped.keys()) flows.inputs.delete(c);
           }
           exp = { producer, ...flows, techWater, skipped, ...(deposit ? { deposit } : {}) };
+          // Явный выбор (recipe, залежи) на здание выключенного DLC: считается как задано, плюс предупреждение. Автовыбор таких зданий не берёт.
+          const dlc = buildingDlc(producer);
+          if (dlc !== undefined && !dlcEnabled(dlc, input.dlcs) && !dlcWarned.has(producer.id)) {
+            dlcWarned.add(producer.id);
+            node.warnings.push("dlcRequired");
+            warnings.push({ code: "dlcRequired", resource, buildingId: producer.id, dlc, message: `${producer.id} needs DLC ${dlc}, which is turned off` });
+          }
           node.producerId = producer.id;
           node.outPerBuilding = out;
           node.isImport = false;
@@ -1003,14 +1046,40 @@ function solve(data: GameData, input: ChainInput, workersWater: number, stock: R
 
   // b) Топологический порядок: потребители раньше поставщиков.
   const order = postorder.reverse();
+
+  // S-88: у двух целей с «Покрывает нужды цепочки» внутренний спрос взаимозависим (каждая лежит в ветке другой): цикл разрывается
+  // обходом по порядку целей, и порядок влияет на результат — предупреждение.
+  const covering = input.targets.filter((t) => t.coversChain === true).map((t) => t.resource);
+  if (covering.length > 1) {
+    const reach = (from: string): Set<string> => {
+      const seen = new Set<string>();
+      const stack = [from];
+      while (stack.length > 0) {
+        const r = stack.pop()!;
+        for (const c of expanded.get(r)?.inputs.keys() ?? []) if (!seen.has(c)) { seen.add(c); stack.push(c); }
+      }
+      return seen;
+    };
+    const closure = new Map(covering.map((r) => [r, reach(r)]));
+    for (let i = 0; i < covering.length; i++) {
+      for (let j = i + 1; j < covering.length; j++) {
+        const a = covering[i]!;
+        const b = covering[j]!;
+        if (closure.get(a)!.has(b) && closure.get(b)!.has(a)) {
+          nodes[a]!.warnings.push("coversCycle");
+          warnings.push({ code: "coversCycle", resource: a, other: b, message: `Targets ${a} and ${b} both cover the chain's needs and need each other; the result depends on the target order` });
+        }
+      }
+    }
+  }
   /** Импорт по ресурсу и причине: "ресурс\0причина". */
   const importTotals = new Map<string, ImportRow>();
-  const addImport = (node: ChainNode, reason: ImportReason, perDay: number) => {
+  const addImport = (node: ChainNode, reason: ImportReason, perDay: number, dlc?: DlcId) => {
     node.importPerDay += perDay;
     const key = `${node.resource}\0${reason}`;
     const cur = importTotals.get(key);
     if (cur) cur.perDay += perDay;
-    else importTotals.set(key, { resource: node.resource, reason, perDay });
+    else importTotals.set(key, { resource: node.resource, reason, perDay, ...(dlc ? { dlc } : {}) });
   };
   /** Спрос целей по ресурсу: цель строится целиком, «Уже есть» покрывает только внутренний спрос. */
   const targetDemand = new Map<string, number>(input.targets.map((t) => [t.resource, t.perDay]));
@@ -1062,7 +1131,7 @@ function solve(data: GameData, input: ChainInput, workersWater: number, stock: R
       } else if (node.isRaw) {
         add(rawTotals, resource, net);
       } else {
-        addImport(node, node.importReason ?? "noProducer", net);
+        addImport(node, node.importReason ?? "noProducer", net, node.importDlc);
       }
       continue;
     }

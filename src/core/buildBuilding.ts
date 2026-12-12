@@ -10,7 +10,7 @@ const ELECTRIC = "eletric"; // игровая опечатка, так и в ini
  * Ресурсы, которые в $PRODUCTION/$CONSUMPTION не являются потоком и уходят в raw:
  * - eletric — электричество живёт только в electricity (SPEC);
  * - vehicles — служебный механизм игры: на выходе превращается в контейнер с произведённым ресурсом
- *   (QUESTIONS.md, Q-21). У производственных линий (kind other) в raw попадает и настоящая техника.
+ *   (notes/QUESTIONS.md, Q-21). У производственных линий (kind other) в raw попадает и настоящая техника.
  */
 export const NON_FLOW_RESOURCES: ReadonlySet<string> = new Set([ELECTRIC, "vehicles"]);
 
@@ -62,7 +62,7 @@ const KNOWN_KEYS = new Set<string>([
 ]);
 
 /**
- * Ключ есть в таблице «Токены и поля» SPEC.md. $POLLUTION_* в таблице есть (→ raw, вне v1),
+ * Ключ есть в таблице «Токены и поля» notes/SPEC.md. $POLLUTION_* в таблице есть (→ raw, вне v1),
  * поэтому тоже считается известным, хотя и попадает в raw.
  */
 export function isKnownToken(key: string): boolean {

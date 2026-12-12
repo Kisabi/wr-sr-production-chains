@@ -1,5 +1,5 @@
 // Режим ресурса «Уже есть» (ChainInput.existing) и «Импорт» (ChainInput.imports): ядро, схема, таблица, хранение, консоль.
-// Основание: reports/archive/2.0.0/recon-v3.md п. 2, reports/archive/2.1.0/recon-v3b.md п. 1; SPEC, «Режим ресурса в цепочке».
+// Основание: notes/reports/archive/2.0.0/recon-v3.md п. 2, notes/reports/archive/2.1.0/recon-v3b.md п. 1; SPEC, «Режим ресурса в цепочке».
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { calculateChain, DRINKING_WATER, type Building, type ChainInput, type GameData } from "../src/core";

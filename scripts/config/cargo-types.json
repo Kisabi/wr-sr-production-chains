@@ -1,5 +1,5 @@
 {
- "_comment": "Типы груза: токен $RESOURCE_TRANSPORT_TYPE (без префикса) → номер строки .btf с названием типа (то же название игра пишет в «Rodzaj ładunku», № 1713) → ресурсы { d: плотность — доля вместимости модели, src: источник }. src: file — пара «тип + ресурс» есть в SPECIAL-токене склада здания игры ($STORAGE*_SPECIAL); measure — замер автора по тултипу игры; table — таблица сообщества (гайд по ресурсам), замера нет; unconfirmed — не подтверждено, в карточке не показывается (остаётся здесь и в отчёте сборки); несколько через «+». Плотностей в файлах игры нет (reports/archive/2.2.0/cargo-types-recon.md, п. 3). Ресурс может быть в нескольких типах (лом в GRAVEL и WASTE, скот в LIVESTOCK, COVERED и GENERAL): плотность — своя в каждом типе. hideName: true — строку «Тип груза» в карточке не показывать (WASTE: игра пишет «Brak ładunku/pasażerów», S-108). Ресурсов вне конфига в карточке нет: waste_ash, waste_burnable, waste_other — только составляющие waste_mixed, не возятся отдельно (SPEC, решение 2026-12-11); ядерные материалы (nuclearfuel, nuclearfuelburned, uf6) — только контейнеры, у обычной техники такого типа нет. Пассажирские модели (PASSANGER) сюда не входят.",
+ "_comment": "Типы груза: токен $RESOURCE_TRANSPORT_TYPE (без префикса) → номер строки .btf с названием типа (то же название игра пишет в «Rodzaj ładunku», № 1713) → ресурсы { d: плотность — доля вместимости модели, src: источник }. src: file — пара «тип + ресурс» есть в SPECIAL-токене склада здания игры ($STORAGE*_SPECIAL); measure — замер автора по тултипу игры; table — таблица сообщества (гайд по ресурсам), замера нет; unconfirmed — не подтверждено, в карточке не показывается (остаётся здесь и в отчёте сборки); несколько через «+». Плотностей в файлах игры нет (notes/reports/archive/2.2.0/cargo-types-recon.md, п. 3). Ресурс может быть в нескольких типах (лом в GRAVEL и WASTE, скот в LIVESTOCK, COVERED и GENERAL): плотность — своя в каждом типе. Названия типов — строки «Rodzaj ładunku» карточки игры: WASTE — № 1787 «Brak ładunku/pasażerów» / “No cargo/passengers” (пишет сам тип, замер 2026-12-12: и мусоровозы, и вагон 12-132 без навыка), WATER — № 1819 «Cysterna na wodę» / “Water tank” (по аналогии с замеренным SEWAGE, не замерено), SEWAGE — № 1820 «Pojazd asenizacyjny» / “Sewage tank” (замер V3S sewage truck). Вода и сточные воды — в м³ (вместимость и груз), как в игре. Ресурсов вне конфига в карточке нет: waste_ash, waste_burnable, waste_other — только составляющие waste_mixed, не возятся отдельно (SPEC, решение 2026-12-11); ядерные материалы (nuclearfuel, nuclearfuelburned, uf6) — только контейнеры, у обычной техники такого типа нет. Пассажирские модели (PASSANGER) сюда не входят.",
  "source": "SPECIAL-токены складов игры (file) + замеры автора по тултипам (measure) + таблица сообщества (table)",
  "types": {
   "COVERED": {
@@ -215,8 +215,7 @@
    }
   },
   "WASTE": {
-   "btf": 3090,
-   "hideName": true,
+   "btf": 1787,
    "resources": {
     "waste_mixed": {
      "d": 1,
@@ -257,7 +256,7 @@
    }
   },
   "WATER": {
-   "btf": 3091,
+   "btf": 1819,
    "resources": {
     "water": {
      "d": 1,
@@ -266,11 +265,11 @@
    }
   },
   "SEWAGE": {
-   "btf": 3092,
+   "btf": 1820,
    "resources": {
     "usagewater": {
      "d": 1,
-     "src": "table"
+     "src": "measure"
     }
    }
   },

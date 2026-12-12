@@ -541,7 +541,7 @@ md.push("");
 md.push("## $PRODUCTION / $CONSUMPTION, которые не считаются потоками", "");
 md.push(
   `Ресурсы ${[...NON_FLOW_RESOURCES].join(", ")} не попадают в production/consumption и сохранены в raw: ` +
-    "eletric — для него в SPEC нет поля (QUESTIONS.md, Q-16), vehicles — упаковка в контейнер (Q-21).",
+    "eletric — для него в SPEC нет поля (notes/QUESTIONS.md, Q-16), vehicles — упаковка в контейнер (Q-21).",
   "",
 );
 md.push("| id | kind | токен | значение |", "|---|---|---|---:|");
@@ -564,7 +564,7 @@ md.push(`Из ${RESOURCE_TABLE}; всё, что не перечислено ни
 md.push(resources.filter(([, r]) => r.unit !== "t").map(([id, r]) => `- ${id}: ${r.unit}`).join("\n"), "");
 
 md.push("## Неизвестные токены", "");
-md.push("Ключи, которых нет в таблице «Токены и поля» SPEC.md. Попадают в raw.", "");
+md.push("Ключи, которых нет в таблице «Токены и поля» notes/SPEC.md. Попадают в raw.", "");
 md.push("| токен | файлов | вхождений | пример |", "|---|---:|---:|---|");
 for (const [k, u] of [...unknown].sort((a, b) => b[1].files - a[1].files || byKey([a[0], 0], [b[0], 0]))) {
   md.push(`| ${k} | ${u.files} | ${u.uses} | ${u.example} |`);

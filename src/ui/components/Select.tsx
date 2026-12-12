@@ -23,6 +23,8 @@ export interface SelectOption {
   side?: ComponentChildren;
   /** Подсказка пункта (id здания). */
   title?: string;
+  /** Серый пункт: выбран, но недоступен (здание выключенного DLC); выбор остаётся, метка — в badges. */
+  muted?: boolean;
   /** Карточка с характеристиками: показывается рядом со списком (на узком экране — под ним) для пункта под курсором или стрелкой. */
   detail?: ComponentChildren;
 }
@@ -331,7 +333,7 @@ export function Select({ options: all, value, label, onPick, children, class: cl
                   id={`${uid}-${o.id}`}
                   role="option"
                   aria-selected={o.id === value}
-                  class={o.id === active ? "sel-opt active" : "sel-opt"}
+                  class={(o.id === active ? "sel-opt active" : "sel-opt") + (o.muted ? " sel-muted" : "")}
                   title={o.title}
                   onPointerMove={() => setActive(o.id)}
                   onClick={() => pick(o.id)}

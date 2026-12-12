@@ -5,7 +5,7 @@ import { useId, useState } from "preact/hooks";
 import { fill, type Dict } from "../../i18n";
 import { addGroup, addType, removeGroup, setGroup, setRest, type DepositRowView, type DepositsInput, type DepositsView } from "../deposits";
 import type { BuildingCard, PickSide } from "../viewModel";
-import { SourceBadges } from "./Badges";
+import { NeedsDlcBadge, SourceBadges } from "./Badges";
 import { BuildingCardView } from "./Cards";
 import { PickSideView } from "./ProducerSelect";
 import { Tip } from "./HoverCard";
@@ -35,7 +35,7 @@ function DepositRow({ t, row, general, expanded, onToggle, onChange }: {
   const id = useId();
   const groups = row.input.groups;
   return (
-    <li class={row.inChain ? "dep-type" : "dep-type dep-outside"}>
+    <li class={(row.inChain ? "dep-type" : "dep-type dep-outside") + (row.needsDlc ? " dep-needs-dlc" : "")}>
       {/* Вторая строка: значок работников и число (2.2c, итерация 3: не « · N раб.» в названии), затем залежи. */}
       <div class="dep-row">
         <button type="button" class="dep-head" aria-expanded={expanded} aria-controls={`${id}-body`} title={row.title} onClick={onToggle}>
@@ -44,6 +44,7 @@ function DepositRow({ t, row, general, expanded, onToggle, onChange }: {
             <span class="dep-name">
               {row.name}
               <SourceBadges t={t} dlc={row.dlc} horse={row.horse} compact />
+              {row.needsDlc && <NeedsDlcBadge t={t} dlc={row.needsDlc} />}
               {!row.inChain && <span class="badge badge-muted">{t.depositsOutside}</span>}
             </span>
             <span class="dep-summary">

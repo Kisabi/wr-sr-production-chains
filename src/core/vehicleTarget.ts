@@ -1,6 +1,7 @@
 // Цель-техника (SPEC, «Цель-техника в цепочке»): разбор целей «модель × N за период» по каталогу vehicles.json в спрос,
 // который понимает расчёт цепочки (ChainInput.vehicles), и копия данных с расходом линий (withLineFlows).
 // Чистые функции без DOM и fs. Каталог в calculateChain не передаётся: ядро цепочек получает уже разобранный спрос.
+import { vehicleSrcDlc, type DlcId } from "./dlc";
 import type { Building, GameData, LineKind } from "./types";
 import { vehicleCost, type CostModel, type CostUnit, type Traction } from "./vehicleCost";
 import { LINE_KINDS, lineKindOfGroup, linePace, lineResourceId, type LineKindInfo, type LineRecord, type LineWasteModel } from "./vehicleLine";
@@ -42,6 +43,8 @@ export interface VehicleCatalogModel {
   group: string;
   traction: Traction | null;
   units: CostUnit[];
+  /** Источник модели (vanilla, cwc, dlc3, dlc5): по нему цель проверяется на включённые DLC (VehicleDemand.dlc). Нет — без DLC. */
+  src?: string;
   /** ok — считается; unverified — «не считается» (причины в reasons). */
   status: "ok" | "unverified";
   reasons?: string[];
@@ -73,6 +76,8 @@ export interface VehicleDemand {
   workDays: number;
   /** Расход на штуку по ресурсам, т, сырые числа vehicleCost. */
   resources: Record<string, number>;
+  /** DLC модели (dlc3 / dlc5); нет — vanilla, cwc или источник не известен. Выключенный DLC: цель считается, расчёт добавляет предупреждение dlcRequired. */
+  dlc?: DlcId;
 }
 
 /**
@@ -137,7 +142,8 @@ export function resolveVehicleTargets(catalog: VehicleCatalog, targets: readonly
     }
     const resources: Record<string, number> = {};
     for (const [r, x] of Object.entries(cost.resources)) if (x !== undefined) resources[r] = x;
-    demands.push({ model: v.id, unitsPerDay: t.unitsPerDay, line, workDays: cost.workDays, resources });
+    const dlc = vehicleSrcDlc(v.src);
+    demands.push({ model: v.id, unitsPerDay: t.unitsPerDay, line, workDays: cost.workDays, resources, ...(dlc ? { dlc } : {}) });
   }
   return { demands, errors };
 }

@@ -92,9 +92,9 @@ describe.skipIf(!existsSync(FILE) || !existsSync(DATA))("vehicles.json ↔ data.
     expect(empty).toEqual(["cablewayCabins", "cablewayCars"]);
   });
 
-  it("группа — вкладки (вида линии) модели; исключение — дорожные с $TRAINBOX в «Путеукладчике» (S-100)", () => {
-    for (const v of veh.vehicles) for (const c of v.cats) if (!(v.type === "ROAD" && c === "trackBuilder")) expect(CAT_LINE[c], v.id).toBe(lineKindOfGroup(veh.lineKinds, v.group));
-    expect(veh.vehicles.filter((v) => v.type === "ROAD" && v.cats.includes("trackBuilder")).map((v) => v.id)).toEqual([
+  it("группа — вкладки (вида линии) модели; дорожные с $TRAINBOX — «Разобрано» (замер 2026-12-12)", () => {
+    for (const v of veh.vehicles) for (const c of v.cats) expect(CAT_LINE[c], v.id).toBe(lineKindOfGroup(veh.lineKinds, v.group));
+    expect(veh.vehicles.filter((v) => v.cats.includes("disassembled")).map((v) => v.id)).toEqual([
       "dlc3:russian_service_br_short_dis",
       "dlc3:russian_service_dis",
       "vanilla:service_trainset_agmu",
@@ -102,9 +102,10 @@ describe.skipIf(!existsSync(FILE) || !existsSync(DATA))("vehicles.json ↔ data.
     ]);
   });
 
-  it("троллейбусов 26 (ROAD + частица train_eletric, все — bust_*)", () => {
+  it("троллейбусов 29 (ROAD + частица train_eletric / train_eletric в JOINT, все — bust_*; ЗиУ-10, Шкд-15Т, Фи-2472 — с JOINT)", () => {
     const tb = veh.vehicles.filter((v) => v.cats.includes("trolleybus"));
-    expect(tb).toHaveLength(26);
+    expect(tb).toHaveLength(29);
+    expect(veh.vehicles.filter((v) => v.cats.includes("bus")).some((v) => /^bust_/.test(v.id.split(":")[1]!))).toBe(false);
     for (const v of tb) expect(v.id.split(":")[1], v.id).toMatch(/^bust_/i);
   });
 });

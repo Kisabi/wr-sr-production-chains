@@ -1,4 +1,4 @@
-// Форматирование чисел. ПРЕДВАРИТЕЛЬНЫЕ правила (M4), будут внесены в SPEC.md:
+// Форматирование чисел. ПРЕДВАРИТЕЛЬНЫЕ правила (M4), будут внесены в notes/SPEC.md:
 // тонны, n, вода, МВт — 2 знака; МВт·ч — 1 знак; рабочие и количество зданий — целые;
 // разделители по языку; ноль в колонках электричества — «—».
 import { DAYS_PER_MONTH, DAYS_PER_YEAR } from "../core";
@@ -27,11 +27,22 @@ export function formatNumber(v: number, digits: number, lang: Lang): string {
 
 export const formatTons = (v: number, lang: Lang) => formatNumber(v, 2, lang);
 /**
- * Тонны груза и вместимости, как в игре: ≥ 10 т — целое (дробь отброшена: 69, 19 при 19,8), < 10 т — всегда один знак после запятой,
- * в том числе «,0»: «5,0», «2,5», «9,9». Аргумент уже в округлении игры (cargoTons); здесь только запись.
+ * Тонны, как в игре (замеры Multicar M21 и Ан-22, 2026-12-12): ≥ 10 т — целое (дробь отброшена: 69, 19 при 19,8); от 1 до 10 — один знак,
+ * в том числе «,0»: «5,0», «2,5», «9,9»; < 1 — два знака: «0,90», «0,50»; если два знака дают «0,00» — до первой значащей цифры («0,004»).
+ * Аргумент уже в округлении игры (cargoTons); здесь только запись.
  */
 export function formatGameTons(v: number, lang: Lang): string {
-  return v >= 10 - 1e-9 ? formatNumber(Math.floor(v + 1e-9), 0, lang) : formatNumber(v, 1, lang);
+  if (v >= 10 - 1e-9) return formatNumber(Math.floor(v + 1e-9), 0, lang);
+  if (v >= 1 - 1e-9) {
+    const r = Math.round(v * 10) / 10;
+    return r >= 10 ? formatNumber(10, 0, lang) : formatNumber(r, 1, lang);
+  }
+  if (!(v > 0)) return formatNumber(0, 1, lang);
+  const r2 = Math.round(v * 100) / 100;
+  if (r2 >= 1) return formatNumber(1, 1, lang);
+  // Два знака дали бы «0,00» — до первой значащей цифры («0,004»).
+  if (r2 === 0) return formatSignificant(v, 1, lang);
+  return formatNumber(r2, 2, lang);
 }
 /** Мусор, т/день: ноль → «—»; 0 < x < 0,005 (округлилось бы в «0,00») → «< 0,01». */
 export const formatWasteTons = (v: number, lang: Lang) => (!(v > 0) ? DASH : v < 0.005 ? `< ${formatNumber(0.01, 2, lang)}` : formatTons(v, lang));

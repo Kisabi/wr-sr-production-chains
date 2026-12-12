@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "preact/hooks";
 import { fill, type Dict, type Lang } from "../../i18n";
 import type { TargetMode, VehicleCostView } from "../storage";
 import { MAX_TARGETS, MAX_VEHICLE_TARGETS, MIN_TARGETS, targetRaw, type TargetInput } from "../targets";
-import type { VehicleTargetMode } from "../../core";
+import type { DlcId, VehicleTargetMode } from "../../core";
 import { MAX_FACTORY_MODELS } from "../../core";
 import type { FactorySlotView, FactoryView, VehicleRowView } from "../vehicleRows";
 import type { VehicleCard } from "../vehicleCard";
@@ -53,6 +53,8 @@ export interface TargetRowView {
   total?: string;
   /** «цепочке нужно больше цели: X»: у цели с «покрывает нужды цепочки», когда внутренний спрос больше цели. */
   needMore?: string;
+  /** Цель ввозится, потому что её DLC выключен: флажок «Покрывает нужды» неактивен, текст — подсказка (S-111). */
+  coversDlc?: string;
 }
 
 interface Props {
@@ -100,7 +102,7 @@ export interface VehicleTargetsProps {
    * Окно выбора модели: пункты (null — каталог ещё не загружен), текст вместо списка («Загрузка…» или ошибка), язык,
    * карточка модели по id (null — модели нет).
    */
-  picker: { items: PickerItem[] | null; empty: string; lang: Lang; card: (id: string) => VehicleCard | null; catName?: (id: string) => string; costView?: VehicleCostView; onCostView?: (v: VehicleCostView) => void; sort?: { field: PickerSort; dir: SortDir }; onSort?: (s: { field: PickerSort; dir: SortDir }) => void };
+  picker: { items: PickerItem[] | null; empty: string; lang: Lang; card: (id: string) => VehicleCard | null; catName?: (id: string) => string; costView?: VehicleCostView; onCostView?: (v: VehicleCostView) => void; sort?: { field: PickerSort; dir: SortDir }; onSort?: (s: { field: PickerSort; dir: SortDir }) => void; dlcs?: readonly DlcId[] };
   /** Открыто окно выбора модели: каталог нужен — начать загрузку vehicles.json, если её ещё не было. */
   onRequest: () => void;
   onAmount: (key: number, value: string) => void;
@@ -254,7 +256,7 @@ function TargetRow(p: {
       </div>
       <small id={`${id}-hint`} class="target-hint">{row.hint}</small>
       {p.onCovers && (
-        <SettingSwitch compact label={t.targetCovers} hint={t.targetCoversHint} checked={row.input.coversChain === true} onChange={p.onCovers} />
+        <SettingSwitch compact label={t.targetCovers} hint={row.coversDlc ?? t.targetCoversHint} checked={row.input.coversChain === true} disabled={row.coversDlc !== undefined} onChange={p.onCovers} />
       )}
       {row.needMore && <small class="target-hint target-covers-more">{row.needMore}</small>}
       {row.producer && (
@@ -749,6 +751,7 @@ export function InputPanel(p: Props) {
           {...(veh.picker.onCostView ? { onCostView: veh.picker.onCostView } : {})}
           {...(veh.picker.sort ? { sort: veh.picker.sort } : {})}
           {...(veh.picker.onSort ? { onSort: veh.picker.onSort } : {})}
+          {...(veh.picker.dlcs ? { dlcs: veh.picker.dlcs } : {})}
           returnFocusTo={{ current: picker.ret }}
           onPick={(m) => {
             if (slotMode && pickerRow) {

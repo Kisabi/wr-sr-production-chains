@@ -6,7 +6,7 @@ import { TABS, type Tab } from "../storage";
 import { visibleWasteRows, type BuildingRow, type Cell, type NotCounted, type ResourceRow, type SkipInfo, type ViewModel, type WarningItem, type WasteAmountView, type WasteBar, type WasteView } from "../viewModel";
 import { nextAutoIcon, TableWrap, type FitInfo } from "./TableWrap";
 import { BuildingCardView, SkipCardView } from "./Cards";
-import { HoverCard, Tip } from "./HoverCard";
+import { HoverCard, InfoTip, Tip } from "./HoverCard";
 import { EMPTY_NUM, NumText } from "./NumText";
 
 export { NumText };
@@ -964,13 +964,12 @@ function StatsButton({ t, r, mode, title }: { t: Dict; r: ResourceRow; mode: Mod
   );
 }
 
-/** Бейдж источника «Уже есть» внутри подписи (без своей подсказки: текст — в подсказке подписи). */
-function SrcChip({ t, src }: { t: Dict; src: "stats" | "manual" }) {
-  return <span class="src-chip">{src === "stats" ? t.resSrcStats : t.resSrcManual}</span>;
+/** Значок источника «Уже есть» рядом с числом (S-89): «с» — статистика, «р» — ручной ввод; расшифровка — в title и aria-label. */
+export function SrcMark({ t, src }: { t: Dict; src: "stats" | "manual" }) {
+  const text = src === "stats" ? t.resSrcStats : t.resSrcManual;
+  const label = `${text}: ${src === "stats" ? t.resSrcStatsHint : t.resSrcManualHint}`;
+  return <span class={`src-mark src-mark-${src}`} role="img" title={label} aria-label={label}>{src === "stats" ? t.resSrcStatsMark : t.resSrcManualMark}</span>;
 }
-
-/** Знаков в подписи вместе с бейджем источника, до которых они влезают в одну строку колонки; больше — бейдж уходит в подсказку. */
-const CAP_CHARS = 26;
 
 /**
  * Ячейка «Уже есть»: число; под ним одна подпись — «своб. X · взято Y» (с бейджем источника, если влезает), «всё своё» у режима
@@ -988,13 +987,17 @@ function ExistingCellView({ t, r, mode, unit }: { t: Dict; r: ResourceRow; mode?
   const srcText = e.src === "stats" ? t.resSrcStats : t.resSrcManual;
   const srcHint = e.src === "stats" ? t.resSrcStatsHint : t.resSrcManualHint;
   const tip = [e.all ? t.resAllHint : (e.sub ?? ""), ...(!e.all && r.branchOff ? [t.resAllHint] : []), `${srcText}: ${srcHint}`].filter((x) => x !== "");
-  const main = e.all ? <span class="branch-off">{t.resAllLabel}</span> : <NumText text={withUnit(e.used, unit)} />;
+  const main = (
+    <>
+      {e.all ? <span class="branch-off">{t.resAllLabel}</span> : <NumText text={withUnit(e.used, unit)} />}
+      <SrcMark t={t} src={e.src} />
+    </>
+  );
   const label = `${e.all ? t.resAllLabel : withUnit(e.used, unit)}. ${tip.join(" ")}`;
   const shortSub = e.all ? "" : (e.subShort ?? e.sub ?? "");
-  const showChip = shortSub === "" || shortSub.length + srcText.length + 1 <= CAP_CHARS;
   let caption: ComponentChildren;
   if (r.statsValue !== undefined && mode) caption = <StatsButton t={t} r={r} mode={mode} title={`${tip.join(" ")} ${fill(t.resFromStatsHint, { value: r.statsValue })}`} />;
-  else caption = <>{showChip && <SrcChip t={t} src={e.src} />}{shortSub !== "" && <span class="num">{shortSub}</span>}</>;
+  else caption = shortSub !== "" ? <span class="num">{shortSub}</span> : undefined;
   // Ручная запись, остаток в статистике: подпись — кнопка, число с подсказкой (полный текст) рядом.
   if (r.statsValue !== undefined && mode) {
     return (
@@ -1003,6 +1006,14 @@ function ExistingCellView({ t, r, mode, unit }: { t: Dict; r: ResourceRow; mode?
           <Tip class="res-cell-main res-main-tip" text={tip} label={label} focusable={false}>{main}</Tip>
           <span class="res-cap">{caption}</span>
         </div>
+      </td>
+    );
+  }
+  if (caption === undefined) {
+    // Подписи нет: полный текст — в подсказке числа.
+    return (
+      <td class="num res-existing">
+        <Tip class="res-cell-main res-main-tip" text={tip} label={label} focusable={false}>{main}</Tip>
       </td>
     );
   }
@@ -1064,9 +1075,10 @@ function BalanceLegend({ t }: { t: Dict }) {
 }
 
 /** «Покрывает нужды цепочки» у цели: колонка «Режим» строки цели (то же поле, что флажок в карточке цели на панели). */
-function CoversSwitch({ t, name, on, onChange }: { t: Dict; name: string; on: boolean; onChange: (on: boolean) => void }) {
+function CoversSwitch({ t, name, on, off, onChange }: { t: Dict; name: string; on: boolean; off?: string; onChange: (on: boolean) => void }) {
+  const hint = off ?? t.targetCoversHint;
   return (
-    <MiniSwitch label={t.resCoversShort} title={`${t.targetCovers}. ${t.targetCoversHint}`} ariaLabel={`${name}: ${t.targetCovers}. ${t.targetCoversHint}`} checked={on} onChange={onChange} />
+    <MiniSwitch label={t.resCoversShort} title={`${t.targetCovers}. ${hint}`} ariaLabel={`${name}: ${t.targetCovers}. ${hint}`} checked={on} disabled={off !== undefined} onChange={onChange} />
   );
 }
 
@@ -1104,8 +1116,8 @@ export function ResourcesTab({ t, rows, mode, stats, settingsHref }: { t: Dict; 
     <div class="resources">
       {stats ? (
         <div class="stats-bar">
-          <span class="muted">{stats.text}</span>
-          {stats.short && <span class="dep-note">{stats.short}</span>}
+          <span class="muted stats-text" title={stats.text}>{stats.text}</span>
+          {stats.short && <InfoTip text={stats.short} label={t.statsShortLabel} />}
           <label class="switch" title={t.statsAutofillHint}>
             <input type="checkbox" role="switch" checked={stats.autofill} aria-describedby={`${uid}-af`} onChange={(e) => stats.onAutofill((e.currentTarget as HTMLInputElement).checked)} />
             <span class="switch-track" aria-hidden="true" />
@@ -1162,6 +1174,11 @@ export function ResourcesTab({ t, rows, mode, stats, settingsHref }: { t: Dict; 
                       <th scope="rowgroup" colSpan={cols}>
                         {r.group === "outside" ? <Tip text={t.resGroupOutsideHint}>{groupTitle[r.group]}</Tip> : groupTitle[r.group]}
                         {gu && <span class="unit"> · {gu}</span>}
+                        {r.group === "outside" && mode?.onResetOutside && (
+                          <button type="button" class="btn btn-sm res-reset-outside" onClick={() => mode.onResetOutside!(rows.filter((x) => x.group === "outside").map((x) => x.resource))}>
+                            {t.resResetOutside}
+                          </button>
+                        )}
                       </th>
                     </tr>
                   )}
@@ -1187,7 +1204,7 @@ export function ResourcesTab({ t, rows, mode, stats, settingsHref }: { t: Dict; 
                     </td>
                     <td class="num"><NumText text={withUnit(r.surplus, u)} /></td>
                     <td class="res-mode">
-                      {mode && r.goal && mode.onCovers && <CoversSwitch t={t} name={r.name} on={mode.covers?.has(r.resource) === true} onChange={(on) => mode.onCovers!(r.resource, on)} />}
+                      {mode && r.goal && mode.onCovers && <CoversSwitch t={t} name={r.name} on={mode.covers?.has(r.resource) === true} off={mode.coversDlc?.get(r.resource)} onChange={(on) => mode.onCovers!(r.resource, on)} />}
                       {mode && !r.goal && <ModeButton t={t} actions={mode} resource={r.resource} name={r.name} icon={r.icon} unit={r.unit} labeled branchOff={r.branchOff} />}
                     </td>
                   </tr>

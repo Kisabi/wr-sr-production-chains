@@ -1,5 +1,5 @@
 // Единый выпадающий список (Select), стабильная раскладка таблицы и плитки сводки — на уровне разметки и CSS.
-// Измерения в реальном браузере (getBoundingClientRect до/после переключения) описаны в SPEC.md, «Отображение».
+// Измерения в реальном браузере (getBoundingClientRect до/после переключения) описаны в notes/SPEC.md, «Отображение».
 import { readFileSync } from "node:fs";
 import { render } from "preact-render-to-string";
 import { describe, expect, it } from "vitest";

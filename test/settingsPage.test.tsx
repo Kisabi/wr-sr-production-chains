@@ -106,7 +106,7 @@ describe("страница целиком", () => {
     <Settings
       t={ru} year={1960} water={s.water} onWater={noop} table={s.table} onTable={noop}
       machineRows={machineSettingsRows(data, {}, "ru")} producers={producerChoices(data, s, opts, "ru", undefined, true)}
-      producerMode={s.producerMode} onProducerMode={noop} modsInAuto={false} onModsInAuto={noop} horseInAuto={false} onHorseInAuto={noop}
+      producerMode={s.producerMode} onProducerMode={noop} modsInAuto={false} onModsInAuto={noop} horseInAuto={false} onHorseInAuto={noop} dlcs={["dlc3", "dlc5"]} onDlc={noop}
       changed={false} onMachine={noop} onProducer={noop} onClearProducer={noop} onReset={noop}
       mods={{ mods: [], notPersistent: false, loading: false, onEntries: noop, onFiles: noop, onToggle: noop, onRemove: noop }}
       stats={{ view: null, loading: false, autofill: true, onAutofill: noop, onFile: noop, onForget: noop }}

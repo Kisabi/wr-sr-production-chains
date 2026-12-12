@@ -1,4 +1,4 @@
-// Эталонные тесты из SPEC.md, раздел «Эталонные тесты»: год 2053, одно здание, полный штат.
+// Эталонные тесты из notes/SPEC.md, раздел «Эталонные тесты»: год 2053, одно здание, полный штат.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { defaultProducer, producersOf } from "../src/core/chain";

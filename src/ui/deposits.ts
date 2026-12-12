@@ -1,6 +1,6 @@
 // Залежи по шахтам на панели «Параметры»: состояние полей (строки, как ввёл пользователь), перевод в хранилище и в расчёт,
 // правка, сводка строки и разбивка для таблицы и карточек. Чистые функции, без DOM.
-import { depositProducer, outputWorkers, producersOf, professorsOf, usesDepositQuality, type Deposits, type GameData, type NodeDeposits } from "../core";
+import { buildingDlc, depositProducer, dlcEnabled, outputWorkers, producersOf, professorsOf, usesDepositQuality, type Deposits, type DlcId, type GameData, type NodeDeposits } from "../core";
 import { dicts, fill, type Lang } from "../i18n";
 import { formatInt, formatNumber, formatPercent, formatTons } from "./format";
 import { buildingLabels, type Dlc, isSelectable, resourceName, shortUnit } from "./names";
@@ -226,6 +226,8 @@ export interface DepositRowView {
   icon?: string;
   /** Шахта из текущей цепочки; false — задана вне цепочки (приглушена). */
   inChain: boolean;
+  /** Здание выключенного DLC с заданными залежами или выбранное в цепочке: строка серая, метка «Нужен DLC …» (S-79). */
+  needsDlc?: DlcId;
   /** Залежи заданы, но не используются: для ресурса выбрано другое здание. */
   unused?: string;
   /** Лесозаготовительная база (TYPE_MINE_WOOD): вывоз древесины лесовозами не моделируется — подсказка. */
@@ -267,6 +269,7 @@ export function depositsView(
   errors: Record<string, DepositErrors>,
   unused: Record<string, string>,
   lang: Lang,
+  dlcs?: readonly DlcId[],
 ): DepositsView {
   const t = dicts[lang];
   const labels = buildingLabels(data, lang);
@@ -277,6 +280,7 @@ export function depositsView(
     return {
       id, name: l.short, workers: formatInt(outputWorkers(b), lang), ...(professorsOf(b) > 0 ? { professors: formatInt(professorsOf(b), lang) } : {}), title: l.title, ...(l.dlc ? { dlc: l.dlc } : {}), ...(l.horse ? { horse: true } : {}), ...(b.icon ? { icon: b.icon } : {}),
       inChain,
+      ...(!dlcEnabled(buildingDlc(b), dlcs) ? { needsDlc: buildingDlc(b)! } : {}),
       ...(r !== undefined ? { unused: fill(t.depositsUnused, { resource: resourceName(data, r, lang) }) } : {}),
       ...(b.typeToken === "TYPE_MINE_WOOD" ? { forestry: t.depositsForestry } : {}),
       summary: depositSummary(input[id], general, lang),
@@ -292,7 +296,8 @@ export function depositsView(
   ];
   const listed = new Set(rows.map((r) => r.id));
   const addOptions = Object.values(data.buildings)
-    .filter((b) => usesDepositQuality(b) && isSelectable(b) && !listed.has(b.id))
+    // Шахты выключенных DLC в «Добавить шахту…» скрыты; уже заданные остаются строками (серыми, с меткой «Нужен DLC …»).
+    .filter((b) => usesDepositQuality(b) && isSelectable(b) && !listed.has(b.id) && dlcEnabled(buildingDlc(b), dlcs))
     .map((b): DepositMineOption => {
       const l = labels[b.id]!;
       // Название без « · N раб.»: работники показаны справа в пункте списка (2.2c).

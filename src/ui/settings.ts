@@ -1,6 +1,9 @@
 // Раздел «Настройки»: вода, техника карьеров и производитель по умолчанию. Хранение — localStorage (settings.v1).
 import {
   autoOf,
+  buildingDlc,
+  DLC_IDS,
+  dlcEnabled,
   buildingFlows,
   DEFAULT_WELL_QUALITY,
   buildingOutput,
@@ -13,6 +16,7 @@ import {
   outputWorkers,
   workshopItemId,
   type Building,
+  type DlcId,
   type GameData,
   type MachineChoice,
   type ProducerMode,
@@ -41,6 +45,11 @@ export interface Settings {
   modsInAuto: boolean;
   /** «Гужевые здания в автовыборе»: по умолчанию выкл. — гужевые здания берутся только явным выбором (ChainInput.horseInAuto). */
   horseInAuto: boolean;
+  /**
+   * «Какие DLC есть» (S-79): включённые DLC; по умолчанию оба. Здания и модели выключенных DLC скрыты из списков и не берутся автовыбором
+   * (ChainInput.dlcs); явный выбор на них остаётся с предупреждением. Глобальная настройка: сохранённые цепочки её не хранят.
+   */
+  dlcs: DlcId[];
 }
 
 export const PRODUCER_MODES: readonly ProducerMode[] = ["fixed", "minWorkers"];
@@ -68,9 +77,14 @@ export interface WaterSettings {
 export const defaultWater = (): WaterSettings => ({ quality: Math.round(DEFAULT_WELL_QUALITY * 100) });
 export const DEFAULT_MODS_IN_AUTO = false;
 export const DEFAULT_HORSE_IN_AUTO = false;
+/** Все DLC включены (старые сохранения читаются так же). */
+export const defaultDlcs = (): DlcId[] => [...DLC_IDS];
 export const emptySettings = (): Settings => ({
-  machines: {}, recipe: {}, water: defaultWater(), table: defaultTable(), producerMode: DEFAULT_PRODUCER_MODE, modsInAuto: DEFAULT_MODS_IN_AUTO, horseInAuto: DEFAULT_HORSE_IN_AUTO,
+  machines: {}, recipe: {}, water: defaultWater(), table: defaultTable(), producerMode: DEFAULT_PRODUCER_MODE, modsInAuto: DEFAULT_MODS_IN_AUTO, horseInAuto: DEFAULT_HORSE_IN_AUTO, dlcs: defaultDlcs(),
 });
+
+/** Включить или выключить DLC; порядок списка — как в DLC_IDS. */
+export const setDlc = (s: Settings, dlc: DlcId, on: boolean): Settings => ({ ...s, dlcs: DLC_IDS.filter((d) => (d === dlc ? on : s.dlcs.includes(d))) });
 
 export const isWaterQuality = (v: number): boolean => Number.isFinite(v) && v >= 0 && v <= 100;
 
@@ -95,7 +109,8 @@ export function settingsChanged(s: Settings): boolean {
     s.table.detail !== defaultTable().detail ||
     s.producerMode !== DEFAULT_PRODUCER_MODE ||
     s.modsInAuto !== DEFAULT_MODS_IN_AUTO ||
-    s.horseInAuto !== DEFAULT_HORSE_IN_AUTO
+    s.horseInAuto !== DEFAULT_HORSE_IN_AUTO ||
+    DLC_IDS.some((d) => !s.dlcs.includes(d))
   );
 }
 
@@ -129,7 +144,9 @@ export function parseSettings(raw: string | null): Settings {
   const modsInAuto = typeof s.modsInAuto === "boolean" ? s.modsInAuto : DEFAULT_MODS_IN_AUTO;
   // Гужевые здания в автовыборе: нет поля или не boolean (старые settings.v1) → выкл.
   const horseInAuto = typeof s.horseInAuto === "boolean" ? s.horseInAuto : DEFAULT_HORSE_IN_AUTO;
-  return { machines: machines as Record<string, MachineChoice>, recipe: recipe as Record<string, string>, water, table, producerMode, modsInAuto, horseInAuto };
+  // DLC: нет поля (старые settings.v1) или не список → все включены; в списке остаются только известные DLC.
+  const dlcs = Array.isArray(s.dlcs) ? DLC_IDS.filter((d) => (s.dlcs as unknown[]).includes(d)) : defaultDlcs();
+  return { machines: machines as Record<string, MachineChoice>, recipe: recipe as Record<string, string>, water, table, producerMode, modsInAuto, horseInAuto, dlcs };
 }
 
 /**
@@ -261,6 +278,8 @@ export interface ProducerOption {
   isDefault: boolean;
   /** Здание мода: в конце блока, с меткой «мод». */
   mod: boolean;
+  /** Здание выключенного DLC, но выбрано: остаётся в списке серым с меткой «Нужен DLC …» (выбор не теряется). */
+  needsDlc?: DlcId;
   /** Строка «Мод: <ITEM_NAME> (<ITEM_ID>)». */
   modLine?: string;
   /** Карточка здания (общая, как в выборе шахты): по раскрытию строки и рядом со списком. */
@@ -327,9 +346,10 @@ export function producerChoices(
   for (const resource of Object.keys(data.resources)) {
     // Трудодни линий (line:*) — строки «Трудодни: <линия>» с выбором vanilla / ES (S-75, этап 5); у сухого дока выбора нет —
     // строка только в «Все ресурсы». Это список производителей, не выбор ресурса: isLineResource здесь не фильтрует.
-    const producers = producersOf(data, resource);
-    // Выбор «в ожидании» держит строку, даже если производитель теперь один: снять выбор можно только здесь.
+    // Здания выключенных DLC скрыты; выбранное остаётся (серым, с меткой «Нужен DLC …»).
     const wanted = s.recipe[resource];
+    const producers = producersOf(data, resource).filter((b) => dlcEnabled(buildingDlc(b), s.dlcs) || b.id === wanted);
+    // Выбор «в ожидании» держит строку, даже если производитель теперь один: снять выбор можно только здесь.
     const pendingId = wanted !== undefined && isPendingMod(data, wanted) ? wanted : undefined;
     if (producers.length === 0 || (producers.length < 2 && !all && !pendingId)) continue;
     const def = defaultProducer(producers, resource, (b) => buildingOutput(data, b, resource, { ...opts, machines: s.machines }), autoOf(s))?.id;
@@ -345,6 +365,7 @@ export function producerChoices(
         outputs: [...f.outputs].map(([r, v]) => chip(r, v)),
         isDefault: !auto && b.id === def,
         mod: isWorkshopBuilding(b),
+        ...(!dlcEnabled(buildingDlc(b), s.dlcs) ? { needsDlc: buildingDlc(b)! } : {}),
         ...(b.source.kind === "workshop" ? { modLine: fill(t.cardMod, { name: b.source.itemName ?? "", id: b.source.workshopId ?? "" }) } : {}),
         card: buildingCard(data, b.id, undefined, flow, lang),
         side: pickSide(data, b.id, resource, flow, lang),

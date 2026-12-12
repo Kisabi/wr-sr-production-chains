@@ -3,7 +3,7 @@
 // Логика фильтров и клавиатуры — чистые функции vehiclePicker.ts; здесь — разметка, фокус и обработчики.
 import { createPortal } from "preact/compat";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { LineKind } from "../../core";
+import type { DlcId, LineKind } from "../../core";
 import { fill, type Dict, type Lang } from "../../i18n";
 import { captureFocus, trapTab } from "../chainsView";
 import { dlcName } from "../names";
@@ -48,6 +48,8 @@ export interface VehiclePickerProps {
   onSort?: (s: { field: PickerSort; dir: SortDir }) => void;
   /** Ряд завода (итерация 3, п. 4): вкладка закреплена за видом линии ряда, остальные недоступны с пояснением; null — вида ещё нет. */
   lockKind?: LineKind | null;
+  /** Включённые DLC: модели выключенных не показываются (filterPicker). */
+  dlcs?: readonly DlcId[];
   /** Модели, уже стоящие в ряду: в списке помечены и недоступны. */
   taken?: ReadonlySet<string>;
   /** Подпись кнопки выбора вместо «Добавить в цели» / «Заменить» («Добавить в ряд»). */
@@ -92,8 +94,8 @@ export function VehiclePicker(p: VehiclePickerProps) {
 
   const catName = (id: string) => (id === CAT_ALL ? t.vehKindAll : (p.catName?.(id) ?? id));
   const view = useMemo(
-    () => filterPicker(items ?? [], { tab, cat, query, year: onlyYear ? p.year : null, sort, dir: sortState.dir, lang, catName }),
-    [items, tab, cat, query, onlyYear, p.year, sort, sortState.dir, lang],
+    () => filterPicker(items ?? [], { tab, cat, query, year: onlyYear ? p.year : null, sort, dir: sortState.dir, lang, catName, dlcs: p.dlcs }),
+    [items, tab, cat, query, onlyYear, p.year, sort, sortState.dir, lang, p.dlcs],
   );
   const list = view.list;
   const activeIndex = active === null ? -1 : list.findIndex((i) => i.id === active);
@@ -224,7 +226,7 @@ export function VehiclePicker(p: VehiclePickerProps) {
 
   const titleId = `${uid}-title`;
   const listId = `${uid}-list`;
-  const sortName: Record<PickerSort, string> = { name: t.vehSortName, cat: t.vehSortCat, from: t.vehSortFrom, to: t.vehSortTo, capacity: t.vehSortCapacity, power: t.vehSortPower, weight: t.vehSortWeight, speed: t.vehSortSpeed, workDays: t.vehSortWorkDays, perDay: t.vehSortPerDay };
+  const sortName: Record<PickerSort, string> = { name: t.vehSortName, cat: t.vehSortCat, from: t.vehSortFrom, to: t.vehSortTo, capacity: t.vehSortCapacity, power: t.vehSortPower, weight: t.vehSortWeight, speed: t.vehSortSpeed, length: t.vehSortLength, workDays: t.vehSortWorkDays, perDay: t.vehSortPerDay };
   const sortOptions = SORT_FIELDS.map((f) => ({ id: f, name: sortName[f] }));
   const replace = p.current !== undefined;
   const onlyYearLabel = fill(t.vehOnlyYear, { year: p.year ?? "…" });

@@ -37,7 +37,7 @@ npm run chain -- steel:2b 2053 --stats "…\media_soviet\save\<имя>\stats.ini
 npm run stats -- "…\media_soviet\save\<имя>\stats.ini"   # таблица статистики за 365 дней / save statistics table, last 365 days
 ```
 
-Нужен Node 22 (см. `.nvmrc`). / Node 22 required (see `.nvmrc`).
+Нужен Node 26.13.1 (см. `.nvmrc`). / Node 26.13.1 required (see `.nvmrc`).
 
 ## Обновление данных после патча / Updating data after a game patch
 

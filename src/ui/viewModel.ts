@@ -1,7 +1,9 @@
 // ChainResult → готовые к показу строки. Без DOM: используется сайтом и scripts/chain.ts.
 import {
+  buildingDlc,
   buildingFlows,
   buildingPower,
+  dlcEnabled,
   DRINKING_WATER,
   isLineResource,
   isWaterTreatment,
@@ -28,6 +30,7 @@ import {
   type ChainResult,
   type ChainWarning,
   type Deposits,
+  type DlcId,
   type ImportReason,
   type GameData,
   type MachineChoice,
@@ -36,9 +39,9 @@ import {
   type WasteComposition,
   type WasteShareKey,
 } from "../core";
-import { dicts, fill, type DictKey, type Lang } from "../i18n";
+import { dicts, fill, type Dict, type DictKey, type Lang } from "../i18n";
 import { DASH, formatBuildings, formatInt, formatMW, formatMWh, formatNumber, formatPercent, formatTons, formatTonsCompact, formatWasteTons, formatWastePercent, formatWater, formatWaterOrDash } from "./format";
-import { buildingLabels, type Dlc, isSelectable, perDayUnit, resourceName, shortUnit, vehicleName } from "./names";
+import { buildingLabels, dlcName, type Dlc, isSelectable, perDayUnit, resourceName, shortUnit, vehicleName } from "./names";
 import type { ResourceModes } from "./targets";
 import { buildingLevels } from "./levels";
 import { depositBreakdown, depositLines, type DepositLine } from "./deposits";
@@ -303,6 +306,8 @@ export interface ProducerPick {
   name: string;
   dlc?: Dlc;
   horse?: boolean;
+  /** Здание выключенного DLC, оставленное выбором: серый пункт с меткой «Нужен DLC …» (S-79). */
+  needsDlc?: DlcId;
   /** Переработка отходов: значок «♻». */
   recycling: boolean;
   /** id здания — подсказка. */
@@ -516,6 +521,7 @@ const IMPORT_REASON_KEY: Record<ImportReason, DictKey> = {
   noProducer: "importReasonNoProducer",
   cycle: "importReasonCycle",
   deposits: "importReasonDeposits",
+  dlc: "importReasonDlc",
 };
 
 const IMPORT_SHORT_KEY: Record<ImportReason, DictKey> = {
@@ -523,7 +529,13 @@ const IMPORT_SHORT_KEY: Record<ImportReason, DictKey> = {
   noProducer: "importShortNoProducer",
   cycle: "importShortCycle",
   deposits: "importShortDeposits",
+  dlc: "importShortDlc",
 };
+
+/** Подпись причины импорта; «нужен DLC <название>» — с названием DLC (S-113). */
+function importText(t: Dict, x: { reason: ImportReason; dlc?: DlcId }, kind: "reason" | "short"): string {
+  return fill(t[(kind === "reason" ? IMPORT_REASON_KEY : IMPORT_SHORT_KEY)[x.reason]], { dlc: x.dlc ? dlcName(t, x.dlc) : "" });
+}
 
 const WARNING_KEY: Record<string, DictKey> = {
   cycle: "warnCycle",
@@ -534,6 +546,8 @@ const WARNING_KEY: Record<string, DictKey> = {
   lowWaterQuality: "warnLowWaterQuality",
   waterNotConverged: "warnWaterNotConverged",
   treatmentNotNeeded: "warnTreatmentNotNeeded",
+  dlcRequired: "warnDlcRequired",
+  coversCycle: "warnCoversCycle",
 };
 
 type RowLabel = Pick<BuildingRow, "id" | "name" | "dlc" | "title" | "icon">;
@@ -559,6 +573,8 @@ export interface ViewOptions {
   pending?: { recipe: Record<string, string>; name: (id: string) => string };
   /** Модели целей-техники (название, иконка, период цели) — для «Выпуска» линий; нет — название — id, период — месяц. */
   vehicles?: readonly VehicleShow[];
+  /** Включённые DLC (ChainInput.dlcs): списки производителей без зданий выключенных DLC; нет — все. */
+  dlcs?: readonly DlcId[];
 }
 
 export interface CardFlowOptions {
@@ -743,6 +759,16 @@ export function autoReason(pick: AutoPick, data: GameData, lang: Lang, resource?
   return fill(t.autoTitle, { demand, reason });
 }
 
+/** DLC линии того же вида, которую выключенный DLC убрал из выбора (при выбранной линии без DLC); нет такой — undefined. */
+function skippedDlcLine(data: GameData, resource: string, chosenId: string, dlcs?: readonly DlcId[]): DlcId | undefined {
+  if (dlcEnabled(buildingDlc(data.buildings[chosenId]!), dlcs) === false) return undefined;
+  for (const b of producersOf(data, resource)) {
+    const dlc = buildingDlc(b);
+    if (b.id !== chosenId && dlc !== undefined && !dlcEnabled(dlc, dlcs)) return dlc;
+  }
+  return undefined;
+}
+
 /** Видимые производители ресурса (и текущий, если он скрыт) — по названию; меньше двух → undefined. */
 function producerPicks(
   data: GameData,
@@ -752,8 +778,10 @@ function producerPicks(
   lang: Lang,
   machines?: Record<string, MachineChoice>,
   flow?: CardFlowOptions,
+  dlcs?: readonly DlcId[],
 ): ProducerPick[] | undefined {
-  const list = producersOf(data, resource, { includeObsolete: true }).filter((b) => isSelectable(b) || b.id === currentId);
+  // Здания выключенных DLC скрыты; выбранное (currentId) остаётся серым, с меткой «Нужен DLC …» (S-79).
+  const list = producersOf(data, resource, { includeObsolete: true }).filter((b) => (isSelectable(b) && dlcEnabled(buildingDlc(b), dlcs)) || b.id === currentId);
   if (list.length < 2) return undefined;
   return list
     .map((b): ProducerPick => {
@@ -763,6 +791,7 @@ function producerPicks(
       const icon = groups[0]?.card.icon;
       return {
         id: b.id, name: l.short, dlc: l.dlc, horse: l.horse, recycling: b.recycling === true, title: l.title, icon: b.icon, workers: staffText(b, lang),
+        ...(!dlcEnabled(buildingDlc(b), dlcs) ? { needsDlc: buildingDlc(b)! } : {}),
         ...(m?.noWorkers ? { machines: { count: m.count, name: groups.map((g) => (groups.length > 1 ? `${g.card.name} ×${g.count}` : g.card.name)).join(", "), ...(icon ? { icon } : {}) } } : {}),
         ...(flow ? { card: buildingCard(data, b.id, undefined, flow, lang) } : {}),
         side: pickSide(data, b.id, resource, flow, lang),
@@ -792,10 +821,11 @@ export function targetProducerView(
   machines?: Record<string, MachineChoice>,
   labels: ReturnType<typeof buildingLabels> = buildingLabels(data, lang),
   flow?: CardFlowOptions,
+  dlcs?: readonly DlcId[],
 ): TargetProducerView {
   const b = data.buildings[producerId];
   const l = labels[producerId] ?? { short: producerId, title: producerId };
-  const producers = producerPicks(data, resource, producerId, labels, lang, machines, flow);
+  const producers = producerPicks(data, resource, producerId, labels, lang, machines, flow, dlcs);
   return { id: producerId, name: l.short, title: l.title, ...(l.dlc ? { dlc: l.dlc } : {}), ...(l.horse ? { horse: true } : {}), recycling: b?.recycling === true, icon: b?.icon, ...(producers ? { producers } : {}) };
 }
 
@@ -813,8 +843,10 @@ export function toViewModel(result: ChainResult, data: GameData, lang: Lang, opt
     const label = l ? { name: l.short, dlc: l.dlc, horse: l.horse, title: l.title } : { name: id, title: id };
     const r = row({ id, ...label, icon: data.buildings[id]?.icon }, totals, lang);
     const resource = totals.demand.find((d) => result.nodes[d.resource]?.producerId === id)?.resource;
-    const producers = resource !== undefined ? producerPicks(data, resource, id, labels, lang, opts.flow?.machines, opts.flow) : undefined;
+    const producers = resource !== undefined ? producerPicks(data, resource, id, labels, lang, opts.flow?.machines, opts.flow, opts.dlcs) : undefined;
     const pick = resource !== undefined && overrides[resource] === undefined ? result.autoProducers[resource] : undefined;
+    // Линия техники: линия выключенного DLC (Early Start) не берётся — подсказка у строки, как у автовыбора (Q3б, S-79).
+    const lineSkipped = !pick && resource !== undefined && overrides[resource] === undefined && data.buildings[id]?.kind === "productionLine" ? skippedDlcLine(data, resource, id, opts.dlcs) : undefined;
     const node = resource !== undefined ? result.nodes[resource] : undefined;
     const b = data.buildings[id];
     const skipped = skippedInfo(totals.skipped, data, lang);
@@ -825,7 +857,7 @@ export function toViewModel(result: ChainResult, data: GameData, lang: Lang, opt
     return {
       ...r,
       output: outputCell(id, totals, result, data, lang, opts.vehicles),
-      ...(pick ? { auto: autoReason(pick, data, lang, resource) } : {}),
+      ...(pick ? { auto: autoReason(pick, data, lang, resource) } : lineSkipped ? { auto: fill(t.autoDlcSkipped, { dlc: dlcName(t, lineSkipped) }) } : {}),
       // «Без излишков» нет у водоочистной и у линии: обе всегда по загрузке.
       ...(node && b && !isWaterTreatment(b) && b.kind !== "productionLine" ? { exactLoad: node.exactLoad } : {}),
       ...(data.buildings[id]?.recycling ? { recycling: true } : {}),
@@ -874,6 +906,17 @@ ${t.rawPowerNote}` : t.rawPowerNote });
     if (w.code === "treatmentNotNeeded") {
       const it = item(w.resource, "warnTreatmentNotNeeded");
       return { ...it, text: fill(t.warnTreatmentNotNeeded, { quality: formatPercent(w.wellQuality ?? 0, lang), out: formatPercent(w.outQuality ?? 0, lang) }) };
+    }
+    if (w.code === "coversCycle" && w.other) {
+      return { ...item(w.resource, "warnCoversCycle"), text: fill(t.warnCoversCycle, { a: rName(w.resource), b: rName(w.other) }) };
+    }
+    if (w.code === "dlcRequired" && w.dlc) {
+      // Здание (явный выбор) или модель цели-техники: «Название: нужен DLC …».
+      const dlc = dlcName(t, w.dlc);
+      const show = w.model !== undefined ? opts.vehicles?.find((v) => v.model === w.model) : undefined;
+      const name = w.buildingId ? (labels[w.buildingId]?.name ?? w.buildingId) : (show?.name ?? w.model ?? w.resource);
+      const icon = w.buildingId ? data.buildings[w.buildingId]?.icon : show?.icon;
+      return { resource: w.resource, name, icon, text: fill(t.warnDlcRequired, { name, dlc }) };
     }
     if (w.code !== "lowWaterQuality" || !w.buildingId) return item(w.resource, WARNING_KEY[w.code] ?? "warnZeroOutput");
     // Здание вместо ресурса: иконка и название завода, которому мало качества воды.
@@ -929,7 +972,7 @@ ${t.rawPowerNote}` : t.rawPowerNote });
         all,
       };
     }),
-    imports: result.imports.map((i) => ({ ...flow(i), reason: i.reason, reasonText: t[IMPORT_REASON_KEY[i.reason]] })),
+    imports: result.imports.map((i) => ({ ...flow(i), reason: i.reason, reasonText: importText(t, i, "reason") })),
     surplus: result.surplus.map(flow),
     resources: resourceRows(result, data, lang, opts),
     ...notCountedOf(result, opts.baseline, labels, data, lang),
@@ -996,8 +1039,8 @@ export function resourceRows(result: ChainResult, data: GameData, lang: Lang, op
     } else if (m?.mode === "existing" && group === "outside") {
       existing = { src: "manual", used: all ? "" : m.amount, all };
     }
-    const reasons = [...new Set(imp.map((x) => t[IMPORT_REASON_KEY[x.reason]]))];
-    const shorts = [...new Set(imp.map((x) => t[IMPORT_SHORT_KEY[x.reason]]))];
+    const reasons = [...new Set(imp.map((x) => importText(t, x, "reason")))];
+    const shorts = [...new Set(imp.map((x) => importText(t, x, "short")))];
     const surplus = sum(result.surplus, r);
     const raw = sum(result.rawInputs, r);
     const bar: ResourceBar = {

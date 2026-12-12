@@ -1,0 +1,28 @@
+{
+ "_comment": "Замеры автора 2026-12-12 (S-116): размеры из карточек игры, м. Эталон для test/sizes.test.ts; bbox.bin даёт те же числа после округления до целого. Модель — id в vehicles.json (для типовых серий — одна из них: AMO-15, Ikr 260).",
+ "length": [
+  { "id": "dlc5:an22", "m": 58, "note": "Ан-22" },
+  { "id": "vanilla:il76", "m": 45, "note": "Ил-76" },
+  { "id": "vanilla:russian_crane_v2", "m": 92, "note": "КЖ-461, 6 единиц" },
+  { "id": "vanilla:russian_service_dkgu5_v2", "m": 38, "note": "ДКГУ-5, 3 единицы" },
+  { "id": "vanilla:russian_service_uk25_v2", "m": 95, "note": "УК-25, 5 единиц" },
+  { "id": "vanilla:service_crane_j300", "m": 10, "note": "Je300" },
+  { "id": "vanilla:service_tower_crane_1", "m": 10, "note": "A1" },
+  { "id": "vanilla:service_exvacator_e10011", "m": 10, "note": "Э-10011Д" },
+  { "id": "dlc3:_bus_amo15", "m": 5, "note": "AMO-15" },
+  { "id": "vanilla:bus_z_r977", "m": 5, "note": "RF-977" },
+  { "id": "vanilla:bus_ikr_260", "m": 11, "note": "Ikr 260" },
+  { "id": "vanilla:tractor_mtz82", "m": 4, "note": "МТЗ-82" },
+  { "id": "vanilla:container_ship", "m": 169, "note": "Container liner" },
+  { "id": "cwc:w_coilcaropen", "m": 14, "note": "G41-C" },
+  { "id": "vanilla:russian_vagon_open_12_132", "m": 14, "note": "12-132" }
+ ],
+ "width": [
+  { "id": "dlc5:an22", "m": 64, "note": "размах Ан-22" },
+  { "id": "vanilla:il76", "m": 49, "note": "размах Ил-76" },
+  { "id": "vanilla:container_ship", "m": 30, "note": "ширина Container liner" }
+ ],
+ "height": [
+  { "id": "vanilla:container_ship", "m": 40, "note": "высота Container liner" }
+ ]
+}

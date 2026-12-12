@@ -1,5 +1,5 @@
 {
- "_comment": "Замеры автора по тултипам игры (польский интерфейс, 2026-12-11): модель → вместимость (т, $RESOURCE_CAPACITY) → тип груза → тонны по ресурсам, как показывает игра. Эталон для теста cargoLines (test/cargo.test.ts). waste: «Rodzaj ładunku: Brak ładunku/pasażerów» — тип груза в карточке не показывается.",
+ "_comment": "Замеры автора по тултипам игры (польский интерфейс, 2026-12-11; дополнение 2026-12-12 — Ан-22, Ил-76, Multicar M21, открытые грузовики, вагоны, мусоровозы, V3S sewage; см. notes/reports/archive/2.3.0/measurements-2026-12-12.md): модель → вместимость (т, $RESOURCE_CAPACITY) → тип груза → тонны по ресурсам, как показывает игра. Эталон для теста cargoLines (test/cargo.test.ts). waste: «Rodzaj ładunku: Brak ładunku/pasażerów» — тип груза в карточке не показывается.",
  "models": [
   { "id": "dlc5:oil_maz537_heptyl", "capacity": 31, "type": "HYPERGOLIC", "tons": { "udmh": 31, "n2o4": 31 } },
   { "id": "dlc5:oil_maz537_cryo", "capacity": 31, "type": "CRYO", "tons": { "lox": 31 } },
@@ -14,6 +14,19 @@
   { "id": "dlc3:livestock_fi626", "capacity": 3.32, "type": "LIVESTOCK", "tons": { "livestock": 2.5 } },
   { "id": "cwc:russian_vagon_es_open", "capacity": 29, "type": "OPEN", "tons": { "steel": 29, "aluminium": 29, "wood": 29, "boards": 29, "prefabpanels": 26, "bricks": 23, "waste_plastic": 23, "yellowcake": 17 } },
   { "id": "vanilla:an12", "capacity": 22, "type": "GENERAL", "tons": { "steel": 22, "aluminium": 22, "wood": 22, "boards": 22, "prefabpanels": 19, "plants": 17, "bricks": 17, "fabric": 15, "alcohol": 11, "food": 11, "clothes": 11, "mcomponents": 11, "yellowcake": 11, "cement": 9.9, "alumina": 9.9, "explosives": 8.8, "livestock": 7.7, "ecomponents": 7.7, "eletronics": 7.7, "chemicals": 6.6, "meat": 5.5, "plastics": 5.5 } },
-  { "id": "dlc3:garbage_big_berli_cba", "capacity": 5, "type": "WASTE", "tons": { "waste_mixed": 5, "waste_toxic": 5, "waste_bio": 5, "fertiliser": 5, "waste_gravel": 5, "waste_steel": 5, "waste_aluminium": 5, "waste_plastic": 5 } }
+  { "id": "dlc3:garbage_big_berli_cba", "capacity": 5, "type": "WASTE", "tons": { "waste_mixed": 5, "waste_toxic": 5, "waste_bio": 5, "fertiliser": 5, "waste_gravel": 5, "waste_steel": 5, "waste_aluminium": 5, "waste_plastic": 5 } },
+  { "id": "dlc5:an22", "capacity": 80, "type": "GENERAL", "tons": {"steel": 80, "aluminium": 80, "wood": 80, "boards": 80, "prefabpanels": 72, "plants": 64, "bricks": 64, "fabric": 56, "yellowcake": 40, "alcohol": 40, "food": 40, "clothes": 40, "mcomponents": 40, "cement": 36, "alumina": 36, "explosives": 32, "livestock": 28, "ecomponents": 28, "eletronics": 28, "chemicals": 24, "meat": 20, "plastics": 20} },
+  { "id": "vanilla:il76", "capacity": 47, "type": "GENERAL", "tons": {"steel": 47, "aluminium": 47, "wood": 47, "boards": 47, "prefabpanels": 42, "plants": 37, "bricks": 37, "fabric": 32, "yellowcake": 23, "alcohol": 23, "food": 23, "clothes": 23, "mcomponents": 23, "cement": 21, "alumina": 21, "explosives": 18, "livestock": 16, "ecomponents": 16, "eletronics": 16, "chemicals": 14, "meat": 11, "plastics": 11} },
+  { "id": "dlc3:forklift_m21", "capacity": 2, "type": "GENERAL", "tons": {"steel": 2.0, "aluminium": 2.0, "wood": 2.0, "boards": 2.0, "prefabpanels": 1.8, "plants": 1.6, "bricks": 1.6, "fabric": 1.4, "yellowcake": 1.0, "alcohol": 1.0, "food": 1.0, "clothes": 1.0, "mcomponents": 1.0, "cement": 0.9, "alumina": 0.9, "explosives": 0.8, "livestock": 0.7, "ecomponents": 0.7, "eletronics": 0.7, "chemicals": 0.6, "meat": 0.5, "plastics": 0.5} },
+  { "id": "vanilla:opencrane_zil_133", "capacity": 11.5, "type": "OPEN", "tons": {"steel": 11, "aluminium": 11, "wood": 11, "boards": 11, "prefabpanels": 10, "bricks": 9.2, "waste_plastic": 9.2, "yellowcake": 6.9} },
+  { "id": "vanilla:open_zil_130", "capacity": 4, "type": "OPEN", "tons": {"steel": 4.0, "aluminium": 4.0, "wood": 4.0, "boards": 4.0, "prefabpanels": 3.6, "bricks": 3.2, "waste_plastic": 3.2, "yellowcake": 2.4} },
+  { "id": "dlc3:open_fi626", "capacity": 3.32, "type": "OPEN", "tons": {"steel": 3.3, "aluminium": 3.3, "wood": 3.3, "boards": 3.3, "prefabpanels": 3.0, "bricks": 2.7, "waste_plastic": 2.7, "yellowcake": 2.0} },
+  { "id": "vanilla:openwood_t815", "capacity": 22, "type": "OPEN", "tons": {"wood": 22} },
+  { "id": "cwc:w_coilcaropen", "capacity": 110, "type": "OPEN", "tons": {"steel": 110} },
+  { "id": "cwc:w_80thopper", "capacity": 102, "type": "COVERED", "tons": {"plants": 81, "plastics": 25} },
+  { "id": "vanilla:garbage_big_kmz_5320", "capacity": 6.5, "type": "WASTE", "tons": {"waste_mixed": 6.5, "waste_toxic": 6.5, "waste_bio": 6.5, "fertiliser": 6.5, "waste_gravel": 6.5, "waste_steel": 6.5, "waste_aluminium": 6.5, "waste_plastic": 6.5} },
+  { "id": "vanilla:garbage_rmn", "capacity": 10, "type": "WASTE", "tons": {"waste_mixed": 10, "waste_toxic": 10, "waste_bio": 10, "fertiliser": 10, "waste_gravel": 10, "waste_steel": 10, "waste_aluminium": 10, "waste_plastic": 10} },
+  { "id": "vanilla:russian_vagon_waste_12_132", "capacity": 69, "type": "WASTE", "tons": {"waste_mixed": 69, "waste_toxic": 69, "waste_bio": 69, "fertiliser": 69, "waste_gravel": 69, "waste_steel": 69, "waste_aluminium": 69, "waste_plastic": 69} },
+  { "id": "vanilla:oil_v3s_sewage", "capacity": 3.5, "type": "SEWAGE", "tons": {"usagewater": 3.5} }
  ]
 }

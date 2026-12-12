@@ -24,8 +24,12 @@ export interface ModeActions {
   noProducer?: ReadonlySet<string>;
   /** Цели с «покрывает нужды цепочки» (ресурсы). */
   covers?: ReadonlySet<string>;
+  /** Цели, которые ввозятся из-за выключенного DLC: ресурс → подсказка; флажок «покрывает нужды» у них неактивен (S-111). */
+  coversDlc?: ReadonlyMap<string, string>;
   /** Переключить «покрывает нужды цепочки» у цели с этим ресурсом. */
   onCovers?: (resource: string, on: boolean) => void;
+  /** «Сбросить режимы вне цепочки» (S-60): убрать записи режима у этих ресурсов (группа «Не в цепочке»); остальные записи не трогаются. */
+  onResetOutside?: (resources: string[]) => void;
   /** null — записи нет (действует статистика или режим по умолчанию). */
   onMode: (resource: string, entry: ModeEntry | null) => void;
 }

@@ -9,8 +9,6 @@ export type CargoSource = (typeof CARGO_SOURCES)[number];
 export interface CargoTypeConfig {
   /** Номер строки .btf с названием типа. */
   btf: number;
-  /** Строку «Тип груза» в карточке не показывать (WASTE: в игре «нет груза»). */
-  hideName?: true;
   resources: Record<string, { d: number; src: string }>;
 }
 
@@ -68,6 +66,6 @@ export function buildCargoRules(cfg: CargoConfig, known?: readonly string[]): Ca
 }
 
 /** Названия типов груза для карточки: токен → номер строки .btf (только типы, у которых название показывается). */
-export function cargoTypeNameIds(cfg: CargoConfig): Record<string, { btf: number; hideName?: true }> {
-  return Object.fromEntries(Object.keys(cfg.types).sort().map((k) => [k, { btf: cfg.types[k]!.btf, ...(cfg.types[k]!.hideName ? { hideName: true as const } : {}) }]));
+export function cargoTypeNameIds(cfg: CargoConfig): Record<string, { btf: number }> {
+  return Object.fromEntries(Object.keys(cfg.types).sort().map((k) => [k, { btf: cfg.types[k]!.btf }]));
 }

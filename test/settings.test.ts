@@ -88,15 +88,15 @@ describe("resourceGroups", () => {
 
 describe("настройки", () => {
   it("parseSettings: мусор → пусто, неверные записи отбрасываются", () => {
-    expect(parseSettings(null)).toEqual({ machines: {}, recipe: {}, water: W, table: T, producerMode: "minWorkers", modsInAuto: false, horseInAuto: false });
-    expect(parseSettings("{oops")).toEqual({ machines: {}, recipe: {}, water: W, table: T, producerMode: "minWorkers", modsInAuto: false, horseInAuto: false });
+    expect(parseSettings(null)).toEqual({ machines: {}, recipe: {}, water: W, table: T, producerMode: "minWorkers", modsInAuto: false, horseInAuto: false, dlcs: ["dlc3", "dlc5"] });
+    expect(parseSettings("{oops")).toEqual({ machines: {}, recipe: {}, water: W, table: T, producerMode: "minWorkers", modsInAuto: false, horseInAuto: false, dlcs: ["dlc3", "dlc5"] });
     expect(parseSettings(JSON.stringify({ machines: { a: { vehicleId: "v", count: 1 }, b: 5 }, recipe: { x: "y", z: 1 } }))).toEqual({
       machines: { a: { vehicleId: "v", count: 1 } },
       recipe: { x: "y" },
       water: W,
       table: T,
       producerMode: "minWorkers",
-      modsInAuto: false, horseInAuto: false,
+      modsInAuto: false, horseInAuto: false, dlcs: ["dlc3", "dlc5"],
     });
     expect(parseSettings(JSON.stringify({ modsInAuto: true })).modsInAuto).toBe(true);
     expect(parseSettings(JSON.stringify({ modsInAuto: "yes" })).modsInAuto).toBe(false);
@@ -124,13 +124,13 @@ describe("настройки", () => {
       water: W,
       table: T,
       producerMode: "fixed",
-      modsInAuto: false, horseInAuto: false,
+      modsInAuto: false, horseInAuto: false, dlcs: ["dlc3", "dlc5"],
     });
-    expect(s).toEqual({ machines: { [BIG]: { vehicleId: CAT330B, count: 2 } }, recipe: { chemicals: "dlc3:chemical_plant" }, water: W, table: T, producerMode: "fixed", modsInAuto: false, horseInAuto: false });
+    expect(s).toEqual({ machines: { [BIG]: { vehicleId: CAT330B, count: 2 } }, recipe: { chemicals: "dlc3:chemical_plant" }, water: W, table: T, producerMode: "fixed", modsInAuto: false, horseInAuto: false, dlcs: ["dlc3", "dlc5"] });
   });
 
   it("setRecipe: выбор умолчания удаляет запись", () => {
-    const s1 = setRecipe(data, { machines: {}, recipe: {}, water: W, table: T, producerMode: "fixed", modsInAuto: false, horseInAuto: false }, "chemicals", "dlc3:chemical_plant");
+    const s1 = setRecipe(data, { machines: {}, recipe: {}, water: W, table: T, producerMode: "fixed", modsInAuto: false, horseInAuto: false, dlcs: ["dlc3", "dlc5"] }, "chemicals", "dlc3:chemical_plant");
     expect(s1.recipe).toEqual({ chemicals: "dlc3:chemical_plant" });
     expect(setRecipe(data, s1, "chemicals", "vanilla:chemical_plant").recipe).toEqual({});
   });
@@ -138,14 +138,14 @@ describe("настройки", () => {
   it("выбранный производитель меняет расчёт", () => {
     const base = { targets: [{ resource: "chemicals", perDay: 100 }], year: 1960, quality: 1, imports: [] };
     const a = calculateChain(data, { ...base, recipe: {} });
-    const b = calculateChain(data, { ...base, recipe: setRecipe(data, { machines: {}, recipe: {}, water: W, table: T, producerMode: "fixed", modsInAuto: false, horseInAuto: false }, "chemicals", "dlc3:chemical_plant").recipe });
+    const b = calculateChain(data, { ...base, recipe: setRecipe(data, { machines: {}, recipe: {}, water: W, table: T, producerMode: "fixed", modsInAuto: false, horseInAuto: false, dlcs: ["dlc3", "dlc5"] }, "chemicals", "dlc3:chemical_plant").recipe });
     expect(a.nodes.chemicals!.producerId).toBe("vanilla:chemical_plant");
     expect(b.nodes.chemicals!.producerId).toBe("dlc3:chemical_plant");
     expect(b.totals.workers).not.toBe(a.totals.workers);
   });
 
   it("producerChoices: ресурсы с > 1 производителем, умолчание первым, потоки на одно здание", () => {
-    const list = producerChoices(data, { machines: {}, recipe: {}, water: W, table: T, producerMode: "fixed", modsInAuto: false, horseInAuto: false }, { year: 1960, quality: 1 }, "ru");
+    const list = producerChoices(data, { machines: {}, recipe: {}, water: W, table: T, producerMode: "fixed", modsInAuto: false, horseInAuto: false, dlcs: ["dlc3", "dlc5"] }, { year: 1960, quality: 1 }, "ru");
     const ids = list.map((c) => c.resource);
     expect(ids).toContain("chemicals");
     expect(ids).toContain("gravel");
@@ -171,7 +171,7 @@ describe("настройки", () => {
     const names = gravel.options.map((o) => `${o.name}${o.dlc === "dlc3" ? " ES" : ""} ${o.workers}`);
     expect(new Set(names).size).toBe(names.length);
 
-    const picked = producerChoices(data, { machines: {}, recipe: { chemicals: "dlc3:chemical_plant" }, water: W, table: T, producerMode: "fixed", modsInAuto: false, horseInAuto: false }, { year: 1960, quality: 1 }, "ru");
+    const picked = producerChoices(data, { machines: {}, recipe: { chemicals: "dlc3:chemical_plant" }, water: W, table: T, producerMode: "fixed", modsInAuto: false, horseInAuto: false, dlcs: ["dlc3", "dlc5"] }, { year: 1960, quality: 1 }, "ru");
     expect(picked.find((c) => c.resource === "chemicals")!.selected).toBe("dlc3:chemical_plant");
   });
 

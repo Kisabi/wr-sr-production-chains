@@ -1,5 +1,5 @@
 {
-  "_comment": "Группы фильтра игры «Фильтр по типам» (pl «Filtruj wg rodzaju», .btf № 1928): id группы (scripts/lib/vehicleBuild.ts → VEHICLE_CATS) → номер строки локализации игры (.btf) с названием группы. Номера — из списка рядом с № 1928 (1779–1789, 1899–1939, 30xx); у строк-дублей выбрана та, что стоит в этом списке (SPEC «Группы техники», S-102). Сборка берёт en и ru по номеру; польских строк в vehicles.json нет.",
+  "_comment": "Группы фильтра игры «Фильтр по типам» (pl «Filtruj wg rodzaju», .btf № 1928): id группы (scripts/lib/vehicleBuild.ts → VEHICLE_CATS) → номер строки локализации игры (.btf) с названием группы. Номера — из списка рядом с № 1928 (1779–1789, 1899–1939, 30xx); у строк-дублей выбрана та, что стоит в этом списке (SPEC «Группы техники», S-102; названия en подтверждены замером автора 2026-12-12: Water cistern 3091, Sewage cistern 3092, Open hull 1781, Felled tree capacity 1919, Excavator 1915, Steam locomotive 1939, Track builder 1922; «Rozłożony zestaw» — № 3070 “Disassembled” / «Разобрано»). Сборка берёт en и ru по номеру; польских строк в vehicles.json нет.",
   "cats": {
     "horse": 1949,
     "trolleybus": 1899,
@@ -20,6 +20,7 @@
     "snowplow": 1779,
     "forklift": 2170,
     "wasteTruck": 3090,
+    "disassembled": 3070,
     "bus": 1910,
     "openHull": 1781,
     "dumpTruck": 1782,

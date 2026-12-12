@@ -20,6 +20,10 @@ export interface VehicleModel extends VehicleCatalogModel {
   icon?: string;
   /** $MOVEMENT_SPEED головы, км/ч; нет поля — токена нет или 0 (сортировка «Скорость»). */
   speed?: number;
+  /** Размеры из bbox.bin, м (целые): длина — у всех; ширина (у самолёта — размах) — у самолётов и судов; высота над ватерлинией — у судов. Нет поля — нет bbox.bin. */
+  size?: { l: number; w?: number; h?: number };
+  /** Валюта покупки: рубли или доллары ($COST_RUB / $COST_USD головы); нет поля — не определена. */
+  currency?: "rub" | "usd";
   /** Тип груза ($RESOURCE_TRANSPORT_TYPE без префикса: OPEN, COVERED, PASSANGER, …). */
   transport?: string;
   /** $RESOURCE_ALLOW_ONLY: везёт только эти ресурсы (id в нижнем регистре). */
@@ -28,6 +32,10 @@ export interface VehicleModel extends VehicleCatalogModel {
   container?: true;
   /** Реактивный самолёт ($PARTICLE_JETPOINT): мощность на карточке — в кН. */
   jet?: true;
+  /** Разбег самолёта ($TAKEOFF_DISTANCE головы), м. */
+  takeoff?: number;
+  /** Модель можно загрузить техникой (карточка игры: «Możliwość załadunku maszyny o wadze» = вместимость). */
+  loadVehicles?: true;
   /** Навыки $SKILL_* головы как в файле: токен и аргументы (итерация 5, п. 7). */
   skills?: { token: string; args: (number | string)[] }[];
 }
@@ -42,6 +50,8 @@ export interface VehicleCatInfo {
 export interface VehicleSkillInfo {
   names?: { en?: string; ru?: string };
   valueArg: number | null;
+  /** Игра навык не показывает — чип в карточке не рисуется. */
+  hidden?: true;
 }
 
 export interface VehiclesFile extends VehicleCatalog {
@@ -51,9 +61,9 @@ export interface VehiclesFile extends VehicleCatalog {
   lineWaste?: LineWasteModel;
   /**
    * Груз (scripts/config/cargo-types.json): rules — тип груза → ресурс → плотность (не из файлов игры); types — название типа
-   * (строка .btf из конфига, en / ru; hideName — строку «Тип груза» не показывать).
+   * (строка .btf из конфига, en / ru).
    */
-  cargo?: { source: string; rules: CargoRules; types?: Record<string, { names: { en?: string; ru?: string }; hideName?: true }> };
+  cargo?: { source: string; rules: CargoRules; types?: Record<string, { names: { en?: string; ru?: string } }> };
   /** Навыки: токен → название и аргумент-значение (scripts/config/vehicle-skills.json). Нет поля — навыки показываются по ключам i18n. */
   skills?: Record<string, VehicleSkillInfo>;
   /** Группы фильтра игры (scripts/config/vehicle-cats.json): ключ → название и вкладка, в порядке приоритета. Нет поля — подпись группы — её ключ. */

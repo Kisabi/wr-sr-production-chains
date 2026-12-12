@@ -3,7 +3,7 @@
 // Производители. «Сбросить настройки» — внизу меню.
 import type { ComponentChildren } from "preact";
 import { useEffect, useId, useRef, useState } from "preact/hooks";
-import type { MachineChoice, ProducerMode } from "../../core";
+import { DLC_IDS, type DlcId, type MachineChoice, type ProducerMode } from "../../core";
 import { fill, type Dict } from "../../i18n";
 import {
   AUTO_PRODUCER,
@@ -22,7 +22,7 @@ import type { MachineRow } from "../viewModel";
 import { ChevronIcon, Icon, WorkerIcon } from "./Icon";
 import { Select, type SelectOption } from "./Select";
 import { BuildingCardView, MachineCardView } from "./Cards";
-import { RecycleBadge, SourceBadges } from "./Badges";
+import { NeedsDlcBadge, RecycleBadge, SourceBadges } from "./Badges";
 import { InfoTip } from "./HoverCard";
 import { SettingSwitch } from "./SettingSwitch";
 import { Mods, MODS_ANCHOR, type ModsProps } from "./Mods";
@@ -35,8 +35,9 @@ export const PRODUCERS_ANCHOR = "settings-producers";
 export const MINING_ANCHOR = "settings-mining";
 export const TABLE_ANCHOR = "settings-table";
 export const WATER_ANCHOR = "settings-water";
+export const DLC_ANCHOR = "settings-dlc";
 /** Якоря разделов в порядке страницы (меню и прокрутка к разделу по адресу). */
-export const SETTINGS_ANCHORS = [STATS_ANCHOR, MODS_ANCHOR, MINING_ANCHOR, MACHINES_ANCHOR, WATER_ANCHOR, TABLE_ANCHOR, PRODUCERS_ANCHOR] as const;
+export const SETTINGS_ANCHORS = [STATS_ANCHOR, MODS_ANCHOR, DLC_ANCHOR, MINING_ANCHOR, MACHINES_ANCHOR, WATER_ANCHOR, TABLE_ANCHOR, PRODUCERS_ANCHOR] as const;
 
 interface Props {
   t: Dict;
@@ -55,6 +56,9 @@ interface Props {
   onModsInAuto: (on: boolean) => void;
   horseInAuto: boolean;
   onHorseInAuto: (on: boolean) => void;
+  /** «Какие DLC есть»: включённые DLC (Settings.dlcs) и переключатель. */
+  dlcs: readonly DlcId[];
+  onDlc: (dlc: DlcId, on: boolean) => void;
   /** Есть ли что сбрасывать. */
   changed: boolean;
   onMachine: (buildingId: string, choice: MachineChoice) => void;
@@ -222,6 +226,7 @@ function OptionFace({ t, o }: { t: Dict; o: ProducerChoice["options"][number] })
       <span class="prod-face-name">{o.name}</span>
       {o.recycling && <RecycleBadge t={t} />}
       <SourceBadges t={t} dlc={o.dlc} horse={o.horse} compact />
+      {o.needsDlc && <NeedsDlcBadge t={t} dlc={o.needsDlc} />}
       <span class="sel-workers">
         <WorkerIcon />
         <span class="sr-only">{t.colWorkers}:</span> {o.side?.workers ?? o.workers}
@@ -284,6 +289,21 @@ export function Producer({ t, choice, onProducer, onClearProducer, initialOpen =
         </ul>
       )}
     </li>
+  );
+}
+
+/** Раздел «Какие DLC есть» (S-79, группа «Общие»): два переключателя; cwc — бесплатные обновления, не DLC. Названия DLC не переводятся. */
+function Dlcs({ t, dlcs, onDlc }: Pick<Props, "t" | "dlcs" | "onDlc">) {
+  const hint: Record<DlcId, string> = { dlc3: t.dlcEarlyStartHint, dlc5: t.dlcSpaceProgramHint };
+  const label: Record<DlcId, string> = { dlc3: t.dlcEarlyStart, dlc5: t.dlcSpaceProgram };
+  return (
+    <section class="box settings-section" id={DLC_ANCHOR} aria-labelledby={`${DLC_ANCHOR}-h`} tabIndex={-1}>
+      <h2 id={`${DLC_ANCHOR}-h`}>{t.settingsDlcTitle}</h2>
+      <p class="hint">{t.settingsDlcIntro}</p>
+      {DLC_IDS.map((d) => (
+        <SettingSwitch key={d} label={label[d]} hint={hint[d]} checked={dlcs.includes(d)} onChange={(on) => onDlc(d, on)} />
+      ))}
+    </section>
   );
 }
 
@@ -514,7 +534,7 @@ export function Settings(p: Props) {
     if (changed) setDone(false);
   }, [changed]);
   const groups = [
-    { title: t.settingsGroupGeneral, items: [{ id: STATS_ANCHOR, title: t.statsTitle }, { id: MODS_ANCHOR, title: t.modsTitle }] },
+    { title: t.settingsGroupGeneral, items: [{ id: STATS_ANCHOR, title: t.statsTitle }, { id: MODS_ANCHOR, title: t.modsTitle }, { id: DLC_ANCHOR, title: t.settingsDlcTitle }] },
     { title: t.settingsGroupChains, items: [{ id: MINING_ANCHOR, title: t.settingsMiningTitle, sub: [{ id: MACHINES_ANCHOR, title: t.machinesTitle }, { id: WATER_ANCHOR, title: t.settingsWaterTitle }] }, { id: TABLE_ANCHOR, title: t.settingsTableTitle }, { id: PRODUCERS_ANCHOR, title: t.settingsProducersTitle }] },
   ];
   const [active, jump] = useActiveSection(groups.flatMap((g) => g.items.flatMap((x) => [x.id, ...(x.sub ?? []).map((y) => y.id)])));
@@ -543,6 +563,7 @@ export function Settings(p: Props) {
           <GroupHead title={t.settingsGroupGeneral} />
           <SaveStats t={t} {...p.stats} />
           <Mods t={t} {...p.mods} />
+          <Dlcs t={t} dlcs={p.dlcs} onDlc={p.onDlc} />
           <GroupHead title={t.settingsGroupChains} />
           <Mining t={t} water={p.water} onWater={p.onWater} machineRows={p.machineRows} onMachine={p.onMachine} />
           <Table t={t} table={p.table} onTable={p.onTable} />

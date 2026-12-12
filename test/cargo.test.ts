@@ -8,7 +8,7 @@ import { formatGameTons } from "../src/ui/format";
 const config = JSON.parse(readFileSync("scripts/config/cargo-types.json", "utf8")) as CargoConfig;
 const measurements = JSON.parse(readFileSync("test/fixtures/cargo-measurements.json", "utf8")) as { models: { id: string; capacity: number; type: string; tons: Record<string, number> }[] };
 const vehicles = JSON.parse(readFileSync("public/data/vehicles.json", "utf8")) as {
-  cargo: { rules: Record<string, Record<string, number>>; types: Record<string, { names: { en?: string; ru?: string }; hideName?: true }> };
+  cargo: { rules: Record<string, Record<string, number>>; types: Record<string, { names: { en?: string; ru?: string } }> };
   vehicles: { id: string; transport?: string; only?: string[]; container?: true; units: { C: number }[] }[];
 };
 const data = JSON.parse(readFileSync("public/data/data.json", "utf8")) as { resources: Record<string, unknown> | { id: string }[] };
@@ -56,7 +56,19 @@ describe("запись тонн: < 10 — всегда один знак, ≥ 10
     expect(formatGameTons(19, "ru")).toBe("19");
     expect(formatGameTons(69, "ru")).toBe("69");
     expect(formatGameTons(1.5, "ru")).toBe("1,5");
-    expect(formatGameTons(0.5, "ru")).toBe("0,5");
+    expect(formatGameTons(0.5, "ru")).toBe("0,50");
+  });
+  it("границы формата игры (S-117): 10; 9,96; 1; 0,995; 0,9; 0,05; 0,004; 0,0004", () => {
+    expect(formatGameTons(10, "ru")).toBe("10");
+    expect(formatGameTons(9.96, "ru")).toBe("10"); // 10,0 → без дроби
+    expect(formatGameTons(1, "ru")).toBe("1,0");
+    expect(formatGameTons(0.995, "ru")).toBe("1,0"); // 1,00 → «1,0»
+    expect(formatGameTons(0.9, "ru")).toBe("0,90");
+    expect(formatGameTons(0.05, "ru")).toBe("0,05");
+    expect(formatGameTons(0.004, "ru")).toBe("0,004");
+    expect(formatGameTons(0.0004, "ru")).toBe("0,0004");
+    expect(formatGameTons(0.9, "en")).toBe("0.90");
+    expect(formatGameTons(0, "ru")).toBe("0,0");
   });
   it("en: точка; шум float у целых", () => {
     expect(formatGameTons(5, "en")).toBe("5.0");
@@ -155,9 +167,11 @@ describe("данные и конфиг", () => {
     expect(vehicles.cargo.rules).toEqual(built.rules);
   });
 
-  it("у каждого типа конфига есть название в vehicles.json; WASTE — без строки «Тип груза»", () => {
+  it("у каждого типа конфига есть название в vehicles.json; WASTE — «Нет грузов/пассажиров» (№ 1787, как в игре)", () => {
     expect(Object.keys(vehicles.cargo.types).sort()).toEqual(Object.keys(config.types).sort());
-    expect(vehicles.cargo.types.WASTE!.hideName).toBe(true);
+    expect(vehicles.cargo.types.WASTE!.names.en).toBe("No cargo/passengers");
+    expect(vehicles.cargo.types.SEWAGE!.names.en).toBe("Sewage tank"); // № 1820, замер V3S sewage truck 2026-12-12
+    expect(vehicles.cargo.types.WATER!.names.en).toBe("Water tank"); // № 1819, по аналогии (не замерено)
     expect(vehicles.cargo.types.OIL!.names.ru).toBe("Цистерна для наливных грузов");
     expect(vehicles.cargo.types.CEMENT!.names.en).toBe("Dry bulk tank"); // № 3050 (S-105)
     expect(vehicles.cargo.types.GENERAL!.names.en).toBe("General cargo"); // № 1793

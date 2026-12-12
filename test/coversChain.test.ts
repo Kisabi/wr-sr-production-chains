@@ -96,3 +96,36 @@ describe("цель покрывает нужды цепочки", () => {
     expect(mergeTargets([{ resource: "B", perDay: 1 }])).toEqual([{ resource: "B", perDay: 1 }]);
   });
 });
+
+// S-88 (Q11): две цели с «Покрывает нужды цепочки» лежат в ветках друг друга — порядок обхода целей влияет на результат.
+describe("взаимозависимые цели «покрывает нужды» — предупреждение", () => {
+  // X (1 т, ест 0.5 Y и 1 C) и Y (1 т, ест 0.5 X и 1 C); C — шахта.
+  const LOOP: GameData = {
+    ...LINEAR,
+    buildings: {
+      "vanilla:x": building("vanilla:x", "factory", { X: 1 }, { Y: 0.5, C: 1 }),
+      "vanilla:y": building("vanilla:y", "factory", { Y: 1 }, { X: 0.5, C: 1 }),
+      "vanilla:c": building("vanilla:c", "mine", { C: 2 }),
+    },
+  };
+  const calc = (targets: ChainTarget[], data: GameData = LOOP) => calculateChain(data, { targets, year: 2053, quality: 1, recipe: {}, imports: [] });
+  const cc = (r: ReturnType<typeof calc>) => r.warnings.filter((w) => w.code === "coversCycle");
+
+  it("обе цели с флажком: одно предупреждение с парой ресурсов", () => {
+    const r = calc([{ resource: "X", perDay: 5, coversChain: true }, { resource: "Y", perDay: 5, coversChain: true }]);
+    expect(cc(r)).toMatchObject([{ code: "coversCycle", resource: "X", other: "Y" }]);
+    expect(r.nodes.X!.warnings).toContain("coversCycle");
+  });
+  it("порядок целей действительно меняет результат — поэтому предупреждение нужно", () => {
+    const xy = calc([{ resource: "X", perDay: 5, coversChain: true }, { resource: "Y", perDay: 5, coversChain: true }]);
+    const yx = calc([{ resource: "Y", perDay: 5, coversChain: true }, { resource: "X", perDay: 5, coversChain: true }]);
+    expect(cc(yx)).toMatchObject([{ resource: "Y", other: "X" }]);
+    // Цикл рвётся у второй цели порядка: ввозится X при порядке X, Y и Y при порядке Y, X.
+    expect(xy.imports).toEqual([{ resource: "X", reason: "cycle", perDay: 2.5 }]);
+    expect(yx.imports).toEqual([{ resource: "Y", reason: "cycle", perDay: 2.5 }]);
+  });
+  it("флажок только у одной цели, независимые цели и цепочка без цикла — предупреждения нет", () => {
+    expect(cc(calc([{ resource: "X", perDay: 5, coversChain: true }, { resource: "Y", perDay: 5 }]))).toEqual([]);
+    expect(cc(calc([{ resource: "A", perDay: 2, coversChain: true }, { resource: "B", perDay: 5, coversChain: true }], LINEAR))).toEqual([]);
+  });
+});

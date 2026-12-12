@@ -2,6 +2,7 @@
 // Без fs и sharp: на входе уже разобранные токены, поэтому работает и в тестах на урезанных ini. Читает файлы scripts/build-vehicles.ts.
 import type { Token } from "../../src/core/parseIni";
 import type { LineKind } from "../../src/core/types";
+import { sizeOfUnits, type Bbox, type ModelSize } from "./bbox";
 import { resolveGroup, yearUncertain, type CostModel, type CostUnit, type Traction } from "../../src/core/vehicleCost";
 
 export type VehicleSrc = "vanilla" | "cwc" | "dlc3" | "dlc5";
@@ -28,7 +29,7 @@ export type ReasonCode = (typeof REASON_CODES)[number];
 export const VEHICLE_CATS = [
   // Дорожная: признак модели и навыки $SKILL_*, затем пассажиры и тип груза.
   "horse", "trolleybus", "personalCar", "ambulance", "policeCar", "prisonBus", "fireTruck",
-  "harvester", "tractor", "excavator", "bulldozer", "paver", "roller", "roadCrane", "towerCrane", "woodCarrier", "snowplow", "forklift", "wasteTruck",
+  "harvester", "tractor", "excavator", "bulldozer", "paver", "roller", "roadCrane", "towerCrane", "woodCarrier", "snowplow", "forklift", "wasteTruck", "disassembled",
   "bus", "openHull", "dumpTruck", "coveredHull", "refrigerated", "livestock", "oilTank", "dryBulkTank", "waterTank", "sewageTank", "concreteMixer", "cryoTank", "hypergolicTank",
   "cablewayCabins", "cablewayCars",
   // Ж/д.
@@ -43,7 +44,7 @@ export type VehicleCat = (typeof VEHICLE_CATS)[number];
 export const CAT_LINE: Readonly<Record<VehicleCat, LineKind>> = {
   horse: "vehicle", trolleybus: "vehicle", personalCar: "vehicle", ambulance: "vehicle", policeCar: "vehicle", prisonBus: "vehicle", fireTruck: "vehicle",
   harvester: "vehicle", tractor: "vehicle", excavator: "vehicle", bulldozer: "vehicle", paver: "vehicle", roller: "vehicle", roadCrane: "vehicle",
-  towerCrane: "vehicle", woodCarrier: "vehicle", snowplow: "vehicle", forklift: "vehicle", wasteTruck: "vehicle",
+  towerCrane: "vehicle", woodCarrier: "vehicle", snowplow: "vehicle", forklift: "vehicle", wasteTruck: "vehicle", disassembled: "vehicle",
   bus: "vehicle", openHull: "vehicle", dumpTruck: "vehicle", coveredHull: "vehicle", refrigerated: "vehicle", livestock: "vehicle", oilTank: "vehicle", dryBulkTank: "vehicle",
   waterTank: "vehicle", sewageTank: "vehicle", concreteMixer: "vehicle", cryoTank: "vehicle", hypergolicTank: "vehicle",
   cablewayCabins: "vehicle", cablewayCars: "vehicle",
@@ -92,12 +93,6 @@ export const TRANSPORT_GROUPS: Readonly<Record<string, VehicleCat>> = {
   WASTE: "wasteTruck",
 };
 
-/** Временные правила (S-100): модели, отнесённые к группе по ближайшему токену, — для отчёта сборки. */
-export const PROVISIONAL_RULES = {
-  trainbox: "$TRAINBOX → trackBuilder",
-  towerCrane: "CONSTRUCTION_CRANE без $PARTICLE_MOVEMENT → towerCrane",
-} as const;
-
 /** Известные навыки по умолчанию (без конфига навыков): дающие группу и CONSTRUCTION_CRANE. */
 const DEFAULT_SKILLS: Readonly<Record<string, unknown>> = { ...SKILL_GROUPS, SKILL_CONSTRUCTION_CRANE: true };
 
@@ -123,14 +118,18 @@ export function catsOf(tokens: readonly Token[], type: string, group: string, tr
   const pass = transport === "PASSANGER";
   const out = new Set<VehicleCat>();
   if (group === "railWagon") out.add(pass ? "wagonPass" : "wagonCargo");
-  else if (RAIL_GROUPS[group]) out.add(RAIL_GROUPS[group]!);
+  else if (RAIL_GROUPS[group]) {
+    out.add(RAIL_GROUPS[group]!);
+    // «Parowóz» показывает и паровую автомотрису, и паровые путевые машины: любая модель с $TRAINGROUP_LOCOMOTIVE_STEAM (замер 2026-12-12, S-101).
+    if (type === "RAIL_LOCOMOTIVE" && tokens.some((t) => t.key === "TRAINGROUP_LOCOMOTIVE_STEAM")) out.add("steam");
+  }
   else if (group === "shipPassenger") out.add("shipPass");
   else if (group === "ship") out.add("shipCargo");
   else if (type === "HELICOPTER") out.add(pass ? "heli" : "heliCargo");
   else if (type === "AIRPLANE") out.add(pass ? "planePass" : "planeCargo");
   else if (type === "ROAD") {
     const horse = group === "horse" || tokens.some((t) => t.key === "HORSE");
-    const trolley = tokens.some((t) => t.key === "PARTICLE_MOVEMENT" && String(t.args[0] ?? "").toLowerCase().includes("train_eletric"));
+    const trolley = tokens.some((t) => (t.key === "PARTICLE_MOVEMENT" || t.key === "PARTICLE_MOVEMENT_JOINT") && String(t.args[0] ?? "").toLowerCase().includes("train_eletric"));
     const skills = tokens.filter((t) => t.key.startsWith("SKILL_")).map((t) => t.key);
     if (horse) out.add("horse");
     if (trolley) out.add("trolleybus");
@@ -139,8 +138,8 @@ export function catsOf(tokens: readonly Token[], type: string, group: string, tr
       // Автокран и башенный кран — один навык; у башенных кранов нет $PARTICLE_MOVEMENT (выхлопа), у автокранов есть (S-100).
       if (s === "SKILL_CONSTRUCTION_CRANE") out.add(horse || tokens.some((t) => t.key === "PARTICLE_MOVEMENT") ? "roadCrane" : "towerCrane");
     }
-    // Дорожные модели ж/д путевой техники (кран «Веймар», ЛТК, АГМу, МУВ-69): временно «Путеукладчик» (S-100).
-    if (tokens.some((t) => t.key === "TRAINBOX")) out.add("trackBuilder");
+    // Дорожные модели ж/д путевой техники (кран «Веймар», ЛТК, АГМу, МУВ-69) — «Rozłożony zestaw» / “Disassembled” (замер 2026-12-12, S-100).
+    if (tokens.some((t) => t.key === "TRAINBOX")) out.add("disassembled");
     if (pass && skills.length === 0 && !trolley) out.add("bus");
     if (transport && TRANSPORT_GROUPS[transport]) out.add(TRANSPORT_GROUPS[transport]!);
   }
@@ -175,8 +174,19 @@ export interface VehicleRecord {
   only?: string[];
   /** Контейнерный носитель: судно / вагон с вместимостью без $RESOURCE_TRANSPORT_TYPE (контейнерное судно, платформа): груз — контейнеры, без разбивки по ресурсам. */
   container?: true;
-  /** Реактивный самолёт ($PARTICLE_JETPOINT у головы): на карточке игры мощность в кН = ⌊P / 100⌋. Нет поля — не реактивный. */
+  /**
+   * Размеры из bbox.bin, м (целые, как в игре): l — длина (сумма по единицам состава), w — ширина (у самолёта — размах), h — высота над
+   * ватерлинией (у судов). w — только у самолётов и судов, h — только у судов. Нет bbox.bin у головы или части состава — нет поля (строка в отчёте).
+   */
+  size?: ModelSize;
+  /** Валюта покупки: $COST_RUB (rub) или $COST_USD (usd) головы. Нет поля — токена нет или заданы оба (строка в отчёте). Сама цена не берётся. */
+  currency?: "rub" | "usd";
+  /** Реактивный самолёт ($PARTICLE_JETPOINT у головы, без винтов $PROPELER_STATIC): на карточке игры мощность в кН = ⌊P / 100⌋. Нет поля — не реактивный (Ан-22 — винтовой, кВт; замер 2026-12-12). */
   jet?: true;
+  /** $TAKEOFF_DISTANCE головы — разбег самолёта, м («Take-off distance» карточки игры). Нет токена — нет поля. */
+  takeoff?: number;
+  /** Есть $CARGOVEHICLE_VISUALIZATION* (кроме типа LIVESTOCK, где он значит лошадей): карточка игры — «Możliwość załadunku maszyny o wadze» = вместимость. */
+  loadVehicles?: true;
   /** Навыки головы $SKILL_* в порядке файла: токен (без «$») и аргументы как есть. Нет навыков — нет поля. */
   skills?: VehicleSkill[];
   units: VehicleUnit[];
@@ -198,6 +208,8 @@ export interface VehicleSkill {
 export interface SkillConfig {
   nameId?: number;
   valueArg: number | null;
+  /** Игра навык в «Особенностях» не показывает (личный автомобиль, погрузчик, земляные работы): чип в карточке не рисуется. */
+  hidden?: true;
 }
 
 /** Навык в каталоге vehicles.json → skills: название из локализации игры (нет — интерфейс берёт свой ключ i18n), аргумент-значение. */
@@ -205,6 +217,8 @@ export interface SkillCatalogEntry {
   names?: { en?: string; ru?: string };
   /** Номер аргумента, который показывается числом; null — только название. */
   valueArg: number | null;
+  /** Чип в карточке не рисуется (игра навык не показывает). */
+  hidden?: true;
 }
 
 export interface VehicleIniFile {
@@ -214,6 +228,8 @@ export interface VehicleIniFile {
   /** Путь к script.ini относительно папки игры — только для отчёта и поиска иконки. */
   path: string;
   tokens: Token[];
+  /** Габариты из bbox.bin рядом с script.ini (parseBbox); файла нет — не задано. */
+  bbox?: Bbox;
 }
 
 export interface Locale {
@@ -248,6 +264,10 @@ export interface VehicleBuildReport {
   tractionConflicts: { id: string; sound: Traction; particle: Traction }[];
   /** Польские названия для сверки с карточками автора: id → pl (в vehicles.json не попадают). */
   plNames: Map<string, string>;
+  /** Модели без размеров: у головы или части состава нет bbox.bin (id модели, папки без файла). */
+  noBbox: { model: string; folders: string[] }[];
+  /** Модели без однозначной валюты: нет $COST_RUB / $COST_USD или заданы оба (id). */
+  noCurrency: string[];
   /** Модели без названия: нет ни en, ни ru, ни $NAME_STR. */
   noName: string[];
   /** Модели, у которых вместо P стоит не число (id). */
@@ -279,6 +299,10 @@ const USED_TOKENS = new Set([
   "HORSE",
   "TRAINBOX",
   "RESOURCE_ALLOW_ONLY",
+  "PROPELER_STATIC",
+  "TAKEOFF_DISTANCE",
+  "CARGOVEHICLE_VISUALIZATION",
+  "CARGOVEHICLE_VISUALIZATION_JOINT",
 ]);
 const isKnownVehicleToken = (key: string, ignored: ReadonlySet<string>, skills: Readonly<Record<string, unknown>>) =>
   USED_TOKENS.has(key) || key in skills || key.startsWith("TRAINGROUP_") || key.startsWith("ROCKET_") || key.startsWith("SPACE_") || ignored.has(key);
@@ -322,7 +346,7 @@ export function buildSkillCatalog(vehicles: readonly Pick<VehicleRecord, "skills
       if (ru) names.ru = ru;
     }
     const fromBtf = names.en !== undefined || names.ru !== undefined;
-    catalog[token] = { ...(fromBtf && { names }), valueArg: c?.valueArg ?? null };
+    catalog[token] = { ...(fromBtf && { names }), valueArg: c?.valueArg ?? null, ...(c?.hidden && { hidden: true as const }) };
     report.push({ token, models: count.get(token)!, source: !c ? "unknown" : fromBtf ? "btf" : "i18n", ...(c?.nameId !== undefined && { nameId: c.nameId }) });
   }
   return { catalog, report };
@@ -467,6 +491,8 @@ export function buildVehicles(files: readonly VehicleIniFile[], opts: VehicleBui
     tractionConflicts: [],
     plNames: new Map(),
     noName: [],
+    noCurrency: [],
+    noBbox: [],
     badPower: [],
   };
   const unknown = new Map<string, { files: number; example: string }>();
@@ -501,13 +527,16 @@ export function buildVehicles(files: readonly VehicleIniFile[], opts: VehicleBui
       let traction = sound ?? particle;
 
       const units: VehicleUnit[] = [unitOf(tokens, "head")];
+      const boxFiles: VehicleIniFile[] = [f];
       let unresolved = false;
       for (const t of tokens) {
         if (t.key !== "TRAINSET" && t.key !== "TRAINSET_REVERSE") continue;
         const ref = String(t.args[0] ?? "");
         const part = resolveRef(ref, f.src, index);
-        if (part) units.push(unitOf(part.tokens, t.key === "TRAINSET" ? "set" : "rev"));
-        else {
+        if (part) {
+          units.push(unitOf(part.tokens, t.key === "TRAINSET" ? "set" : "rev"));
+          boxFiles.push(part);
+        } else {
           unresolved = true;
           report.unresolved.push({ model: id, ref });
           units.push({ role: t.key === "TRAINSET" ? "set" : "rev", P: 0, W: null, C: 0, from: null, pass: false });
@@ -529,8 +558,18 @@ export function buildVehicles(files: readonly VehicleIniFile[], opts: VehicleBui
       const reasons = reasonsOf(group, units, unresolved, opts.costModel, traction);
       const status: VehicleStatus = reasons.length === 0 && resolveGroup(opts.costModel, group, traction)?.status === "confirmed" ? "ok" : "unverified";
 
+      // Размеры: bbox.bin нужен у всех единиц состава, иначе длина была бы неполной — тогда поля нет.
+      const noBox = [...new Set(boxFiles.filter((b) => !b.bbox).map((b) => b.folder))];
+      if (noBox.length > 0 || unresolved) report.noBbox.push({ model: id, folders: noBox.length > 0 ? noBox : ["(часть состава не найдена)"] });
+      const size = noBox.length === 0 && !unresolved ? sizeOfUnits(boxFiles.map((b) => b.bbox!), { w: type === "AIRPLANE" || type === "SHIP", h: type === "SHIP" }) : null;
+
+      const priced = (k: string) => { const a = first(tokens, k)?.args[0]; return typeof a === "number" && a > 0; };
+      const currency = priced("COST_RUB") !== priced("COST_USD") ? (priced("COST_RUB") ? ("rub" as const) : ("usd" as const)) : undefined;
+      if (!currency) report.noCurrency.push(id);
+
       const speedArg = first(tokens, "MOVEMENT_SPEED")?.args[0];
       const speed = typeof speedArg === "number" && speedArg > 0 ? speedArg : undefined;
+      const takeoffArg = type === "AIRPLANE" ? first(tokens, "TAKEOFF_DISTANCE")?.args[0] : undefined;
       const skills = skillsOf(tokens);
       const only = tokens.filter((t) => t.key === "RESOURCE_ALLOW_ONLY").flatMap((t) => t.args.filter((a): a is string => typeof a === "string").map((a) => a.toLowerCase()));
       const nameId = first(tokens, "NAME")?.args[0];
@@ -560,9 +599,13 @@ export function buildVehicles(files: readonly VehicleIniFile[], opts: VehicleBui
         years,
         traction,
         ...(speed !== undefined && { speed }),
+        ...(size && { size }),
+        ...(currency && { currency }),
         ...(only.length > 0 && { only }),
         ...(!transport && (group === "ship" || group === "railWagon") && units.some((u) => u.C > 0) && { container: true as const }),
-        ...(has(tokens, "PARTICLE_JETPOINT") && { jet: true as const }),
+        ...(has(tokens, "PARTICLE_JETPOINT") && !has(tokens, "PROPELER_STATIC") && { jet: true as const }),
+        ...(typeof takeoffArg === "number" && takeoffArg > 0 && { takeoff: takeoffArg }),
+        ...((has(tokens, "CARGOVEHICLE_VISUALIZATION") || has(tokens, "CARGOVEHICLE_VISUALIZATION_JOINT")) && transport !== "LIVESTOCK" && { loadVehicles: true as const }),
         ...(skills.length > 0 && { skills }),
         units,
         names,

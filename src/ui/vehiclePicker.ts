@@ -1,10 +1,10 @@
 // Окно выбора модели техники (этап «Техника», шаг 4, этап 4; план 2.2.0, п. 4.2): пункты списка, поиск, вкладки по линии, «вид»,
 // «только модели <год> г.», сортировка, клавиатура. Чистые функции без DOM: компонент VehiclePicker только рисует их результат.
-import { resolveVehicleTargets, type LineKind } from "../core";
+import { dlcEnabled, resolveVehicleTargets, type DlcId, type LineKind } from "../core";
 import { unitWeight, vehicleCost } from "../core/vehicleCost";
 import { linePace, lineKindOfGroup, linesOfKind } from "../core/vehicleLine";
 import { type Dict, type Lang } from "../i18n";
-import { pickName, type Dlc } from "./names";
+import { dlcName, pickName, type Dlc } from "./names";
 import { modelDlc, reasonText, yearsText } from "./vehicleRows";
 import type { VehicleModel, VehiclesFile } from "./vehiclesData";
 
@@ -16,10 +16,10 @@ export const CAT_ALL = "";
 
 /**
  * Поля сортировки окна (итерация 7, п. 2), в порядке списка «Сортировка». cat — группа «Вида», затем название; from / to — первый и
- * последний год выпуска; capacity — ΣC (т или места); power — ΣP; weight — как на карточке; speed — $MOVEMENT_SPEED головы;
- * workDays — трудодни на штуку; perDay — шт/сут на одной линии первого вида (vanilla). Длины в файлах модели нет — поля «Длина» нет.
+ * последний год выпуска; capacity — ΣC (т или места); power — ΣP; weight — как на карточке; speed — $MOVEMENT_SPEED головы; length — длина по bbox.bin (сумма по единицам состава, м);
+ * workDays — трудодни на штуку; perDay — шт/сут на одной линии первого вида (vanilla). Нет bbox.bin — нет длины, модель в конце.
  */
-export const SORT_FIELDS = ["name", "cat", "from", "to", "capacity", "power", "weight", "speed", "workDays", "perDay"] as const;
+export const SORT_FIELDS = ["name", "cat", "from", "to", "capacity", "power", "weight", "speed", "length", "workDays", "perDay"] as const;
 export type PickerSort = (typeof SORT_FIELDS)[number];
 export type SortDir = "asc" | "desc";
 export const DEFAULT_SORT: PickerSort = "name";
@@ -81,17 +81,43 @@ export function catLabel(t: Dict, lang: Lang, cats: VehiclesFile["cats"], id: st
 }
 
 /**
+ * Суффикс у одинаковых названий моделей (S-84, Q13; правка автора 2026-12-12): только у дублей (одинаковое название на языке интерфейса)
+ * и только если дубли лежат в разных группах фильтра игры («Вид», первая по приоритету) — суффикс «Группа». Дубли одной группы остаются
+ * без подписи: тип груза, DLC и id только повторяли бы строку («СГ-192 (Автобус, PASSANGER, vanilla:bus_mn_sg192)»), различать их
+ * можно по годам и иконке. id модели → подпись группы; у модели без дубля или с дублем в той же группе записи нет.
+ */
+export function duplicateSuffixes(catalog: VehiclesFile, t: Dict, lang: Lang): Map<string, string> {
+  const byName = new Map<string, VehicleModel[]>();
+  for (const v of catalog.vehicles) {
+    const n = pickName(v, v.id, lang);
+    const list = byName.get(n);
+    if (list) list.push(v);
+    else byName.set(n, [v]);
+  }
+  const out = new Map<string, string>();
+  for (const set of byName.values()) {
+    if (set.length < 2) continue;
+    const label = (v: VehicleModel) => (v.cats[0] === undefined ? "" : catLabel(t, lang, catalog.cats, v.cats[0]));
+    if (new Set(set.map(label)).size < 2) continue;
+    for (const v of set) if (label(v) !== "") out.set(v.id, label(v));
+  }
+  return out;
+}
+
+/**
  * Пункты окна по каталогу. Модель «не считается», если её цель дала бы ошибку разбора (resolveVehicleTargets → notComputed):
  * то же правило, что у строки цели, поэтому окно и расчёт не расходятся.
  */
 export function pickerItems(catalog: VehiclesFile, t: Dict, lang: Lang): PickerItem[] {
+  const suffixes = duplicateSuffixes(catalog, t, lang);
   const { errors } = resolveVehicleTargets(catalog, catalog.vehicles.map((v) => ({ model: v.id, unitsPerDay: 1 })));
   const bad = new Map(errors.map((e) => [e.model, e]));
   return catalog.vehicles.map((v) => {
     const err = bad.get(v.id);
     const sortVals = sortValuesOf(v, catalog);
     const dlc = modelDlc(v.src);
-    const name = pickName(v, v.id, lang);
+    const base = pickName(v, v.id, lang);
+    const name = suffixes.has(v.id) ? `${base} (${suffixes.get(v.id)})` : base;
     return {
       id: v.id,
       name,
@@ -102,6 +128,7 @@ export function pickerItems(catalog: VehiclesFile, t: Dict, lang: Lang): PickerI
       yearsText: yearsText(t, v.years),
       years: v.years,
       ...(Object.keys(sortVals).length > 0 ? { sortVals } : {}),
+      // Поиск — по названиям игры без суффикса (суффикс наш, в игре его нет).
       search: searchKey([v.names.ru ?? "", v.names.en ?? "", v.nameRaw ?? "", v.id].join("\n")),
       ...(err ? { notComputed: `${t.vehCostUnknown}: ${reasonText(t, err.codes)}`, reasons: err.codes ?? [] } : {}),
     };
@@ -126,6 +153,7 @@ export function sortValuesOf(m: VehicleModel, catalog: Pick<VehiclesFile, "costM
   const ws = m.units.map((u) => unitWeight(u.W, catalog.costModel));
   if (!ws.some((w) => w === null)) out.weight = Math.floor(ws.reduce((s: number, w) => s + w!, 0));
   if (m.speed !== undefined && m.speed > 0) out.speed = m.speed;
+  if (m.size && m.size.l > 0) out.length = m.size.l;
   if (m.status === "ok") {
     const cost = vehicleCost(m.units, m.group, catalog.costModel, m.traction);
     if (cost.computed && cost.workDays > 0) {
@@ -152,6 +180,8 @@ export interface PickerFilter {
   /** Направление; нет — по возрастанию. */
   dir?: SortDir;
   lang: Lang;
+  /** Включённые DLC (настройка «Какие DLC есть»): модели выключенных DLC не показываются и не входят в числа вкладок и группы «Вид»; нет — все. */
+  dlcs?: readonly DlcId[];
   /** Подпись группы — для порядка списка «Вид» (алфавит языка интерфейса, как в игре); нет — по ключу. */
   catName?: (id: string) => string;
 }
@@ -210,6 +240,7 @@ export function filterPicker(items: readonly PickerItem[], f: PickerFilter): Pic
   const list: PickerItem[] = [];
   let inTab = 0;
   for (const it of items) {
+    if (f.dlcs && (it.dlc === "dlc3" || it.dlc === "dlc5") && !dlcEnabled(it.dlc, f.dlcs)) continue;
     if (q !== "" && !it.search.includes(q)) continue;
     if (f.year !== null && !inYear(it.years, f.year)) continue;
     tabCounts[it.tab]++;

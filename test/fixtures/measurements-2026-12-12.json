@@ -1,0 +1,84 @@
+{
+ "_comment": "Замеры автора по скриншотам игры (интерфейс pl и en, 2026-12-12), группа C плана 2.3.0. Эталон для test/measurements.test.ts; подробности и выводы — notes/reports/archive/2.3.0/measurements-2026-12-12.md. Замеры груза по тоннам лежат в cargo-measurements.json (дополнение той же даты).",
+ "power": [
+  { "id": "dlc5:an22", "unit": "kW", "value": 44000, "note": "Moc silnika 44000 kW; не реактивный" },
+  { "id": "vanilla:il76", "unit": "kN", "value": 468, "note": "Moc silnika 468 kN" }
+ ],
+ "takeoff": [
+  { "id": "dlc5:an22", "m": 1310, "wingspanM": 64 },
+  { "id": "vanilla:il76", "m": 870, "wingspanM": 49 }
+ ],
+ "cost": [
+  { "id": "dlc5:an22", "workDays": 26550, "t": { "steel": 5.7, "aluminium": 85, "plastics": 1.7, "fabric": 0.004, "mcomponents": 50, "ecomponents": 7.5, "eletronics": 2.6 } },
+  { "id": "vanilla:il76", "workDays": 24695, "t": { "steel": 5.1, "aluminium": 75, "plastics": 1.5, "fabric": 0.004, "mcomponents": 49, "ecomponents": 7.3, "eletronics": 2.5 } },
+  { "id": "vanilla:container_ship", "workDays": 214055, "t": { "steel": 4363, "plastics": 84, "fabric": 0.002, "mcomponents": 642, "ecomponents": 44 } }
+ ],
+ "skills": [
+  { "id": "vanilla:russian_crane_v2", "rows": [{ "token": "SKILL_CONSTRUCTION_RAIL_CRANE", "value": "85" }] },
+  { "id": "vanilla:russian_service_dkgu5_v2", "rows": [{ "token": "SKILL_CONSTRUCTION_RAIL_CRANE", "value": "48" }] },
+  { "id": "vanilla:russian_service_uk25_v2", "rows": [{ "token": "SKILL_CONSTRUCTION_RAIL_TRACK_LAYER", "value": "175" }] },
+  { "id": "dlc3:west_service_steamcrane_v2", "rows": [{ "token": "SKILL_CONSTRUCTION_RAIL_CRANE2", "value": "28" }] },
+  { "id": "vanilla:service_crane_j300", "rows": [{ "token": "SKILL_CONSTRUCTION_CRANE", "value": "23" }] },
+  { "id": "vanilla:service_tower_crane_1", "rows": [{ "token": "SKILL_CONSTRUCTION_CRANE", "value": "57" }] },
+  { "id": "vanilla:service_exvacator_e10011", "rows": [{ "token": "SKILL_GRAVELMINING", "value": "33" }], "note": "земляные работы (GROUNDWORKS) игра не показывает" },
+  { "id": "dlc3:service_exvacator_rb10", "rows": [{ "token": "SKILL_GRAVELMINING", "value": "21" }, { "token": "SKILL_CONSTRUCTION_BULLDOZER", "value": "12" }], "note": "«Excavator 21» и «Bulldozer 12»" },
+  { "id": "dlc3:russian_service_tbm_9p", "rows": [{ "token": "SKILL_CONSTRUCTION_RAIL_TUNNEL_BORING", "value": "130" }] },
+  { "id": "vanilla:tractor_mtz82", "rows": [{ "token": "SKILL_SEEDING", "value": "28" }] },
+  { "id": "vanilla:firetruck_t815_cistern", "rows": [{ "token": "SKILL_FIRETRUCK", "value": "35" }] },
+  { "id": "vanilla:opencrane_zil_133", "rows": [{ "token": "SKILL_WOODCARRING", "value": "29" }] },
+  { "id": "vanilla:openwood_t815", "rows": [{ "token": "SKILL_WOODCARRING", "value": "35" }] },
+  { "id": "vanilla:open_zil_130", "rows": [{ "token": "SKILL_WOODCARRING", "value": "20" }] },
+  { "id": "dlc3:open_fi626", "rows": [{ "token": "SKILL_WOODCARRING", "value": "20" }] },
+  { "id": "dlc3:_ambulance_amo15", "rows": [{ "token": "SKILL_AMBULANCE" }], "note": "аргумент 2 игра не показывает" },
+  { "id": "vanilla:z_ambulance_r977", "rows": [{ "token": "SKILL_AMBULANCE" }] },
+  { "id": "vanilla:z_police_trabi", "rows": [{ "token": "SKILL_POLICECAR" }] },
+  { "id": "vanilla:garbage_big_kmz_5320", "rows": [{ "token": "SKILL_WASTE_CONTAINER_BIG" }] },
+  { "id": "dlc3:garbage_big_berli_cba", "rows": [{ "token": "SKILL_WASTE_CONTAINER_BIG" }] },
+  { "id": "vanilla:garbage_rmn", "rows": [{ "token": "SKILL_WASTE_CONTAINER_SMALL" }] },
+  { "id": "vanilla:personal_trabi", "rows": [], "note": "блока навыков в игре нет" },
+  { "id": "vanilla:bus_ikr_260", "rows": [], "note": "блока навыков в игре нет" },
+  { "id": "dlc3:forklift_m21", "rows": [], "note": "Multicar M21: блока навыков в игре нет" }
+ ],
+ "skillNames": [
+  { "token": "SKILL_CONSTRUCTION_CRANE", "btf": 1920, "pl": "Dźwig", "en": "Road crane", "note": "общее название для автокрана и башенного крана" },
+  { "token": "SKILL_AMBULANCE", "btf": 1925, "pl": "Karetka", "en": "Ambulance" },
+  { "token": "SKILL_POLICECAR", "btf": 3060, "pl": "Radiowóz", "en": "Police car" },
+  { "token": "SKILL_GRAVELMINING", "btf": 1915, "pl": "Koparka", "en": "Excavator" },
+  { "token": "SKILL_CONSTRUCTION_BULLDOZER", "btf": 1916, "pl": "Spychacz", "en": "Bulldozer", "note": "автор записал «Spycharka»; в .btf pl — «Spychacz»" },
+  { "token": "SKILL_SEEDING", "btf": 1914, "pl": "Traktor", "en": "Sowing" },
+  { "token": "SKILL_FIRETRUCK", "btf": 1923, "pl": "Wóz strażacki", "en": "Fire truck" },
+  { "token": "SKILL_CONSTRUCTION_RAIL_CRANE", "btf": 1922, "pl": "Zestaw do budowy torów", "en": "Track builder" },
+  { "token": "SKILL_CONSTRUCTION_RAIL_TUNNEL_BORING", "btf": 3080, "pl": "Wiercenie tunelu", "en": "Tunnel boring" },
+  { "token": "SKILL_WOODCARRING", "btf": 1919, "pl": "Przewóz ściętych drzew", "en": "Felled tree capacity" },
+  { "token": "SKILL_WASTE_CONTAINER_BIG", "btf": 3106, "pl": "Kontener o dużej pojemności", "en": "Large container platform" },
+  { "token": "SKILL_WASTE_CONTAINER_SMALL", "btf": 3105, "pl": "Załadunek małych pojemników", "en": "Small container loading" }
+ ],
+ "groups": {
+  "towerCrane": { "count": 11, "rub": 9, "usd": 2 },
+  "locoE": 22,
+  "locoD": 28,
+  "disassembled": ["dlc3:russian_service_br_short_dis", "dlc3:russian_service_dis", "vanilla:service_trainset_agmu", "vanilla:service_trainset_muv69"],
+  "steamIncludes": ["dlc3:russian_steam_mv_parni_vuz_m124", "dlc3:west_service_steamcrane_v2", "dlc3:russian_service_tbm_9p"],
+  "multi": [
+   { "id": "dlc3:h_bus1", "cats": ["horse", "bus"] },
+   { "id": "vanilla:opencrane_zil_133", "cats": ["woodCarrier", "openHull"] },
+   { "id": "vanilla:openwood_t815", "cats": ["woodCarrier", "openHull"] },
+   { "id": "vanilla:garbage_rmn", "cats": ["wasteTruck"] },
+   { "id": "dlc3:russian_service_tbm_9p", "cats": ["steam", "trackBuilder"] },
+   { "id": "dlc3:service_exvacator_rb10", "cats": ["excavator", "bulldozer"] }
+  ],
+  "namesEn": { "waterTank": "Water cistern", "sewageTank": "Sewage cistern", "openHull": "Open hull", "woodCarrier": "Felled tree capacity", "excavator": "Excavator", "steam": "Steam locomotive", "trackBuilder": "Track builder", "disassembled": "Disassembled" }
+ },
+ "horses": { "yes": ["dlc3:livestock_fi626", "dlc3:livestock_zis5", "dlc3:kasselhorse"], "no": ["dlc3:open_fi626"] },
+ "loadVehicles": [
+  { "id": "dlc5:an22", "t": 80 },
+  { "id": "vanilla:opencrane_zil_133", "t": 11.5 },
+  { "id": "vanilla:open_zil_130", "t": 4 },
+  { "id": "dlc3:open_fi626", "t": 3.32 },
+  { "id": "vanilla:container_ship", "t": 17550 }
+ ],
+ "notInIni": ["размах крыла самолётов (Ан-22 64 м, Ил-76 49 м)", "ширина и высота судов (Container liner 30 / 40 м)", "длина моделей (S-110)"],
+ "waste": { "types": ["vanilla:garbage_big_kmz_5320", "vanilla:garbage_rmn", "dlc3:garbage_big_berli_cba", "vanilla:russian_vagon_waste_12_132"], "cargoTypeEn": "No cargo/passengers" },
+ "volume": { "id": "vanilla:oil_v3s_sewage", "m3": 3.5, "cargoTypeEn": "Sewage tank", "resource": "usagewater" },
+ "lengthM": { "dlc5:an22": 58, "vanilla:il76": 45, "vanilla:russian_crane_v2": 92, "vanilla:russian_service_dkgu5_v2": 38, "vanilla:russian_service_uk25_v2": 95, "vanilla:service_crane_j300": 10, "vanilla:service_tower_crane_1": 10, "vanilla:service_exvacator_e10011": 10, "dlc3:_ambulance_amo15": 5, "vanilla:z_ambulance_r977": 5, "vanilla:bus_ikr_260": 11, "vanilla:tractor_mtz82": 4, "vanilla:container_ship": 169, "cwc:w_coilcaropen": 14, "vanilla:russian_vagon_waste_12_132": 14 }
+}

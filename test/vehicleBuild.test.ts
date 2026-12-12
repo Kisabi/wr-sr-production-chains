@@ -203,6 +203,10 @@ describe("группы фильтра игры cats (итерация 6, п. 4; 
   const cats = (id: string) => get(id).cats;
   const tok = (s: string) => parseIni(s);
   it("троллейбус: ROAD + частица train_eletric — только «Троллейбус», не «Автобус»", () => expect(cats("vanilla:bust_ziu5")).toEqual(["trolleybus"]));
+  it("троллейбус с $PARTICLE_MOVEMENT_JOINT train_eletric (ЗиУ-10, сочленённый) — тоже «Троллейбус», не «Автобус»", () => {
+    const t = tok("$TYPE VEHICLETYPE_ROAD\n$RESOURCE_TRANSPORT_TYPE PASSANGER\n$PARTICLE_MOVEMENT_JOINT train_eletric -0.294 6.5 -3.0\n");
+    expect(catsOf(t, "ROAD", "road", "PASSANGER")).toEqual(["trolleybus"]);
+  });
   it("скорая: PASSANGER и $SKILL_AMBULANCE → «Скорая помощь», не «Автобус»", () => expect(cats("vanilla:z_ambulance_nysa")).toEqual(["ambulance"]));
   it("бетономешалка: груз CONCRETE → concreteMixer", () => expect(cats("vanilla:service_mixer_t138")).toEqual(["concreteMixer"]));
   it("вагон-цистерна: RAIL_VAGON без PASSANGER → wagonCargo", () => expect(cats("vanilla:russian_vagon_tank_15_871")).toEqual(["wagonCargo"]));
@@ -231,18 +235,18 @@ describe("группы фильтра игры cats (итерация 6, п. 4; 
     expect(catsOf(tok("$SKILL_CONSTRUCTION_CRANE 57\n"), "ROAD", "road", undefined)).toEqual(["towerCrane"]);
     expect(catsOf(tok("$SKILL_CONSTRUCTION_CRANE 9\n$HORSE 0.6 0 2.75 DLC3_h_single\n"), "ROAD", "horse", undefined)).toEqual(["horse", "roadCrane"]);
   });
-  it("catsOf: GRAVEL → dumpTruck («Wywrotka»); временное правило S-100 — $TRAINBOX → trackBuilder; GRAVELMINING группы не даёт", () => {
+  it("catsOf: GRAVEL → dumpTruck («Wywrotka»); $TRAINBOX → disassembled («Rozłożony zestaw», замер 2026-12-12); GRAVELMINING группы не даёт", () => {
     expect(catsOf(tok(""), "ROAD", "road", "GRAVEL")).toEqual(["dumpTruck"]);
-    expect(catsOf(tok("$TRAINBOX 1 2 3\n"), "ROAD", "road", undefined)).toEqual(["trackBuilder"]);
+    expect(catsOf(tok("$TRAINBOX 1 2 3\n"), "ROAD", "road", undefined)).toEqual(["disassembled"]);
     expect(catsOf(tok("$SKILL_GRAVELMINING 33\n$SKILL_CONSTRUCTION_GROUNDWORKS 33\n$SKILL_CONSTRUCTION_BULLDOZER 20\n"), "ROAD", "road", undefined)).toEqual(["excavator", "bulldozer"]);
     expect(catsOf(tok(""), "ROAD", "road", undefined)).toEqual([]);
   });
   it("навыки WASTE_CONTAINER_* и груз WASTE — одна группа «Мусоровоз»", () => {
     expect(catsOf(tok("$SKILL_WASTE_CONTAINER_BIG 1\n"), "ROAD", "road", "WASTE")).toEqual(["wasteTruck"]);
   });
-  it("у каждой модели группы вида линии её группы формул (CAT_LINE); кроме дорожных с $TRAINBOX (S-100)", () => {
+  it("у каждой модели группы вида линии её группы формул (CAT_LINE)", () => {
     const kinds = { road: "vehicle", horse: "vehicle", air: "air", ship: "dock", shipPassenger: "dock" } as Record<string, string>;
-    for (const v of vehicles) for (const c of v.cats) if (!(v.type === "ROAD" && c === "trackBuilder")) expect(CAT_LINE[c], v.id).toBe(kinds[v.group] ?? "rail");
+    for (const v of vehicles) for (const c of v.cats) expect(CAT_LINE[c], v.id).toBe(kinds[v.group] ?? "rail");
   });
   it("каталог групп: все группы VEHICLE_CATS, названия — строки nameId из .btf; ошибки конфига — в отчёт", () => {
     const config = (JSON.parse(readFileSync("scripts/config/vehicle-cats.json", "utf8")) as { cats: Record<string, number> }).cats;
@@ -285,9 +289,9 @@ describe("навыки $SKILL_* (итерация 5, п. 7)", () => {
     const locale = { en: new Map([[1914, "Sowing"]]), ru: new Map([[1914, "Трактор"]]), pl: new Map<number, string>() };
     const vehicles = [{ skills: [{ token: "SKILL_SEEDING", args: [28] }, { token: "SKILL_FORKLIFT", args: [1] }] }, { skills: [{ token: "SKILL_SEEDING", args: [19] }] }];
     const r = buildSkillCatalog(vehicles, skillConfig, locale);
-    expect(r.catalog).toEqual({ SKILL_FORKLIFT: { valueArg: null }, SKILL_SEEDING: { names: { en: "Sowing", ru: "Трактор" }, valueArg: 0 } });
+    expect(r.catalog).toEqual({ SKILL_FORKLIFT: { valueArg: null, hidden: true }, SKILL_SEEDING: { names: { en: "Sowing", ru: "Трактор" }, valueArg: 0 } });
     expect(r.report).toEqual([
-      { token: "SKILL_FORKLIFT", models: 1, source: "i18n" },
+      { token: "SKILL_FORKLIFT", models: 1, source: "i18n", nameId: 2170 },
       { token: "SKILL_SEEDING", models: 2, source: "btf", nameId: 1914 },
     ]);
   });

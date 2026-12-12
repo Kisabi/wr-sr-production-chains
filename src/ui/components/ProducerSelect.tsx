@@ -4,7 +4,7 @@ import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { fill, type Dict } from "../../i18n";
 import type { BuildingRow, PickSide, ProducerPick, TargetProducerView } from "../viewModel";
-import { AutoBadge, RecycleBadge, SourceBadges } from "./Badges";
+import { AutoBadge, NeedsDlcBadge, RecycleBadge, SourceBadges } from "./Badges";
 import { BuildingCardView } from "./Cards";
 import { useHoverCard } from "./HoverCard";
 import { Icon, WorkerIcon } from "./Icon";
@@ -44,10 +44,12 @@ export function producerOptions(t: Dict, producers: ProducerPick[]): SelectOptio
     detail: o.card ? <BuildingCardView t={t} c={o.card} /> : undefined,
     name: o.name,
     title: o.title,
+    ...(o.needsDlc ? { muted: true } : {}),
     badges: (
       <>
         {o.recycling && <RecycleBadge t={t} />}
         <SourceBadges t={t} dlc={o.dlc} horse={o.horse} compact />
+        {o.needsDlc && <NeedsDlcBadge t={t} dlc={o.needsDlc} />}
       </>
     ),
     ...(o.machines
@@ -92,6 +94,7 @@ export function ProducerSelect({ t, r, resourceName, onPick, iconSize, iconOnly,
     ? { ref: trigger.ref, onPointerEnter: trigger.onPointerEnter, onPointerLeave: trigger.onPointerLeave }
     : {};
   const label = fill(t.producerOf, { resource: resourceName, building: r.name });
+  const needsDlc = r.producers?.find((o) => o.id === r.id)?.needsDlc;
   return (
     <span class="sel-wrap" {...(hover as Record<string, unknown>)}>
       <Select
@@ -110,6 +113,7 @@ export function ProducerSelect({ t, r, resourceName, onPick, iconSize, iconOnly,
           {iconOnly ? <span class="sr-only">{r.name}</span> : <span class="nc-name">{r.name}</span>}
           {r.recycling && <RecycleBadge t={t} />}
           <SourceBadges t={t} dlc={r.dlc} horse={r.horse} compact />
+          {needsDlc && <NeedsDlcBadge t={t} dlc={needsDlc} />}
           {auto && <AutoBadge auto={auto} />}
         </span>
       </Select>

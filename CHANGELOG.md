@@ -2,9 +2,30 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Русская версия — [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
-## Unreleased (2.3.0)
+## 2.3.0 — 2026-12-12 — Order and settings
+
+### Added
+- **Settings → General → “Which DLC you own”.** Two switches, “Early Start” and “Space Program” (both on by default; the free updates need no switch). A turned-off DLC: its models are not shown in the vehicle picker (tab counts and “Type” groups skip them), its buildings are not listed in the producer lists (table cell, “Producers”, “Add mine…”) and are never picked automatically (default choice, “fewest workers”, the mine rule). A resource nothing else produces (without Space Program — kerosene, lox, udmh, n2o4) is imported, “no producer in the game”. What you already chose stays and is counted as chosen — a producer override, a producer by default, a mine deposit, a saved chain, a vehicle model, a production line: the list shows it greyed out, “Requires DLC …”, and the warnings list says so. The setting is global (like the quarry machines and the theme): saved chains do not keep it; old saves read as “everything on”.
+
+- **Import reason “requires DLC …”.** A resource whose producer exists but its DLC is turned off is imported with the reason “requires DLC Space Program” (not “not in the game”; that stays for resources with no producer at all, such as grain). The “Covers the chain’s needs” switch of such a target stays, shown inactive; its value is kept and applies again when the DLC is on.
+- **“Covers the chain’s needs”: warning for interdependent targets.** If two targets with the switch sit in each other’s branches, the warnings list says the result depends on the order of the targets.
+- **“Reset modes outside the chain”.** A button in the “Not in the chain” group of the Resources tab removes the mode entries of the resources in that group only.
+- **“Already have” source icon.** A small “S” (statistics) / “M” (manual) mark next to the number, explained in its tooltip and aria-label; the caption under the number keeps only “free X · taken Y”.
+
+- **Model card: new lines read from the game files.** “Take-off distance” for airplanes (`$TAKEOFF_DISTANCE`: An-22 1,310 m, Il-76 870 m); a chip “Can load vehicles on flatbed · N t” for models with `$CARGOVEHICLE_VISUALIZATION` (the number equals the capacity); a chip “Can load horses” for livestock transport. Wingspan and ship dimensions are not in `script.ini`, so they are not shown.
+- **Purchase currency in the model card.** A “Purchase” line: rubles ₽ or dollars $ (from `$COST_RUB` / `$COST_USD`; 870 models cost rubles, 280 dollars). The price itself is not shown.
+- **Trolleybuses no longer show in the “Bus” group.** The articulated ones (ZiU-10, Škoda 15 Tr, Fi 2472) have `$PARTICLE_MOVEMENT_JOINT train_eletric` and were missed: trolleybuses are 29 now, not 26.
+- **Model sizes from the game files.** The model card shows “Length” (all models), “Width” (airplanes — the wingspan; ships) and “Height” (ships), whole metres as in the game (An-22: 58 × 64 m; Container liner: 169 × 30 × 40 m). The size is read from `bbox.bin` next to each model’s `script.ini`; the length of a train is the sum over its units. The vehicle picker has the sort field “Length” again; models without a length go last. One model (`h_combine`) has no `bbox.bin` and shows no size.
+- **New vehicle filter group “Disassembled”** (the road-tab models with `$TRAINBOX`: AGMu, MUV 69, Weimar crane, LTC), as in the game.
 
 ### Changed
+- **Tons as in the game.** Cargo and capacity: 10 t and more without a fraction; 1–10 t one decimal; below 1 t two decimals (“0.90 t”); “0.00” becomes the first significant digit (“0.004 t”).
+- **Measured in the game (2026-12-12):** the An-22 is a propeller aircraft — power in kW, not kN (the Il-76 stays 468 kN); the cost of the An-22, Il-76 and the Container liner matches the game card exactly.
+- **Vehicle skills: names and numbers as in the game.** Names come from the game strings (“Excavator”, “Road crane”, “Track builder”, “Large container platform”…); the number is the first argument for every skill (railway cranes, track layer, excavators, tunnel boring, fire truck, loggers); each skill is its own chip; skills the game does not show (personal car, forklift, earthworks) are hidden; ambulances show no seat count.
+- **Cargo block.** Water and sewage tanks show cargo and capacity in m³ (type names “Water tank”, “Sewage tank”); waste trucks show the game’s “No cargo/passengers” type line above the waste list; container ships show no cargo block (the game does not show one). Cargo tables were rechecked on the An-22, Il-76, Multicar M21, open trucks, hopper and waste trucks: no differences.
+- **Vehicle filter groups:** the “Steam locomotive” group now includes the steam railcar and the steam track machines (as in the game); the road-tab group names were confirmed in English.
+- **Vehicle picker: duplicate names.** Models with the same name from different filter groups get the group in brackets (“FSO Warszawa M20 (Ambulance)”); duplicates within one group stay without a suffix, as the cargo type, DLC and id only repeated the line. Other names are unchanged.
+- **Resources tab: the statistics line** is one line (switches and the link to Settings); the explanation moved to an “i” tooltip.
 - **Saved chains: unique names.** “Save as…” with a name that is already taken now adds a number (“Steel (2)”), the same as import; a chain without a name gets “Untitled”, also numbered.
 - **“Already have” from statistics: noise threshold.** A leftover below max(0.1 t/day, 1 % of the output) is no longer filled in automatically (for example 0.06 t/day of raw coal at an output of 828 t/day). Values typed by hand are not affected.
 - The hidden label of the deposit richness fields no longer ends with “, %” (the visible “%” stays next to the field).

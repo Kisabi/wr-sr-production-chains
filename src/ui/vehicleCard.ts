@@ -61,7 +61,7 @@ export type VehicleCardCargo =
 
 /** Плитка блока «Характеристики»: подпись и значение. */
 export interface VehicleCardTile {
-  id: "power" | "weight" | "capacity" | "seats";
+  id: "power" | "weight" | "capacity" | "seats" | "takeoff" | "length" | "width" | "height" | "currency";
   label: string;
   value: string;
 }
@@ -70,6 +70,14 @@ export interface VehicleCardTile {
 export interface VehicleCardSkill {
   token: string;
   label: string;
+  value?: string;
+}
+
+/** Свойство-флаг карточки игры («Может перевозить лошадей», «Может перевозить технику: N т»): чип рядом с навыками. */
+export interface VehicleCardFeature {
+  id: "horses" | "loadVehicles";
+  label: string;
+  /** «80 т»; у флага без числа — нет. */
   value?: string;
 }
 
@@ -91,8 +99,10 @@ export interface VehicleCard {
   tiles: VehicleCardTile[];
   /** «Тип груза»: название типа из игры («Цистерна для наливных грузов»); пассажирские, WASTE и модели без типа — поля нет. */
   cargoType?: string;
-  /** Навыки $SKILL_* (чипы под плитками); нет — нет поля. */
+  /** Навыки $SKILL_* (чипы под плитками); нет — нет поля. Навыки, которые игра не показывает (запись каталога hidden), не входят. */
   skills?: VehicleCardSkill[];
+  /** Флаги карточки игры из файлов игры: лошади (тип груза LIVESTOCK), загрузка техники ($CARGOVEHICLE_VISUALIZATION*). */
+  features?: VehicleCardFeature[];
   /** Расход на штуку (округление карточки игры), порядок игры; нет — модель «не считается». */
   cost?: VehicleCardRow[];
   /** Расход одной линии первого вида (vanilla) при полном штате, т/сут: значение на штуку × темп линии. Нет линии — поля нет. */
@@ -123,7 +133,7 @@ export function skillLabel(token: string, info: VehicleSkillInfo | undefined, t:
 
 /** Навыки модели для карточки: значение — аргумент valueArg, если он число; иначе только название. */
 export function skillsOfModel(m: Pick<VehicleModel, "skills">, catalog: Pick<VehiclesFile, "skills">, t: Dict, lang: Lang): VehicleCardSkill[] {
-  return (m.skills ?? []).map((sk) => {
+  return (m.skills ?? []).filter((sk) => !catalog.skills?.[sk.token]?.hidden).map((sk) => {
     const info = catalog.skills?.[sk.token];
     const arg = info && info.valueArg !== null ? sk.args[info.valueArg] : undefined;
     return { token: sk.token, label: skillLabel(sk.token, info, t, lang), ...(typeof arg === "number" ? { value: Number.isInteger(arg) ? formatInt(arg, lang) : formatSignificant(arg, 2, lang) } : {}) };
@@ -136,7 +146,7 @@ export interface VehicleCardLookup {
   building: (id: string) => { name: string; dlc?: Dlc };
 }
 
-/** Число карточки (расход): < 10 — как есть (две значащие цифры уже после roundCard), ≥ 10 — целое. */
+/** Число карточки (расход): < 10 — как есть (две значащие цифры уже после roundCard: «0,042», «1,1»), ≥ 10 — целое. Совпадает с замерами игры (0,004; 0,042). */
 const cardNumber = (v: number, lang: Lang): string => (v >= 10 ? formatInt(v, lang) : formatSignificant(v, 2, lang));
 /** Вместимость и тоннаж груза — запись игры («5,0 т», «69 т»): cargoTons (плотность 1) + formatGameTons. */
 const gameTons = (v: number, lang: Lang): string => formatGameTons(cargoTons(v, 1), lang);
@@ -203,9 +213,15 @@ export function vehicleCard(m: VehicleModel, catalog: VehiclesFile, lookup: Vehi
   const weight = ws.some((w) => w === null) ? undefined : `${formatInt(Math.floor(ws.reduce((s: number, w) => s + w!, 0)), lang)} ${t.unitT}`;
   const C = m.units.reduce((s, u) => s + u.C, 0);
   const pass = m.units.some((u) => u.pass);
+  // Вода и сточные воды игра считает в м³ (замер 2026-12-12: V3S sewage truck — «3,5 m³ of Waste water»).
+  const unit = m.transport === "WATER" || m.transport === "SEWAGE" ? t.unitM3 : t.unitT;
+  // Скорая берёт число мест от автобуса, а везёт одного человека (автор, 2026-12-12): мест у моделей с навыком скорой не показываем.
+  const ambulance = m.skills?.some((s) => s.token === "SKILL_AMBULANCE") ?? false;
+  // Контейнерное судно: тултип дока груз не показывает (замер 2026-12-12); вместимость — только в «Может перевозить технику».
+  const containerShip = m.container === true && m.group === "ship";
   // Груз: разбивка по ресурсам (вместимость × плотность, SPEC «Груз по ресурсам»); контейнерный носитель — одна строка; нет правил для типа груза — прежняя «Вместимость».
   let cargo: VehicleCardCargo | undefined;
-  if (C > 0 && !pass) {
+  if (C > 0 && !pass && !containerShip) {
     if (m.container) cargo = { kind: "container", text: fill(t.vehCargoContainer, { n: gameTons(C, lang) }) };
     else {
       // Как тултип игры: строка на ресурс; тонны уже в округлении игры (cargoTons) — по убыванию, при равных — по названию.
@@ -213,24 +229,39 @@ export function vehicleCard(m: VehicleModel, catalog: VehiclesFile, lookup: Vehi
       const lines = cargoLines(C, m.transport, rules, m.only).map((l) => ({ l, res: lookup.resource(l.resource) }));
       lines.sort((a, b) => b.l.tons - a.l.tons || a.res.name.localeCompare(b.res.name, lang));
       const items = lines.map(({ l, res }) => {
-        const tons = `${formatGameTons(l.tons, lang)} ${t.unitT}`;
+        const tons = `${formatGameTons(l.tons, lang)} ${unit}`;
         const density = Math.min(1, Math.max(0, rules?.[m.transport!]?.[l.resource] ?? 0));
         return { id: l.resource, name: res.name, ...(res.icon ? { icon: res.icon } : {}), tons, density, title: fill(t.vehCargoShare, { res: res.name, tons, pct: formatPercent(density, lang) }) };
       });
-      if (items.length > 0) cargo = { kind: "resources", items, capacity: `${gameTons(C, lang)} ${t.unitT}` };
+      if (items.length > 0) cargo = { kind: "resources", items, capacity: `${gameTons(C, lang)} ${unit}` };
     }
   }
-  const capacity = C > 0 && !cargo ? (pass ? plural(t, lang, C, PLURAL_SEATS) : `${gameTons(C, lang)} ${t.unitT}`) : undefined;
+  const showCapacity = C > 0 && !cargo && !containerShip && !(pass && ambulance);
+  const capacity = showCapacity ? (pass ? plural(t, lang, C, PLURAL_SEATS) : `${gameTons(C, lang)} ${unit}`) : undefined;
   const line = lines[0] ? lookup.building(lines[0].id).name : "";
   const years = yearsText(t, m.years);
   const tiles: VehicleCardTile[] = [];
   if (power) tiles.push({ id: "power", label: t.vehCardPower, value: power });
   if (weight) tiles.push({ id: "weight", label: t.vehCardWeight, value: weight });
-  if (C > 0 && !cargo) tiles.push(pass ? { id: "seats", label: t.vehCardSeats, value: formatInt(C, lang) } : { id: "capacity", label: t.vehCardCapacity, value: `${gameTons(C, lang)} ${t.unitT}` });
+  if (showCapacity) tiles.push(pass ? { id: "seats", label: t.vehCardSeats, value: formatInt(C, lang) } : { id: "capacity", label: t.vehCardCapacity, value: `${gameTons(C, lang)} ${unit}` });
+  // Разбег самолёта — $TAKEOFF_DISTANCE («Take-off distance» / «Odległość startu», № 1774); длины разбега в других токенах нет.
+  if (m.takeoff) tiles.push({ id: "takeoff", label: t.vehCardTakeoff, value: `${formatInt(m.takeoff, lang)} ${t.unitM}` });
+  // Размеры из bbox.bin (S-116), м целыми: длина — у всех (№ 8017), ширина (у самолёта — размах) — у самолётов и судов (№ 3037), высота — у судов (№ 3038).
+  if (m.size) {
+    const meters = (n: number) => `${formatInt(n, lang)} ${t.unitM}`;
+    tiles.push({ id: "length", label: t.vehCardLength, value: meters(m.size.l) });
+    if (m.size.w) tiles.push({ id: "width", label: t.vehCardWidth, value: meters(m.size.w) });
+    if (m.size.h) tiles.push({ id: "height", label: t.vehCardHeight, value: meters(m.size.h) });
+  }
+  // Валюта покупки ($COST_RUB / $COST_USD): сама цена не показывается (зависит от цен игры).
+  if (m.currency) tiles.push({ id: "currency", label: t.vehCardCurrency, value: m.currency === "rub" ? t.vehCurrencyRub : t.vehCurrencyUsd });
+  const features: VehicleCardFeature[] = [];
+  if (m.transport === "LIVESTOCK") features.push({ id: "horses", label: t.vehCanLoadHorses });
+  if (m.loadVehicles && C > 0) features.push({ id: "loadVehicles", label: t.vehCanLoadVehicles, value: `${gameTons(C, lang)} ${t.unitT}` });
   const skills = skillsOfModel(m, catalog, t, lang);
   // «Тип груза» (.btf № 1713): название типа по строке .btf из конфига груза — у любой техники; у пассажирских и у WASTE (в игре «нет груза») строки нет.
   const typeInfo = !pass && m.transport ? catalog.cargo?.types?.[m.transport] : undefined;
-  const cargoType = typeInfo && !typeInfo.hideName ? (typeInfo.names[lang] ?? typeInfo.names[lang === "ru" ? "en" : "ru"]) : undefined;
+  const cargoType = typeInfo ? (typeInfo.names[lang] ?? typeInfo.names[lang === "ru" ? "en" : "ru"]) : undefined;
 
   return {
     id: m.id,
@@ -244,6 +275,7 @@ export function vehicleCard(m: VehicleModel, catalog: VehiclesFile, lookup: Vehi
     tiles,
     ...(cargoType ? { cargoType } : {}),
     ...(skills.length > 0 ? { skills } : {}),
+    ...(features.length > 0 ? { features } : {}),
     ...(rows ? { cost: rows } : {}),
     ...(rowsDay && rowsDay.length > 0 ? { costDay: rowsDay } : {}),
     ...(pace && pace.length > 0 ? { pace } : {}),

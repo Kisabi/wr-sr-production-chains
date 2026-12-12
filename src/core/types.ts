@@ -1,4 +1,4 @@
-// Интерфейсы выходного JSON — дословно по SPEC.md, раздел «Схема выходного JSON».
+// Интерфейсы выходного JSON — дословно по notes/SPEC.md, раздел «Схема выходного JSON».
 
 export interface GameData {
   schemaVersion: 1;

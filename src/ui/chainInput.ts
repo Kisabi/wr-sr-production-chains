@@ -47,6 +47,7 @@ export function buildChainInput(s: ChainInputState): ChainInput {
     deposits: s.deposits,
     modsInAuto: s.settings.modsInAuto,
     horseInAuto: s.settings.horseInAuto,
+    dlcs: s.settings.dlcs,
     ...(s.vehicles ? { vehicles: s.vehicles } : {}),
     ...(s.lineWaste ? { lineWaste: s.lineWaste } : {}),
   };

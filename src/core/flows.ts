@@ -1,4 +1,5 @@
 import { clampQuality, isWaterMine, restQuality, usesDepositQuality, type Deposits } from "./deposits";
+import type { DlcId } from "./dlc";
 import { resolveMachines, type MachineChoice } from "./machines";
 import { outputWorkers } from "./staff";
 import type { Building, GameData } from "./types";
@@ -90,6 +91,8 @@ export interface OutputOptions {
   modsInAuto?: boolean;
   /** Гужевые здания в выборе по умолчанию (ChainInput.horseInAuto); на выпуск не влияет. */
   horseInAuto?: boolean;
+  /** Включённые DLC (ChainInput.dlcs); нет — все. Автовыбор не берёт здания выключенных DLC. */
+  dlcs?: readonly DlcId[];
 }
 
 /**

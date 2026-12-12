@@ -1,6 +1,6 @@
 // Список целей панели ввода: хранение (targets.v2 — цели, переопределения производителя и «без излишков»), миграция с targets.v1
 // и со старой одной цели, новая цель, смена режима. Чистые функции, без DOM (кроме load/save — обёрток над localStorage).
-import { MAX_FACTORY_MODELS, isLineResource, producersOf, selectedProducer, unitsPerDay, type ChainResult, type ChainTarget, type GameData, type OutputOptions, type ProducerMode, type VehiclePeriod, type VehicleTargetMode } from "../core";
+import { MAX_FACTORY_MODELS, buildingDlcOn, isLineResource, producersOf, selectedProducer, unitsPerDay, type ChainResult, type ChainTarget, type DlcId, type GameData, type OutputOptions, type ProducerMode, type VehiclePeriod, type VehicleTargetMode } from "../core";
 import type { Lang } from "../i18n";
 import { formatBuildings, formatTons } from "./format";
 import { perDayUnit, resourceName } from "./names";
@@ -279,8 +279,16 @@ export const modeOf = (modes: ResourceModes, resource: string): ResourceMode => 
  * у них «Импорт» (2.2c, итерация 3): ядро и так ввозит их с причиной noProducer, интерфейс показывает это режимом,
  * а не предупреждением. Порядок: ручная запись → «Уже есть» из статистики → умолчание. Трудодни линий (line:*) — не ресурс выбора: режима у них нет.
  */
-export function noProducerResources(data: GameData): ReadonlySet<string> {
-  return new Set(Object.keys(data.resources).filter((r) => !isLineResource(r) && producersOf(data, r, { includeObsolete: true }).length === 0));
+export function noProducerResources(data: GameData, dlcs?: readonly DlcId[], recipe: Readonly<Record<string, string>> = {}): ReadonlySet<string> {
+  // Производители выключенных DLC не считаются: ресурс без остальных — в импорт (S-79, Q3). Явный выбор такого здания (recipe) остаётся
+  // в силе (Q2): ядро его строит с предупреждением, поэтому режим «Импорт» по умолчанию ему не нужен.
+  return new Set(
+    Object.keys(data.resources).filter((r) => {
+      if (isLineResource(r)) return false;
+      const all = producersOf(data, r, { includeObsolete: true });
+      return !all.some((b) => buildingDlcOn(b, dlcs) || b.id === recipe[r]);
+    }),
+  );
 }
 
 /** «Уже есть» без действия: не «весь спрос» и число не > 0. Такая запись при сохранении и сравнении чистится. */
@@ -292,6 +300,13 @@ export function setMode(modes: ResourceModes, resource: string, entry: ModeEntry
   if (entry === null) delete next[resource];
   else next[resource] = entry;
   return next;
+}
+
+/** Убирает записи режима у перечисленных ресурсов (кнопка «Сбросить режимы вне цепочки»); остальные записи остаются. Нечего убирать — тот же объект. */
+export function resetModes(modes: ResourceModes, resources: readonly string[]): ResourceModes {
+  const drop = new Set(resources);
+  const keep = Object.entries(modes).filter(([r]) => !drop.has(r));
+  return keep.length === Object.keys(modes).length ? modes : Object.fromEntries(keep);
 }
 
 /** Пустые записи («Уже есть» без числа и без «весь спрос») убираются. Ничего не изменилось → тот же объект. */

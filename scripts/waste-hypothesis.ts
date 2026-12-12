@@ -11,7 +11,7 @@ if (!game) throw new Error("Укажите папку игры первым ар
 const year = Number(process.argv[3] ?? 1990);
 const data = JSON.parse(readFileSync("public/data/data.json", "utf8")) as GameData;
 
-/** Карточки автора 2026-12-07 (reports/archive/2.1.0/measurements-2026-12-07.md, раздел 4): мусор производства, т/сут. nii2 — мод, в data.json его нет. */
+/** Карточки автора 2026-12-07 (notes/reports/archive/2.1.0/measurements-2026-12-07.md, раздел 4): мусор производства, т/сут. nii2 — мод, в data.json его нет. */
 const CARDS: Record<string, number> = {
   "vanilla:uranium_processing": 3.51,
   "cwc:chemical_plant_big": 15.94,

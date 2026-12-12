@@ -82,8 +82,7 @@ describe("пункты окна", () => {
     const cats = catalog.cats!;
     expect(Object.keys(cats)).toEqual([...VEHICLE_CATS]);
     for (const [id, info] of Object.entries(cats)) expect(info.tab, id).toBe(CAT_LINE[id as keyof typeof CAT_LINE]);
-    // Временное правило S-100: дорожные модели с $TRAINBOX — в «Путеукладчике» (группа ж/д вкладки) на дорожной вкладке.
-    for (const it of itemsRu) for (const c of it.cats) if (c !== "trackBuilder") expect(cats[c]?.tab, `${it.id} ${c}`).toBe(it.tab);
+    for (const it of itemsRu) for (const c of it.cats) expect(cats[c]?.tab, `${it.id} ${c}`).toBe(it.tab);
   });
 
   it("названия групп — из локализации игры (ru и en), не свои", () => {
@@ -207,10 +206,10 @@ describe("поиск, вид, год, сортировка", () => {
 describe("сортировка окна (итерация 7, п. 2)", () => {
   const air = (over: Partial<PickerFilter> = {}) => filterPicker(itemsRu, f({ tab: "air", ...over })).list;
   const val = (i: PickerItem, k: Exclude<PickerSort, "name" | "cat">) => i.sortVals?.[k];
-  const fields = ["from", "to", "capacity", "power", "weight", "speed", "workDays", "perDay"] as const;
+  const fields = ["from", "to", "capacity", "power", "weight", "speed", "length", "workDays", "perDay"] as const;
 
   it("поля: порядок списка, направление ↑ / ↓; значение есть у большинства моделей", () => {
-    expect([...SORT_FIELDS]).toEqual(["name", "cat", "from", "to", "capacity", "power", "weight", "speed", "workDays", "perDay"]);
+    expect([...SORT_FIELDS]).toEqual(["name", "cat", "from", "to", "capacity", "power", "weight", "speed", "length", "workDays", "perDay"]);
     for (const k of fields) expect(itemsRu.filter((i) => val(i, k) !== undefined).length, k).toBeGreaterThan(100);
   });
 
@@ -268,14 +267,14 @@ describe("сортировка окна (итерация 7, п. 2)", () => {
     expect(air({ dir: "desc" }).map((i) => i.id)).toEqual([...up].reverse());
   });
 
-  it("значения: Ан-2 — реальные числа каталога; скорость из $MOVEMENT_SPEED головы (км/ч); длины в файлах нет", () => {
+  it("значения: Ан-2 — реальные числа каталога; скорость из $MOVEMENT_SPEED головы (км/ч); длина — из bbox.bin", () => {
     const m = model("vanilla:tu144");
     expect(m.speed).toBe(2150);
     const v = itemsRu.find((i) => i.id === "vanilla:tu144")!.sortVals!;
     expect(v.speed).toBe(2150);
     expect(v.capacity).toBe(m.units.reduce((s, u) => s + u.C, 0));
     expect(v.power).toBe(m.units.reduce((s, u) => s + u.P, 0));
-    expect(Object.keys(v)).not.toContain("length");
+    expect(v.length).toBe(m.size!.l);
   });
 
   it("трудодни и выпуск на линии — только у моделей, которые считаются; выпуск = штат линии / трудодни", () => {
@@ -520,6 +519,8 @@ describe("карточка модели (VehicleCardView)", () => {
       { id: "power", label: "Мощность", value: "47 кВт" },
       { id: "weight", label: "Масса", value: "1 т" },
       { id: "seats", label: "Места", value: "4" },
+      { id: "length", label: "Длина", value: "4 м" },
+      { id: "currency", label: "Покупка", value: "Рубли ₽" },
     ]);
   });
 
@@ -613,9 +614,9 @@ describe("карточка модели: навыки и груз (итерац�
   });
 
   it("навык без строки игры — ключ i18n skill_<токен>; valueArg null — только название", () => {
-    const c = vehicleCard(withSkill("SKILL_FORKLIFT"), catalog, lookup, ru, "ru");
-    expect(c.skills).toEqual([{ token: "SKILL_FORKLIFT", label: ru.skill_FORKLIFT }]);
-    expect(vehicleCard(withSkill("SKILL_FORKLIFT"), catalog, lookup, en, "en").skills![0]!.label).toBe("Forklift");
+    const c = vehicleCard(withSkill("SKILL_POLICEBUS"), catalog, lookup, ru, "ru");
+    expect(c.skills).toEqual([{ token: "SKILL_POLICEBUS", label: ru.skill_POLICEBUS }]);
+    expect(vehicleCard(withSkill("SKILL_POLICEBUS"), catalog, lookup, en, "en").skills![0]!.label).toBe("Police bus");
   });
 
   it("у каждого навыка каталога есть название: из игры или ключ i18n в ru и en", () => {
@@ -628,9 +629,10 @@ describe("карточка модели: навыки и груз (итерац�
     }
   });
 
-  it("экскаватор: несколько навыков в порядке файла", () => {
+  it("несколько навыков — каждый отдельной строкой в порядке файла; навыки, которых игра не показывает (hidden), не рисуются", () => {
     const m = catalog.vehicles.find((v) => (v.skills?.length ?? 0) > 1)!;
-    expect(vehicleCard(m, catalog, lookup, ru, "ru").skills!.map((x) => x.token)).toEqual(m.skills!.map((x) => x.token));
+    const shown = m.skills!.filter((x) => !catalog.skills?.[x.token]?.hidden).map((x) => x.token);
+    expect(vehicleCard(m, catalog, lookup, ru, "ru").skills!.map((x) => x.token)).toEqual(shown);
   });
 
   it("груз — список, как тултип игры: строка на ресурс, по убыванию тонн, при равных — по названию; чип «до N т» и полоска загрузки", () => {
@@ -665,19 +667,20 @@ describe("карточка модели: навыки и груз (итерац�
     }
   });
 
-  it("«Тип груза»: название типа из игры у любой техники; у пассажирских и WASTE строки нет; тонны — как в игре", () => {
+  it("«Тип груза»: название типа из игры у любой техники; у пассажирских строки нет; у WASTE — «Нет грузов/пассажиров»; тонны — как в игре", () => {
     expect(cardOf("vanilla:russian_vagon_tank_15_1547").cargoType).toBe("Цистерна для наливных грузов");
     expect(cardOf("vanilla:russian_vagon_gravel_12_132").cargoType).toBe("Самосвал");
     expect(cardOf("dlc5:russian_vagon_tank_15_1514").cargoType).toBe("Бак для ракетного топлива");
     expect(cardOf("dlc3:cement_berli_cba").cargoType).toBe("Цистерна для насыпных грузов");
     expect(cardOf("vanilla:an12").cargoType).toBe("Общие грузы");
     expect(cardOf("vanilla:russian_vagon_tank_15_1547", en).cargoType).toBe("Oil tank");
-    expect(cardOf("dlc3:garbage_big_berli_cba").cargoType).toBeUndefined();
+    expect(cardOf("dlc3:garbage_big_berli_cba").cargoType).toBe("Нет грузов/пассажиров"); // WASTE: пишет сам тип (замер 2026-12-12)
+    expect(cardOf("vanilla:russian_vagon_waste_12_132").cargoType).toBe("Нет грузов/пассажиров");
     expect(cardOf("vanilla:personal_f125").cargoType).toBeUndefined();
     const waste = cardOf("dlc3:garbage_big_berli_cba");
     expect(waste.cargo?.kind === "resources" && waste.cargo.items.every((x) => x.tons === "5,0 т")).toBe(true);
     expect(render(<VehicleCardView t={ru} c={cardOf("vanilla:russian_vagon_tank_15_1547")} />)).toContain("Тип груза");
-    expect(render(<VehicleCardView t={ru} c={waste} />)).not.toContain("Тип груза");
+    expect(render(<VehicleCardView t={ru} c={waste} />)).toContain("Нет грузов/пассажиров");
     const lines = (id: string) => (cardOf(id).cargo as { items: { id: string; tons: string }[] }).items;
     expect(lines("dlc3:livestock_fi626").map((x) => x.tons)).toEqual(["2,5 т"]);
     expect(lines("vanilla:an12").find((x) => x.id === "alumina")?.tons).toBe("9,9 т");

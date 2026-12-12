@@ -1,4 +1,5 @@
-import type { Dict } from "../../i18n";
+import { fill, type Dict } from "../../i18n";
+import type { DlcId } from "../../core";
 import { dlcName, type Dlc } from "../names";
 import { Tip } from "./HoverCard";
 
@@ -34,6 +35,11 @@ export function SourceBadges({ t, dlc, horse, compact }: { t: Dict; dlc?: Dlc; h
       {horse && <Badge full={t.horseBadge} short={compact ? t.horseBadgeShort : undefined} />}
     </>
   );
+}
+
+/** Серая метка «Нужен DLC …»: здание или модель выключенного DLC, оставленные выбором (Q2, S-79). */
+export function NeedsDlcBadge({ t, dlc }: { t: Dict; dlc: DlcId }) {
+  return <Badge muted full={fill(t.dlcNeeded, { dlc: dlcName(t, dlc) })} />;
 }
 
 /** Метка «авто» с пояснением выбора здания (Tip: наведение, нажатие; текст — и для скринридера). */

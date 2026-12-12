@@ -1,6 +1,6 @@
 import { baselineInput, buildChainInput } from "../chainInput";
 import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
-import { calculateChain, factoryLineKind, factoryTargets, hasDepositGroups, lineResourceId, modelLineKind, modelLinePace, outputPerBuilding, resolveVehicleTargets, selectedProducer, type ChainInput, type ChainResult, type GameData, type MachineChoice, type LineKind, type VehicleDemand, type VehicleTargetError, type VehicleTargetMode } from "../../core";
+import { calculateChain, factoryLineKind, factoryTargets, hasDepositGroups, lineResourceId, modelLineKind, modelLinePace, outputPerBuilding, resolveVehicleTargets, selectedProducer, type ChainInput, type DlcId, type ChainResult, type GameData, type MachineChoice, type LineKind, type VehicleDemand, type VehicleTargetError, type VehicleTargetMode } from "../../core";
 import { dicts, fill, type Dict, type Lang } from "../../i18n";
 import { loadData, SCHEMA_VERSION, type LoadResult } from "../data";
 import { depositsFromSaved, depositsToSaved, depositsView, isDepositBuilding, pruneDepositsInput, resolveDeposits, withoutDepositResources, type DepositsInput } from "../deposits";
@@ -16,7 +16,7 @@ import { readStatsBlob, statsResources } from "../stats/load";
 import { loadStatsState, saveStatsState, type StatsState } from "../stats/store";
 import { statsDateText, statsView } from "../stats/view";
 import { formatBuildings, formatTons } from "../format";
-import { buildingLabels, defaultLang, perDayUnit, pickName, resourceName, shortUnit } from "../names";
+import { buildingLabels, dlcName, defaultLang, perDayUnit, pickName, resourceName, shortUnit } from "../names";
 import { buildMismatch, loadVehicles, retryVehicles, VEHICLES_SCHEMA_VERSION, type VehiclesFile, type VehiclesLoadResult } from "../vehiclesData";
 import { findModel, reasonText, vehicleRows, vehicleWarnings } from "../vehicleRows";
 import { vehicleOutputs, vehicleShows } from "../vehicleOutput";
@@ -28,6 +28,7 @@ import {
   loadSettings,
   machineSettingsRows,
   producerChoices,
+  setDlc,
   sanitizeSettings,
   saveSettings,
   setProducerMode,
@@ -99,6 +100,7 @@ import {
   resolveInput,
   saveChain,
   setExactOverride,
+  resetModes,
   setMode,
   setOverride,
   switchMode,
@@ -386,7 +388,7 @@ export function App({ saved }: { saved: Saved }) {
   }, [data, settings.recipe, overrides]);
 
   /** Год, качество, техника и залежи для выбора производителя по умолчанию (как в расчёте); null — ввод некорректен. */
-  const outOpts = year !== null && quality !== null ? { year, quality: quality / 100, machines: settings.machines, deposits: chainDeposits, modsInAuto: settings.modsInAuto, horseInAuto: settings.horseInAuto } : null;
+  const outOpts = year !== null && quality !== null ? { year, quality: quality / 100, machines: settings.machines, deposits: chainDeposits, modsInAuto: settings.modsInAuto, horseInAuto: settings.horseInAuto, dlcs: settings.dlcs } : null;
   const outKey = outOpts ? JSON.stringify(outOpts) : null;
   const mode = settings.producerMode;
   /**
@@ -446,7 +448,7 @@ export function App({ saved }: { saved: Saved }) {
     else if (tg.targetMode === "perDay" && target.buildings !== null) hint = fill(t.targetBuildings, { value: formatBuildings(target.buildings, lang, 2) });
     // Цель «N зданий»: здание, по которому посчитано N (то же, что в расчёте), с выбором прямо в панели (S-30).
     const producerId = data && outOpts && tg.targetMode === "buildings" && out > 0 ? selectedProducer(data, resource, recipe, outOpts)?.id : undefined;
-    const producer = producerId && data ? targetProducerView(data, resource, producerId, lang, settings.machines, labels ?? undefined, { ...outOpts!, wellQuality: settings.water.quality / 100 }) : undefined;
+    const producer = producerId && data ? targetProducerView(data, resource, producerId, lang, settings.machines, labels ?? undefined, { ...outOpts!, wellQuality: settings.water.quality / 100 }, settings.dlcs) : undefined;
     rows.push({
       key: tg.key, input: { ...tg, resource }, name, icon: data?.resources[resource]?.icon, hint, invalid: target.perDay === null, unitPerDay, unitShort: data ? shortUnit(data, resource, lang) : t.unitT,
       ...(producer ? { producer, overridden: overrides[resource] !== undefined } : {}),
@@ -581,13 +583,15 @@ export function App({ saved }: { saved: Saved }) {
     if (built !== undefined) row.total = fill(t.targetTotal, { value: formatBuildings(built, lang) });
     // «Покрывает нужды цепочки»: цепочке нужно больше цели — строится по внутреннему спросу.
     const rt = row.input.coversChain ? result?.targets.find((x) => x.resource === row.input.resource) : undefined;
+    const nd = result?.nodes[row.input.resource];
+    if (nd?.isImport && nd.importReason === "dlc" && nd.importDlc) row.coversDlc = fill(t.targetCoversDlc, { dlc: dlcName(t, nd.importDlc) });
     if (rt?.chainNeed !== undefined && rt.chainNeed > rt.perDay * (1 + 1e-9) + 1e-9) row.needMore = fill(t.targetCoversMore, { value: formatTons(rt.chainNeed, lang), unit: row.unitPerDay });
   }
   const vehRows = vehicleRows(vehTargets, vehCatalog, vehResolved.errors, result, labels, t, lang, (v) => {
     const kind = factoryKind(v);
     const b = kind ? lineBuilding(kind) : undefined;
     const lineResource = kind ? lineResourceId(kind) : null;
-    const producer = data && outOpts && b && lineResource ? targetProducerView(data, lineResource, b.id, lang, settings.machines, labels ?? undefined, { ...outOpts, wellQuality: settings.water.quality / 100 }) : undefined;
+    const producer = data && outOpts && b && lineResource ? targetProducerView(data, lineResource, b.id, lang, settings.machines, labels ?? undefined, { ...outOpts, wellQuality: settings.water.quality / 100 }, settings.dlcs) : undefined;
     return { workers: b?.workers ?? 0, lineName: b ? (labels?.[b.id]?.short ?? b.id) : "", kind, lineResource, ...(producer ? { producer } : {}), overridden: lineResource !== null && overrides[lineResource] !== undefined };
   });
   for (const v of vehRows) {
@@ -629,7 +633,7 @@ export function App({ saved }: { saved: Saved }) {
   const vehShowsKey = JSON.stringify(vehShowTargets);
   const vehShows = useMemo(() => vehicleShows(vehCatalog, vehShowTargets, lang), [vehCatalog, vehShowsKey, lang]);
   const vm0 = useMemo(
-    () => (shown && data ? toViewModel(shown, data, lang, { overrides: activeOverrides, flow, modes, stats, ...(baseline ? { baseline } : {}), pending: { recipe: pending, name: (id) => storedBuildingName(mods, id, lang) }, vehicles: vehShows }) : null),
+    () => (shown && data ? toViewModel(shown, data, lang, { overrides: activeOverrides, flow, modes, stats, ...(baseline ? { baseline } : {}), pending: { recipe: pending, name: (id) => storedBuildingName(mods, id, lang) }, vehicles: vehShows, dlcs: settings.dlcs }) : null),
     [shown, baseline, data, lang, activeOverrides, flow, modes, stats, pending, mods, vehShows],
   );
   const schemeVehicles = useMemo(() => (shown?.vehicles ? { outputs: vehicleOutputs(shown, vehShows, lang), card: vehCardOf } : undefined), [shown, vehShows, lang, vehCardOf]);
@@ -645,15 +649,18 @@ export function App({ saved }: { saved: Saved }) {
     if (data && outOpts) setOverrides((o) => setOverride(data, o, r, id, baseRecipe, outOpts, mode));
   };
   const onMode = (r: string, e: ModeEntry | null) => setModes((m) => setMode(m, r, e));
-  const noProducer = useMemo(() => (data ? noProducerResources(data) : new Set<string>()), [data]);
+  const noProducer = useMemo(() => (data ? noProducerResources(data, settings.dlcs, recipe) : new Set<string>()), [data, settings.dlcs, recipe]);
   const coversKey = JSON.stringify(targets.filter((tg) => tg.coversChain).map(resourceOf));
+  const coversDlcKey = JSON.stringify(Object.values(result?.nodes ?? {}).filter((n) => n.isImport && n.importReason === "dlc" && n.importDlc).map((n) => [n.resource, n.importDlc]));
   const modeActions = useMemo(
     () => ({
       modes, stats, format: (v: number) => formatTons(v, lang), goals: new Set(vm?.goals ?? []), noProducer, onMode,
       covers: new Set<string>(JSON.parse(coversKey) as string[]),
+      coversDlc: new Map((JSON.parse(coversDlcKey) as [string, DlcId][]).map(([r, d]) => [r, fill(t.targetCoversDlc, { dlc: dlcName(t, d) })])),
       onCovers: (r: string, on: boolean) => setCovers((tg) => resourceOf(tg) === r, on),
+      onResetOutside: (list: string[]) => setModes((m) => resetModes(m, list)),
     }),
-    [modes, stats, lang, vm, noProducer, coversKey],
+    [modes, stats, lang, vm, noProducer, coversKey, coversDlcKey],
   );
   const onExactRow = (r: string, v: boolean) => setExactOverrides((o) => setExactOverride(o, r, v, exactLoad));
   // Общий переключатель: переопределения строк, совпавшие с новым значением, больше не нужны.
@@ -971,8 +978,8 @@ export function App({ saved }: { saved: Saved }) {
   const depositPick = (id: string) =>
     data ? { side: pickSide(data, id, undefined, flow, lang), ...(flow ? { card: buildingCard(data, id, undefined, flow, lang) } : {}) } : {};
   const depositsBlock = useMemo(
-    () => (data ? depositsView(data, depositsInput, depositChain.chainIds, inputs.quality, dep.errors, depositChain.unused, lang) : null),
-    [data, depositsInput, depositChain, inputs.quality, dep, lang],
+    () => (data ? depositsView(data, depositsInput, depositChain.chainIds, inputs.quality, dep.errors, depositChain.unused, lang, settings.dlcs) : null),
+    [data, depositsInput, depositChain, inputs.quality, dep, lang, settings.dlcs],
   );
 
   // Вкладка «Схема»: панель свёрнута в полосу, результаты — на всю ширину окна (M6.3); на «Таблице» — как раньше.
@@ -1059,6 +1066,8 @@ export function App({ saved }: { saved: Saved }) {
             onModsInAuto={(on) => setSettings((s) => ({ ...s, modsInAuto: on }))}
             horseInAuto={settings.horseInAuto}
             onHorseInAuto={(on) => setSettings((s) => ({ ...s, horseInAuto: on }))}
+            dlcs={settings.dlcs}
+            onDlc={(dlc, on) => setSettings((s) => setDlc(s, dlc, on))}
             mods={{
               mods: modList, notPersistent: modsFailed, loading: modsLoading, report: modReportView,
               onEntries: (entries) => void onLoadMods(() => sourcesFromEntries(entries)),
@@ -1150,7 +1159,7 @@ export function App({ saved }: { saved: Saved }) {
             onResetProducer={onResetProducer}
             vehicles={{
               rows: vehRows,
-              picker: { items: vehPickItems, empty: vehPickEmpty, lang, card: vehCardOf, catName: (id: string) => catLabel(t, lang, vehCatalog?.cats, id), costView: vehCostView, onCostView: setVehCostView, sort: vehSort, onSort: setVehSortState },
+              picker: { items: vehPickItems, empty: vehPickEmpty, lang, card: vehCardOf, catName: (id: string) => catLabel(t, lang, vehCatalog?.cats, id), costView: vehCostView, onCostView: setVehCostView, sort: vehSort, onSort: setVehSortState, dlcs: settings.dlcs },
               onRequest: onRequestVehicles,
               onAmount: onVehAmount,
               onPeriod: onVehPeriod,

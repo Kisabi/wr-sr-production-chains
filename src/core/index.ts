@@ -62,6 +62,7 @@ export type { Accuracy, BuildingPower } from "./power";
 export { hasDepositGroups, isWaterMine, normalizeDeposits, restQuality, usesDepositQuality } from "./deposits";
 export type { BuildingDeposits, DepositGroup, Deposits } from "./deposits";
 export { autoOf, isWorkshopBuilding, takenInAuto } from "./chain";
+export { buildingDlc, buildingDlcOn, DLC_IDS, dlcEnabled, vehicleSrcDlc, type DlcId } from "./dlc";
 export { applyHorseConfig, horseByPrefix, type HorseConfig } from "./horse";
 export type { AutoOptions } from "./chain";
 export { AUTO_PEOPLE_TOLERANCE, isDepositMine, isBaseGame, calculateChain, NO_PURIFIED_WATER, defaultProducer, depositProducer, emptyChainResult, mergeTargets, produces, producersOf, rankCandidates, WATER_MAX_ITERATIONS } from "./chain";
