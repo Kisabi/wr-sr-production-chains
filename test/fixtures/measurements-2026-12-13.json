@@ -1,0 +1,667 @@
+{
+  "_comment": "Замеры автора 2026-12-12…13, этап 2.4.0 (часть 1: C1, C2, C3, C9; часть 2: C4–C7; часть 3: C10 — W79, W80, бак электроники). Эталон для будущих тестов; подробности — notes/reports/archive/2.4.0/measurements-2026-12-13.md. Ветер — м/с; кВт·ч/МВт·ч — как на карточках.",
+  "treatmentPlantV2": {
+    "id": "vanilla:waste_treatment_plant_v2",
+    "storageBefore": 45.5,
+    "storageAfter": 8.13,
+    "processed": 37.37,
+    "share": 0.8213,
+    "input": {
+      "waste_gravel": 8.55,
+      "waste_aluminium": 7.03,
+      "waste_bio": 2.49,
+      "fertiliser": 7.11,
+      "waste_toxic": 9.25,
+      "waste_other": 11.08
+    },
+    "output": {
+      "waste_gravel": 4.56,
+      "waste_aluminium": 4.91,
+      "mixed": {
+        "total": 27.14,
+        "waste_bio": 2.04,
+        "fertiliser": 5.84,
+        "waste_other": 19.26
+      }
+    },
+    "lostToxic": 0.76,
+    "chemicals": 1.84,
+    "chemicalsCard": 1.85,
+    "rule": {
+      "waste_toxic": {
+        "destroyed": 0.1,
+        "toWasteOther": 0.9
+      },
+      "ash": false
+    }
+  },
+  "incineratorPowerplant": {
+    "id": "vanilla:incinerator_powerplant",
+    "input": {
+      "total": 30,
+      "waste_gravel": 7.08,
+      "waste_aluminium": 5.82,
+      "waste_bio": 2.06,
+      "fertiliser": 5.87,
+      "waste_other": 9.17
+    },
+    "output": {
+      "waste_gravel": 7.08,
+      "waste_aluminium": 5.82,
+      "ash": 6.57
+    },
+    "ashCalc": 6.56,
+    "calorificDoesNotReduceThroughput": true,
+    "note": "наблюдение: ~30 т за ~полсуток, не точный замер"
+  },
+  "cards": {
+    "workers": {
+      "vanilla:waste_aluminiumseparation": 20
+    },
+    "electricityMWhPerDay": {
+      "vanilla:incinerator_big": 3,
+      "vanilla:incinerator_small": 3,
+      "dlc3:incinerator": 3,
+      "vanilla:incinerator_powerplant": 0.6,
+      "vanilla:incinerator_heat": 40,
+      "vanilla:waste_generalseparation": 1.8,
+      "vanilla:waste_steelseparation": 6,
+      "vanilla:waste_aluminiumseparation": 6
+    },
+    "workersWasteSeparateContainer": {
+      "waste_bio": 0.09,
+      "waste_burnable": 0.19,
+      "waste_other": 0.28
+    }
+  },
+  "dumpCapacityCard": {
+    "waste_storage_basic_small": 72,
+    "waste_storage_crane_small": 180,
+    "waste_storage_basic_big": 220,
+    "waste_storage_crane_big": 360,
+    "waste_storage_crane_big_rail": 450
+  },
+  "windUnit": "m/s",
+  "ashLossPerTickWind": {
+    "_comment": "6 тактов/сут; w — ветер на конец такта, м/с; r 0.97; ниже ~2.5–3 м/с потери нет",
+    "waste_storage_basic_big": {
+      "slope": 0.0071,
+      "intercept": -0.0179,
+      "guide": {
+        "slope": 0.0073,
+        "intercept": -0.0212
+      }
+    },
+    "waste_storage_crane_big_rail": {
+      "slope": 0.0168,
+      "intercept": -0.0555,
+      "guide": {
+        "slope": 0.0157,
+        "intercept": -0.0472
+      }
+    }
+  },
+  "ashLossPerDay": {
+    "_comment": "средняя потеря т/сут, период 13.09–13.10; от заполнения не зависит. Значения для модели (решение автора)",
+    "waste_storage_basic_small": {
+      "from": 29.83,
+      "to": 25.07,
+      "perDay": 0.16
+    },
+    "waste_storage_crane_small": {
+      "from": 61.05,
+      "to": 53.3,
+      "perDay": 0.26
+    },
+    "waste_storage_basic_big": {
+      "from": 97.16,
+      "to": 89.63,
+      "perDay": 0.25
+    },
+    "waste_storage_crane_big": {
+      "from": 52.72,
+      "to": 40.61,
+      "perDay": 0.4
+    },
+    "waste_storage_crane_big_rail": {
+      "from": 425.91,
+      "to": 409.85,
+      "perDay": 0.53
+    }
+  },
+  "power": {
+    "_comment": "C4 (M-49): выработка МВт·ч/сут = $PRODUCTION eletric × $WORKERS_NEEDED; инженеры не входят. ветряки — мгновенная мощность, в «N станций» не входят",
+    "cardMWhPerDay": {
+      "vanilla:powerplant_coal_v2": 1400,
+      "dlc3:power_plant_coal": 600,
+      "vanilla:powerplant_gas": 1050,
+      "vanilla:powerplant_solar": 560,
+      "vanilla:powerplant_nuclear_single": 4680,
+      "vanilla:powerplant_nuclear_double": 9360,
+      "dlc3:power_plant_nuclear_single_reactor": 2320,
+      "vanilla:incinerator_powerplant": 660
+    },
+    "iniEletricAndWorkers": {
+      "vanilla:powerplant_coal_v2": [
+        70,
+        20
+      ],
+      "dlc3:power_plant_coal": [
+        60,
+        10
+      ],
+      "vanilla:powerplant_gas": [
+        70,
+        15
+      ],
+      "vanilla:powerplant_solar": [
+        70,
+        8
+      ],
+      "vanilla:powerplant_nuclear_single": [
+        117,
+        40
+      ],
+      "vanilla:powerplant_nuclear_double": [
+        117,
+        80
+      ],
+      "dlc3:power_plant_nuclear_single_reactor": [
+        58,
+        40
+      ],
+      "vanilla:incinerator_powerplant": [
+        33,
+        20
+      ]
+    }
+  },
+  "wind": {
+    "unit": "m/s",
+    "_comment": "мгновенная мощность, МВт; большой/малый ≈ 1.4 = $PRODUCTION_CONNECT_TO_WIND 35/25; рост ≈ w^1.6; ниже ~5 м/с почти 0",
+    "powerplant_wind2": {
+      "7": 0.047,
+      "12": 0.101,
+      "15": 0.164,
+      "20": 0.248,
+      "22": 0.283
+    },
+    "powerplant_wind1": {
+      "7": 0.033,
+      "12": 0.071,
+      "15": 0.117,
+      "20": 0.17,
+      "22": 0.207
+    }
+  },
+  "partialStaff": {
+    "id": "vanilla:incinerator_powerplant",
+    "workersFull": 20,
+    "_comment": "производительность ≈ min(100 %, 2.07 × доля штата); токена в ini нет (M-51); в расчёт не входит, сводка — полный штат",
+    "outputPercentByWorkers": {
+      "1": 10.65,
+      "2": 19.67,
+      "3": 31,
+      "4": 42,
+      "5": 53,
+      "6": 61.5,
+      "7": 72,
+      "8": 82,
+      "9": 94,
+      "10": 100
+    },
+    "slope": 2.07,
+    "cap": 100
+  },
+  "sewageTreatment": {
+    "_comment": "C5 (M-50). Fmax = $PRODUCTION water × штат; Pmax = $CONSUMPTION usagewater × штат; химикаты D × штат; формула: химикаты = D·ΔQ·F/Pmax; N = max(F/Fmax, ΔQ·F/Pmax)",
+    "vanilla:sewage_treatment_big": {
+      "workers": 20,
+      "cardFmax": 440,
+      "cardPmax": 220,
+      "cardChemicalsPerDay": 0.6,
+      "cardMWhPerDay": 9.2
+    },
+    "vanilla:sewage_treatment_small": {
+      "workers": 10,
+      "cardFmax": 165
+    },
+    "dailyMeasurementBig": {
+      "desiredQuality": 0.85,
+      "inflowM3": 300,
+      "pollutionBefore": 0.52,
+      "pollutionAfter": 0.14,
+      "deltaQ": 0.38,
+      "chemicalsStart": 6.0,
+      "chemicalsEnd": 5.68,
+      "chemicalsUsed": 0.32,
+      "formulaChemicals": 0.311
+    },
+    "loadReading": {
+      "loadPercent": 23,
+      "m3PerDay": 108.6,
+      "note": "формулу загрузки не выводим"
+    },
+    "pollutionLimitAbove": 0.65
+  },
+  "waterPumps": {
+    "_comment": "C5: 4 водопроводные насосные; пропускной на карточке нет; сопоставление 650 кВт по цене — предположение; мощность ≈ 50 + 10 × ENGINE_SPEED кВт",
+    "cards": [
+      {
+        "priceRub": 1362,
+        "mwhPerDay": 74,
+        "kW": 1249,
+        "engineSpeed": 120,
+        "id": "vanilla:water_pumping_station_big",
+        "certain": true
+      },
+      {
+        "priceRub": 1605,
+        "mwhPerDay": 39,
+        "kW": 650,
+        "engineSpeed": 60,
+        "id": "dlc3:water_pump_big",
+        "certain": false
+      },
+      {
+        "priceRub": 768,
+        "mwhPerDay": 39,
+        "kW": 650,
+        "engineSpeed": 60,
+        "id": "vanilla:water_pumping_station_small",
+        "certain": false
+      },
+      {
+        "priceRub": 842,
+        "mwhPerDay": 14,
+        "kW": 249,
+        "engineSpeed": 20,
+        "id": "dlc3:water_pump_small",
+        "certain": true
+      }
+    ],
+    "builtBigVanilla": {
+      "reservoirM3": 7.0,
+      "inputs": 3,
+      "flowCounterM3PerDay": 129.35,
+      "powerMW": 0.476,
+      "powerMaxMW": 1.25
+    },
+    "sewagePumpLiftMeters": {
+      "sewage_pump_1": 5,
+      "sewage_pump_2": 10,
+      "sewage_pump_3": 15
+    }
+  },
+  "waterWells": {
+    "_comment": "C5: создают воду; сверено с ini",
+    "vanilla:water_well_small": {
+      "m3PerDay": 70,
+      "mwhPerDay": 2.1,
+      "reservoirM3": 280
+    },
+    "vanilla:water_well_big": {
+      "m3PerDay": 215,
+      "workers": 7,
+      "mwhPerDay": 5.7,
+      "wasteKgPerWorker": 0.2,
+      "reservoirM3": 500,
+      "containerT": 6.5
+    },
+    "dlc3:water_well": {
+      "reservoirM3": 600
+    },
+    "dlc3:water_well_small": {
+      "reservoirM3": 200
+    }
+  },
+  "livestock": {
+    "_comment": "C6 (S-68): ферма, склад полный, 0 работников, 6 суток; всё в смешанный контейнер; 26.25 = 0.75 × 35 (ini animal_farm) — M-52",
+    "stockT": 26.25,
+    "days": 6,
+    "totalPerDay": 0.47,
+    "bioPerDay": 0.078,
+    "fertiliserPerDay": 0.394,
+    "container": "mixed",
+    "modelBioPerDay": 0.079,
+    "modelFertiliserPerDay": 0.394
+  },
+  "udmh": {
+    "id": "dlc5:udmh_plant",
+    "_comment": "C7 (M-29): выпуск 3.8 т/сут; т; mixed/hazardous: bio, burnable, hazardous, other. Вывод fuel = burnable 0.7 / hazardous 0.2 / other 0.1 (с chemicals .2/.5/.3 равными весами даёт .45/.35/.20); работники на точке 50 ≈ 0.42 т",
+    "outputPerDay": 3.8,
+    "points": [
+      {
+        "udmhT": 7.38,
+        "mixed": {
+          "total": 0.07,
+          "burnable": 0.05,
+          "other": 0.02
+        },
+        "hazardous": {
+          "total": 0.08,
+          "burnable": 0.02,
+          "hazardous": 0.05,
+          "other": 0.01
+        }
+      },
+      {
+        "udmhT": 15.46,
+        "mixed": {
+          "total": 0.22,
+          "bio": 0.01,
+          "burnable": 0.12,
+          "other": 0.08
+        },
+        "hazardous": {
+          "total": 0.17,
+          "burnable": 0.04,
+          "hazardous": 0.11,
+          "other": 0.02
+        }
+      },
+      {
+        "udmhT": 30.1,
+        "mixed": {
+          "total": 0.48,
+          "bio": 0.04,
+          "burnable": 0.26,
+          "other": 0.19
+        },
+        "hazardous": {
+          "total": 0.33,
+          "burnable": 0.08,
+          "hazardous": 0.21,
+          "other": 0.04
+        }
+      },
+      {
+        "udmhT": 50,
+        "mixed": {
+          "total": 0.87,
+          "bio": 0.07,
+          "burnable": 0.45,
+          "other": 0.35
+        },
+        "hazardous": {
+          "total": 0.54,
+          "burnable": 0.13,
+          "hazardous": 0.35,
+          "other": 0.06
+        }
+      }
+    ],
+    "derived": {
+      "productionWastePerDay": 0.075,
+      "shares": {
+        "burnable": 0.45,
+        "hazardous": 0.35,
+        "other": 0.2
+      },
+      "fuelProfile": {
+        "burnable": 0.7,
+        "hazardous": 0.2,
+        "other": 0.1
+      },
+      "workersTAtPoint50": 0.42
+    }
+  },
+  "wasteW78": {
+    "_comment": "C8 (M-35) — ЗАМЕР 2026-12-13: мод W78 на nuclear_fuel_plant работает. Профиль uf6 = HAZ 0.8 / OTHER 0.2 (в оценке автора 0.355 — доля HAZ всего входа uf6 40 + vehicles 50). Работники в баках не учтены (смена не закончилась)",
+    "folder": "9990078",
+    "building": "nuclear_fuel_plant",
+    "workers": 50,
+    "engineers": 70,
+    "consumption": "uf6 0.8 на работника (40 т/сут), химикаты удалены, электричества процесса нет",
+    "expected": {
+      "form": "A",
+      "cardTPerDay": 1.995,
+      "shares": {
+        "hazardous": 0.311,
+        "other": 0.689
+      },
+      "hazardousContainerPerDay": 1.033,
+      "hazardousContainerHaz": 0.621,
+      "mixedPerDay": 1.034,
+      "workersPerDay": 0.072,
+      "hazShareInHazardousContainer": {
+        "uf6HazShare": {
+          "0": 0.01,
+          "0.5": 0.488,
+          "0.7": 0.601,
+          "1.0": 0.727
+        }
+      },
+      "inverse": "H = 0.3x/(1-0.7x); u = H/0.4444"
+    },
+    "measured": {
+      "days": 2.2,
+      "efficiency": 0.95,
+      "fuelProducedT": 0.21,
+      "card": {
+        "wasteMaxTPerDay": 2.0,
+        "kgPerWorker": 0.6
+      },
+      "final": {
+        "mixed": {
+          "other": 2.0
+        },
+        "hazardous": {
+          "hazardous": 1.57,
+          "other": 0.86
+        }
+      },
+      "early": {
+        "mixed": {
+          "other": 0.38
+        },
+        "hazardous": {
+          "hazardous": 0.3,
+          "other": 0.16
+        }
+      }
+    },
+    "derived": {
+      "modelCardTPerDay": 1.995,
+      "hazShareOfInput": 0.354,
+      "uf6ShareOfWeightedInput": 0.4444,
+      "uf6HazProfile": {
+        "hazardous": 0.8,
+        "other": 0.2
+      },
+      "modelWithU08": {
+        "hazardous": {
+          "hazardous": 1.575,
+          "other": 0.856
+        },
+        "mixed": 1.998
+      }
+    },
+    "vanillaNuclearFuelTank2026_12_09": {
+      "mixed": 3.24,
+      "hazardous": 1.45,
+      "hazardousKind": 0.06,
+      "total": 4.69,
+      "modelWithU08": {
+        "mixed": 3.235,
+        "hazardous": 1.45,
+        "hazardousKind": 0.064
+      }
+    }
+  },
+  "wasteW79": {
+    "_comment": "C10 (M-54) — ЗАМЕР 2026-12-13: мод W79 на dlc5:udmh_plant с одним входом fuel. Профиль fuel = горючие 0.70 / опасные 0.20 / прочие 0.10 — подтверждает вывод M-29 (бак НДМГ с chemicals). Мусора работников в баках нет",
+    "folder": "9990079",
+    "building": "dlc5:udmh_plant",
+    "workers": 250,
+    "consumption": "fuel 0.2 на работника (50 т/сут), chemicals убраны, электричества процесса нет; выпуск udmh 0.015 × 250 = 3.75 т/сут (карточка 3.8)",
+    "expected": {
+      "form": "A",
+      "cardTPerDay": 2.3125,
+      "shares": {
+        "burnable": 0.7,
+        "hazardous": 0.2,
+        "other": 0.1
+      },
+      "hazShareInHazardousContainer": 0.4545,
+      "inverse": "h = 0.3x/(1-0.7x); x = H_haz/(H_haz+H_burn+H_other)"
+    },
+    "measured": {
+      "card": {
+        "wasteMaxTPerDay": 2.31,
+        "fuelInPerDay": 50,
+        "udmhOutPerDay": 3.8
+      },
+      "mixed": {
+        "burnable": 1.5,
+        "other": 0.21
+      },
+      "hazardous": {
+        "burnable": 0.64,
+        "hazardous": 0.61,
+        "other": 0.09
+      },
+      "workersInTanks": false
+    },
+    "derived": {
+      "productionWasteT": 3.05,
+      "fuelConsumedT": 65.9,
+      "hazShareInHazardousContainer": 0.4552,
+      "profile": {
+        "burnable": 0.7016,
+        "hazardous": 0.2,
+        "other": 0.0984
+      },
+      "containerSplit": {
+        "burnable": 0.2991,
+        "other": 0.3
+      },
+      "fuelProfile": {
+        "burnable": 0.7,
+        "hazardous": 0.2,
+        "other": 0.1
+      }
+    }
+  },
+  "wasteW80": {
+    "_comment": "C10 (M-54) — ЗАМЕР 2026-12-13: мод W80 на dlc3:electronics_factory с одним входом boards. Профиль boards = горючие 0.95 / прочие 0.05 (прежний вывод 0.9 / 0.1 из смешанного бака электроники dlc3 заменён). Опасного бака нет, мусора работников нет",
+    "folder": "9990080",
+    "building": "dlc3:electronics_factory",
+    "workers": 150,
+    "consumption": "boards 0.4 на работника (60 т/сут), ecomponents и mcomponents убраны, склад boards 100 т, годовые токены убраны; выпуск eletronics 0.03 × 150 = 4.5 т/сут",
+    "expected": {
+      "form": "A",
+      "cardTPerDay": 2.775,
+      "shares": {
+        "burnable": 0.9,
+        "other": 0.1
+      },
+      "mixedForOldProfile": {
+        "burnable": 2.853,
+        "other": 0.317
+      }
+    },
+    "measured": {
+      "card": {
+        "wasteMaxTPerDay": 2.78,
+        "boardsInPerDay": 60,
+        "eletronicsOutPerDay": 4.5
+      },
+      "mixed": {
+        "burnable": 3.01,
+        "other": 0.16
+      },
+      "hazardous": null,
+      "workersInTanks": false
+    },
+    "derived": {
+      "productionWasteT": 3.17,
+      "boardsConsumedT": 68.5,
+      "profile": {
+        "burnable": 0.9495,
+        "other": 0.0505
+      },
+      "otherShareErrorFromRounding": 0.0016,
+      "boardsProfile": {
+        "burnable": 0.95,
+        "other": 0.05
+      }
+    }
+  },
+  "electronicsTankDlc3": {
+    "_comment": "C10c (M-54) — ЗАМЕР 2026-12-13: смешанный бак dlc3:electronics_factory (штатные входы, 1959 г., производительность 93.06 %, макс. выпуск 3.3 т/сут по карточке с годовым множителем). Показания 1–4 — без мусора работников, 5 — с ним (био 0.02). Мусор производства не зависит от года: 0.09375 × производительность в сутки. Профиль boards 0.95 / 0.05 сходится во всех пяти, 0.9 / 0.1 — нет (показания 3 и 4)",
+    "id": "dlc3:electronics_factory",
+    "workers": 150,
+    "performance": 0.9306,
+    "readings": [
+      {
+        "electronicsT": 3.3,
+        "mixed": {
+          "total": 0.09,
+          "metal": 0.02,
+          "plastic": 0.0,
+          "burnable": 0.05,
+          "other": 0.02
+        }
+      },
+      {
+        "electronicsT": 4.48,
+        "mixed": {
+          "total": 0.13,
+          "metal": 0.02,
+          "plastic": 0.01,
+          "burnable": 0.07,
+          "other": 0.03
+        }
+      },
+      {
+        "electronicsT": 5.5,
+        "mixed": {
+          "total": 0.16,
+          "metal": 0.03,
+          "plastic": 0.01,
+          "burnable": 0.09,
+          "other": 0.03
+        }
+      },
+      {
+        "electronicsT": 9.91,
+        "mixed": {
+          "total": 0.28,
+          "metal": 0.05,
+          "plastic": 0.01,
+          "burnable": 0.16,
+          "other": 0.06
+        }
+      }
+    ],
+    "withWorkers": {
+      "electronicsT": 24.5,
+      "note": "экспорт полон, производство стоит (136 / 150 работников)",
+      "mixed": {
+        "total": 0.84,
+        "metal": 0.13,
+        "plastic": 0.03,
+        "bio": 0.02,
+        "burnable": 0.44,
+        "other": 0.21
+      }
+    },
+    "derived": {
+      "workersT": 0.12,
+      "productionT": 0.71,
+      "productionShares": {
+        "metal": 0.183,
+        "plastic": 0.042,
+        "burnable": 0.563,
+        "other": 0.211
+      },
+      "modelShares": {
+        "metal": 0.18,
+        "plastic": 0.04,
+        "burnable": 0.57,
+        "other": 0.21
+      }
+    }
+  }
+}

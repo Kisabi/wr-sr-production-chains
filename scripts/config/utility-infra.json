@@ -1,0 +1,24 @@
+{
+  "comment": "Здания раздела «Коммуникации» (этап 2.4.0, шаги 6, 6б; решения автора 2026-12-15, notes/docs/decisions/2.4.md; замеры C4, C5). id → роль: power — электростанция (выработка МВт·ч/сут = $PRODUCTION eletric × $WORKERS_NEEDED), sewage — очистные стоков, wastePower — мусорная электростанция (справочно, не в выборе, шаг 6б). Порядок — порядок в выборе. Числа — из ini (core/utilityInfra.ts). В data.json → utilityInfra; в граф цепочек не входят.",
+  "buildings": {
+    "vanilla:powerplant_coal_v2": "power",
+    "dlc3:power_plant_coal": "power",
+    "vanilla:powerplant_gas": "power",
+    "vanilla:powerplant_solar": "power",
+    "vanilla:powerplant_nuclear_single": "power",
+    "vanilla:powerplant_nuclear_double": "power",
+    "dlc3:power_plant_nuclear_single_reactor": "power",
+    "vanilla:sewage_treatment_big": "sewage",
+    "vanilla:sewage_treatment_small": "sewage",
+    "vanilla:incinerator_powerplant": "wastePower"
+  },
+  "excluded": {
+    "vanilla:powerplant_wind1": "ветряк: выработка зависит от ветра (погода), в «N станций» не входит (решение автора, C4)",
+    "vanilla:powerplant_wind2": "ветряк: выработка зависит от ветра (погода), в «N станций» не входит (решение автора, C4)",
+    "vanilla:powerplant_coal": "$OBSOLETE (замена — powerplant_coal_v2)",
+    "vanilla:water_well_big": "скважины убраны из сводки в шаге 6б: они в цепочке как здания (вода для водоочистных)",
+    "vanilla:water_well_small": "см. water_well_big",
+    "dlc3:water_well": "см. water_well_big",
+    "dlc3:water_well_small": "см. water_well_big"
+  }
+}

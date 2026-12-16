@@ -176,14 +176,21 @@ describe("интерфейс", () => {
     const result = calculateChain(real, food);
     const flow = { year: 1960, quality: 1, wellQuality: 0.9 };
     const vm = toViewModel(result, real, "ru", { flow });
-    const chem = result.skippedConsumption.find((s) => s.resource === CHEMICALS)!.perDay;
-    expect(chem).toBeGreaterThan(0);
-    // Карточка «!»: строка 1 — предупреждение, строка 2 — иконка химикатов и количество в день.
-    expect(vm.skippedChemicals!.text).toBe("Химикаты очистки не учтены в цепочке");
-    expect(vm.skippedChemicals!.flows).toHaveLength(1);
-    expect(vm.skippedChemicals!.flows[0]).toMatchObject({ resource: CHEMICALS, icon: real.resources[CHEMICALS]!.icon, name: "Химикаты" });
-    expect(vm.skippedChemicals!.flows[0]!.text).toBe(`${chem.toFixed(3).replace(".", ",")} т/день`);
-    expect(vm.skippedChemicals!.label).toBe(`Химикаты очистки не учтены в цепочке: Химикаты ${chem.toFixed(3).replace(".", ",")} т/день`);
+    const chemWater = result.skippedConsumption.find((s) => s.resource === CHEMICALS)!.perDay;
+    expect(chemWater).toBeGreaterThan(0);
+    // «!» у кнопки — химикаты водоочистных и завода утилизации опасных отходов (пока не в спросе), одной строкой.
+    const chemWaste = result.wastePath?.processing.consumables.find((c) => c.resource === CHEMICALS)?.perDay ?? 0;
+
+    // Карточка «!» у кнопки: строка 1 — предупреждение, затем каждое потребление отдельной строкой с источником (не суммой).
+    const f = (n: number) => `${n.toFixed(3).replace(".", ",")} т/день`;
+    expect(vm.skippedChemicals!.text).toBe("Химикаты коммуникаций не учтены в цепочке");
+    const flows = vm.skippedChemicals!.flows;
+    expect(flows[0]).toMatchObject({ resource: CHEMICALS, icon: real.resources[CHEMICALS]!.icon, name: "Водоподготовка", text: f(chemWater) });
+    if (chemWaste > 0) {
+      expect(flows).toHaveLength(2);
+      expect(flows[1]).toMatchObject({ resource: CHEMICALS, name: "Утилизация отходов", text: f(chemWaste) });
+    }
+    expect(vm.skippedChemicals!.label).toBe(`Химикаты коммуникаций не учтены в цепочке: ${flows.map((x) => `${x.name} ${x.text}`).join(", ")}`);
     const st = vm.buildings.filter((r) => r.treatment);
     expect(st.length).toBeGreaterThan(0);
     for (const r of st) {
@@ -193,7 +200,8 @@ describe("интерфейс", () => {
     }
     expect(vm.buildings.filter((r) => !r.treatment).every((r) => r.skipped === undefined)).toBe(true);
     const en = toViewModel(result, real, "en").skippedChemicals!;
-    expect(en.text).toBe("Treatment chemicals are not counted in the chain");
+    expect(en.text).toBe("Utilities chemicals are not counted in the chain");
+    expect(en.flows[0]!.name).toBe("Water treatment");
     expect(en.flows[0]!.text).toMatch(/^[\d.]+ t\/day$/);
 
     const counted = toViewModel(calculateChain(real, { ...food, water: WATER }), real, "ru", { flow });

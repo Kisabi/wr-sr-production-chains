@@ -32,9 +32,9 @@
   "weights": {
     "coal": 0.1
   },
-  "profilesComment": "Доли 10 видов, сумма 1. Подтверждены баками в игре (замеры автора 2026-12-07…08): plants, livestock, wood, fabric, rawgravel, gravel, rawcoal, coal, rawiron, rawbauxite, bauxite, alumina, cement, iron, steel, mcomponents, plastics, ecomponents, oil, chemicals, uranium (yellowcake = uranium). Исправлено относительно таблицы сообщества: rawiron — METAL .1 вместо BURN .1; rawbauxite — CONST .2 вместо BURN .2. Выведены из смешанных баков — см. derivedProfiles.",
-  "derivedProfilesComment": "uf6 (HAZ 0.7 / OTHER 0.3) — оценка по одному баку nuclear_fuel (2026-12-09): без веса uf6 подходит HAZ 0.56–0.84. Альтернатива: ~0.6 % HAZ у vehicles при прежнем профиле uf6 дало бы тот же бак; различить нельзя (M-35).",
-  "derivedProfiles": ["boards", "fuel", "uf6"],
+  "profilesComment": "Доли 10 видов, сумма 1. Подтверждены баками в игре (замеры автора 2026-12-07…08): plants, livestock, wood, fabric, rawgravel, gravel, rawcoal, coal, rawiron, rawbauxite, bauxite, alumina, cement, iron, steel, mcomponents, plastics, ecomponents, oil, chemicals, uranium (yellowcake = uranium). Исправлено относительно таблицы сообщества: rawiron — METAL .1 вместо BURN .1; rawbauxite — CONST .2 вместо BURN .2. Профили fuel, boards, uf6 — прямые замеры тест-модов W78–W80 (см. derivedProfilesComment).",
+  "derivedProfilesComment": "Выведенных профилей нет (список пуст). Прямые замеры тест-модов 2026-12-13: uf6 (HAZ 0.8 / OTHER 0.2) — W78 на nuclear_fuel_plant (M-35; доля HAZ всего входа 0.354 = 0.8 × 40 / 90, vehicles 50 — прочие); fuel (горючие 0.7 / опасные 0.2 / прочие 0.1) — W79 на udmh_plant с одним входом fuel (M-54; бак: смешанный 1.50 / 0.21, опасный 0.64 / 0.61 / 0.09), подтверждает вывод по баку НДМГ с chemicals (M-29); boards (горючие 0.95 / прочие 0.05) — W80 на electronics_factory с одним входом boards (M-54; смешанный 3.01 / 0.16, опасного нет), прежний вывод 0.9 / 0.1 из смешанного бака электроники dlc3 заменён.",
+  "derivedProfiles": [],
   "profiles": {
     "plants": { "bio": 0.3, "burnable": 0.5, "other": 0.2 },
     "livestock": { "bio": 0.15, "other": 0.85 },
@@ -58,9 +58,9 @@
     "chemicals": { "burnable": 0.2, "hazardous": 0.5, "other": 0.3 },
     "uranium": { "hazardous": 0.2, "other": 0.8 },
     "yellowcake": { "hazardous": 0.2, "other": 0.8 },
-    "boards": { "burnable": 0.9, "other": 0.1 },
-    "fuel": { "burnable": 0.8, "hazardous": 0.1, "other": 0.1 },
-    "uf6": { "hazardous": 0.7, "other": 0.3 }
+    "boards": { "burnable": 0.95, "other": 0.05 },
+    "fuel": { "burnable": 0.7, "hazardous": 0.2, "other": 0.1 },
+    "uf6": { "hazardous": 0.8, "other": 0.2 }
   },
   "noProductionComment": "Без производственного мусора (на карточках строки нет). Флаг $WASTE_PRODUCTION_DISABLE есть у станций водоподготовки, переработки отходов и нефтяной вышки, но НЕ у водяных скважин, водозабора и лесопунктов — они перечислены здесь.",
   "noProduction": [
@@ -74,7 +74,7 @@
     "cwc:woodcutting_post_big"
   ],
   "livestockStorage": {
-    "comment": "Хранение скота (здания со складом RESOURCE_TRANSPORT_LIVESTOCK: ферма — вывоз, бойня — ввоз): за сутки 0.3 % запаса → BIO, 1.5 % → fertiliser (гайд: 0.05 % и 0.25 % за такт, 6 тактов/сут; на бойне подтверждено соотношение 1:5). Максимум при полном складе; показывается отдельно, в итоги контейнеров не входит.",
+    "comment": "Хранение скота (здания со складом RESOURCE_TRANSPORT_LIVESTOCK: ферма — вывоз, бойня — ввоз): за сутки 0.3 % запаса → BIO, 1.5 % → fertiliser (гайд: 0.05 % и 0.25 % за такт, 6 тактов/сут; на бойне подтверждено соотношение 1:5). Максимум при полном складе; входит в смешанный контейнер, его итог и путь переработки (замер C6 2026-12-13, решение B12).",
     "bioPerDay": 0.003,
     "fertiliserPerDay": 0.015
   },

@@ -2,12 +2,13 @@ import { Fragment, type ComponentChildren } from "preact";
 import { useId, useRef, useState } from "preact/hooks";
 import { fill, type Dict } from "../../i18n";
 import type { BuildingNameMode } from "../settings";
-import { TABS, type Tab } from "../storage";
+import { TABS, type Tab, type UtilitiesSection } from "../storage";
 import { visibleWasteRows, type BuildingRow, type Cell, type NotCounted, type ResourceRow, type SkipInfo, type ViewModel, type WarningItem, type WasteAmountView, type WasteBar, type WasteView } from "../viewModel";
 import { nextAutoIcon, TableWrap, type FitInfo } from "./TableWrap";
 import { BuildingCardView, SkipCardView } from "./Cards";
 import { HoverCard, InfoTip, Tip } from "./HoverCard";
 import { EMPTY_NUM, NumText } from "./NumText";
+import { CountCell, Head } from "./TableHead";
 
 export { NumText };
 import { AutoBadge, Badge, RecycleBadge, SourceBadges } from "./Badges";
@@ -15,6 +16,7 @@ import { ModeButton, type ModeActions } from "./ResourceMode";
 import { ProducerSelect } from "./ProducerSelect";
 import { MiniSwitch } from "./SettingSwitch";
 import { ModelIcon } from "./ModelIcon";
+import type { ConnectCard, ConnectRow, ConnectView } from "../connectView";
 import type { LineTipRow } from "../vehicleOutput";
 import { BoltIcon, ChevronIcon, DropIcon, GaugeDemandIcon, GaugeFullIcon, Icon, WarnIcon, WorkerIcon } from "./Icon";
 
@@ -64,30 +66,19 @@ export interface WarningsToggle {
  * (есть модель мусора) и «⚠ N». Карточки «Зданий» нет: число зданий — в «Итого» таблиц. Каждый ряд заполняет ширину целиком.
  * Строки бывшего блока «Вода» — в подсказках карточек очищенной воды и сточных вод.
  */
-export function Summary({ t, vm, warnings }: { t: Dict; vm: ViewModel; warnings?: WarningsToggle }) {
+/** Сводка «Что подключить» (шаг 6в): карточки видны всегда; щелчок по карточке — переход в её раздел вкладки «Коммуникации» (нет обработчика — карточки не кликаются). */
+export interface ConnectToggle {
+  onSection?: (section: UtilitiesSection) => void;
+}
+
+export function Summary({ t, vm, warnings, connect }: { t: Dict; vm: ViewModel; warnings?: WarningsToggle; connect?: ConnectToggle }) {
   const total = vm.total;
-  const m3 = t.colPerDayM3;
-  const w = vm.waste;
-  const sewageLines = vm.water.items.filter((x) => x.resource === "sewage").map((x) => x.text);
-  const waterLines = vm.water.items.filter((x) => x.resource !== "sewage").map((x) => x.text);
   const n = vm.warningItems.length;
   return (
     <section aria-label={t.summaryTitle}>
       <div class="summary">
         <div class="summary-row">
         <Card icon={WorkerIcon} value={total.workers} label={t.summaryWorkers} note={total.professors?.title} />
-        <Card icon={BoltIcon} value={total.totalMW.text} unit={t.summaryPowerUnit} note={`${total.totalMWh.text} ${t.summaryPowerMWhUnit}`} label={t.summaryPower} hint={t.powerMinNote} />
-        <Card icon={DropIcon} value={vm.purified.total} unit={m3} label={t.summaryPurified} note={vm.purified.production} hint={[vm.purified.hint, ...waterLines]} />
-        <Card icon={DropIcon} value={total.sewage} unit={m3} label={t.summarySewage} note={fill(t.summarySewagePollution, { value: total.sewagePollution })} hint={[t.summarySewageHint, ...sewageLines]} />
-        </div>
-        {(w || (warnings && n > 0)) && (
-        <div class="summary-row">
-        {w && (
-          <>
-            <WasteCard t={t} a={w.mixed} name={w.mixedName} icon={w.mixedIcon} unit={w.unit} />
-            <WasteCard t={t} a={w.hazardous} name={w.hazardousName} icon={w.hazardousIcon} unit={w.unit} />
-          </>
-        )}
         {warnings && n > 0 && (
           <button
             type="button"
@@ -105,9 +96,87 @@ export function Summary({ t, vm, warnings }: { t: Dict; vm: ViewModel; warnings?
           </button>
         )}
         </div>
-        )}
+        <ConnectBlock t={t} c={vm.connect} {...(connect ? { state: connect } : {})} />
       </div>
       <p class="sr-only" aria-live="polite">{n > 0 ? fill(t.warningsBadge, { n }) : ""}</p>
+    </section>
+  );
+}
+
+// --- Что подключить --------------------------------------------------------
+
+function ConnectRowView({ t, r }: { t: Dict; r: ConnectRow }) {
+  const label = (
+    <span class="connect-label">
+      {r.icon && <Icon icon={r.icon} alt="" size={16} />}
+      <span class="connect-name">{r.label}</span>
+      {r.count && <span class="connect-count num">{r.count}</span>}
+      {r.hint && <InfoTip text={r.hint} label={r.label} />}
+    </span>
+  );
+  const body = (
+    <>
+      {label}
+      {r.value !== undefined && <span class="connect-value num">{r.value}{r.unit && <span class="connect-unit"> {r.unit}</span>}</span>}
+      {r.note && <span class="connect-note-line">{r.note}</span>}
+    </>
+  );
+  return (
+    <>
+      {r.sub && <li class="connect-sub" role="presentation">{r.sub}</li>}
+      <li class={r.total ? "connect-row total" : "connect-row"}>
+        {r.amount ? <WasteAmount t={t} a={r.amount} name={r.label} unit={r.unit ?? ""}>{body}</WasteAmount> : body}
+      </li>
+    </>
+  );
+}
+
+/** Щелчок внутри подсказки (значок «i», состав мусора) не уводит: подсказка показывается наведением, фокусом и касанием. */
+export const insideHint = (target: EventTarget | null): boolean => target instanceof Element && target.closest(".hc-trigger") !== null;
+
+/**
+ * Карточка кликабельна целиком: щелчок или Enter / пробел на самой карточке — переход в раздел «Коммуникации». Роль — ссылка;
+ * вложенные подсказки (.hc-trigger) своих щелчков и клавиш не отдают: Enter на значке «i» открывает подсказку, а не уводит.
+ */
+function ConnectCardView({ t, c, onSection }: { t: Dict; c: ConnectCard; onSection?: (section: UtilitiesSection) => void }) {
+  const head = c.icon ? <Icon icon={c.icon} alt="" size={20} /> : c.id === "power" ? <span class="card-icon"><BoltIcon /></span> : c.id === "water" ? <span class="card-icon"><DropIcon /></span> : null;
+  const hint = c.id === "power" ? t.connectMorePowerHint : c.id === "water" ? t.connectMoreWaterHint : t.connectMoreWasteHint;
+  const go = onSection ? () => onSection(c.id) : undefined;
+  return (
+    <div
+      class={go ? "card connect-card connect-link" : "card connect-card"}
+      data-connect={c.id}
+      {...(go
+        ? {
+            role: "link",
+            tabIndex: 0,
+            "aria-label": `${c.title}. ${hint}`,
+            onClick: (e: MouseEvent) => {
+              if (!insideHint(e.target)) go();
+            },
+            onKeyDown: (e: KeyboardEvent) => {
+              if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
+                e.preventDefault();
+                go();
+              }
+            },
+          }
+        : {})}
+    >
+      <h3 class="connect-card-title">{head}<span>{c.title}</span></h3>
+      <ul class="connect-rows">{c.rows.map((r) => <ConnectRowView key={r.id} t={t} r={r} />)}</ul>
+    </div>
+  );
+}
+
+/** Блок «Что подключить» над вкладками: три карточки (всегда видны); под ними строка о том, что не моделируется. */
+export function ConnectBlock({ t, c, state }: { t: Dict; c: ConnectView; state?: ConnectToggle }) {
+  return (
+    <section class="connect" aria-label={t.connectTitle}>
+      <div class="connect-cards">
+        {c.cards.map((x) => <ConnectCardView key={x.id} t={t} c={x} {...(state?.onSection && (x.id !== "waste" || c.hasPath) ? { onSection: state.onSection } : {})} />)}
+      </div>
+      <p class="connect-warn muted">{c.notModeled}</p>
     </section>
   );
 }
@@ -157,24 +226,6 @@ function WasteAmount({ t, a, name, sub, unit, children }: { t: Dict; a: WasteAmo
   );
 }
 
-/** Карточка контейнера мусора по всей цепочке; состав — во всплывающем окне. */
-function WasteCard({ t, a, name, icon, unit }: { t: Dict; a: WasteAmountView; name: string; icon?: string; unit: string }) {
-  return (
-    <div class="card waste-card">
-      <WasteAmount t={t} a={a} name={name} unit={unit}>
-        <span class="card-main">
-          <span class="card-line">
-            <span class="card-value">{a.value > 0 ? a.text : "0"}</span>
-            <span class="card-unit">{unit}</span>
-          </span>
-          <span class="card-label"><Icon icon={icon} alt="" size={16} /><span class="card-label-text">{name}</span></span>
-          <span class="card-note" aria-hidden="true">{" "}</span>
-        </span>
-      </WasteAmount>
-    </div>
-  );
-}
-
 /** Полоса «Доля»: смешанные и опасные разными цветами; длина — по корню от значения (от самого крупного здания), процент — точный. */
 function WasteShareBar({ t, w, bar, share, name }: { t: Dict; w: WasteView; bar: WasteBar; share: string; name: string }) {
   const sum = bar.mixed + bar.hazardous;
@@ -206,7 +257,7 @@ const WASTE_COLS = 6;
 
 /**
  * Таблица «Мусор» в стиле «Ресурсов» (2.2c, итерация 3): легенда сверху, колонка «Доля» с полосой, числа в колонках,
- * «Итого» внизу основной группы; хранение скота — своя группа «в итог не входит» тем же видом. Нулевые строки — по кнопке.
+ * «Итого» внизу основной группы; хранение скота — своя группа «при полном складе» тем же видом (уже входит в смешанный и итог, B12). Нулевые строки — по кнопке.
  */
 export function WasteTable({ t, w, showAll, onShowAll }: { t: Dict; w: WasteView; showAll: boolean; onShowAll: (v: boolean) => void }) {
   const rows = visibleWasteRows(w.rows, showAll);
@@ -259,7 +310,7 @@ export function WasteTable({ t, w, showAll, onShowAll }: { t: Dict; w: WasteView
                 <td class="num"><NumText text={r.total} /></td>
               </tr>
             ))}
-            {/* «Итого» — строка в конце основной группы (не tfoot): ниже идёт группа хранения скота, в итог не входящая. */}
+            {/* «Итого» — строка в конце основной группы (не tfoot): ниже идёт группа хранения скота (уже входит в смешанный и итог, B12). */}
             <tr class="waste-total dt-total">
               <th scope="row" class="name">{t.wasteColTotal}</th>
               <td class="num">{w.total.count}</td>
@@ -302,12 +353,20 @@ export function WasteTable({ t, w, showAll, onShowAll }: { t: Dict; w: WasteView
   );
 }
 
-/** Вкладка «Мусор» (только показ): таблица по зданиям с группой хранения скота. Итоги — ещё и в карточках сводки. */
-export function WasteTab({ t, w }: { t: Dict; w: WasteView }) {
+/**
+ * Вкладка «Мусор» (только показ): таблица по зданиям с группой хранения скота; под ней — кнопка «Утилизация →» на вкладку
+ * «Утилизация» (путь переработки, 2.4.0 шаг 3б). Итоги контейнеров — ещё и в карточках сводки.
+ */
+export function WasteTab({ t, w, onPath }: { t: Dict; w: WasteView; onPath?: () => void }) {
   const [showAll, setShowAll] = useState(false);
   return (
     <div class="waste-body">
       {w.rows.length > 0 || w.livestock ? <WasteTable t={t} w={w} showAll={showAll} onShowAll={setShowAll} /> : <p class="muted">{t.wasteNone}</p>}
+      {onPath && (
+        <p class="waste-path-link">
+          <button type="button" class="btn btn-sm" title={t.wastePathLinkHint} onClick={onPath}>{t.wastePathLink}</button>
+        </p>
+      )}
     </div>
   );
 }
@@ -328,7 +387,7 @@ export interface StatsMark {
 export function Tabs({ t, tab, onTab, statsMark, extra, children }: { t: Dict; tab: Tab; onTab: (t: Tab) => void; statsMark?: StatsMark; extra?: Partial<Record<Tab, ComponentChildren>>; children: Record<Tab, ComponentChildren> }) {
   const uid = useId();
   const refs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
-  const title: Record<Tab, string> = { scheme: t.tabScheme, buildings: t.tabBuildings, resources: t.tabResources, waste: t.tabWaste };
+  const title: Record<Tab, string> = { scheme: t.tabScheme, buildings: t.tabBuildings, resources: t.tabResources, waste: t.tabWaste, utilities: t.tabUtilities };
   // Стрелки, Home, End: переход и активация (вкладок мало, ручная активация не нужна).
   const onKeyDown = (e: KeyboardEvent) => {
     const i = TABS.indexOf(tab);
@@ -386,14 +445,6 @@ const Num = ({ c, grp }: { c: string | Cell; grp?: boolean }) => {
   return <td class={cls}>{c.title ? <Tip text={c.title} label={`${c.text}. ${c.title}`}><NumText text={c.text} /></Tip> : <NumText text={c.text} />}</td>;
 };
 
-/** Количество зданий: «×5» — знак умножения перед числом (для скринридера скрыт), чтобы читалось «×5 → выпуск …». «Итого» — сумма, без «×». */
-const CountCell = ({ c }: { c: string }) => (
-  <td class="num">
-    <span class="mul" aria-hidden="true">×</span>
-    {c}
-  </td>
-);
-
 /**
  * Работники: число и, если есть люди с высшим образованием, мелкая вторая строка «+ 250» (у «Итого» — «в т. ч. 250»);
  * полная фраза — в title и для скринридера (колонка узкая, фраза в неё не помещается).
@@ -407,28 +458,6 @@ function WorkersCell({ r }: { r: BuildingRow }) {
         <span aria-hidden="true">{r.workers}<span class="num-sub">{p.text}</span></span>
       </Tip>
     </td>
-  );
-}
-
-/**
- * Заголовок колонки. Видимая подпись — text (или label, если иконки нет); иконка (игровая или SVG) — у работников, у названий
- * групп «Вода» и «Электричество» и в «Кратко» над подписью (stack). Полная подпись — в подсказке (Tip: наведение, фокус,
- * нажатие) и в aria-label. Подпись переносится внутри своей колонки фиксированной ширины и не налезает на соседние.
- */
-function Head({ label, hint, icon, svg, text, stack, grp, num = true, rowSpan, colSpan, group }: { label?: string; hint: string; icon?: string; svg?: () => preact.JSX.Element; text?: string; stack?: boolean; grp?: boolean; num?: boolean; rowSpan?: number; colSpan?: number; group?: boolean }) {
-  const S = svg;
-  const pic = icon ? <Icon icon={icon} alt="" size={20} /> : S ? <span class="th-svg"><S /></span> : null;
-  const words = text ?? (pic ? undefined : label);
-  const cls = [num ? "th-num" : "", grp ? "grp-end" : "", group ? "th-group" : ""].filter(Boolean).join(" ") || undefined;
-  return (
-    <th scope={group ? "colgroup" : "col"} class={cls} aria-label={hint} rowSpan={rowSpan} colSpan={colSpan}>
-      <Tip class={stack ? "th-head th-stack" : "th-head"} text={hint} label={hint}>
-        <span class="th-inner" aria-hidden="true">
-          {pic}
-          {words !== undefined && <span class="th-text">{words}</span>}
-        </span>
-      </Tip>
-    </th>
   );
 }
 
@@ -562,10 +591,10 @@ function LineTipTable({ t, head, rows }: { t: Dict; head: string; rows: LineTipR
 export function howGroups(t: Dict): [string, string[]][] {
   return [
     [t.howGroupBuildings, [t.how1, t.how2, t.howProfessors, t.how3, t.how10, t.how9, t.how6, t.how13, t.howForestry]],
-    [t.howGroupPower, [t.how4]],
+    [t.howGroupPower, [t.how4, t.howConnect, t.howConnectUtilities]],
     [t.howGroupWater, [t.how5, t.how11, t.how8, t.how7, t.how12]],
     [t.howGroupModes, [t.howModes]],
-    [t.howGroupWaste, [t.howWaste]],
+    [t.howGroupWaste, [t.howWaste, t.howWastePath]],
     [t.howGroupVehicles, [t.howVehicles1, t.howVehicles2, t.howVehicles3]],
     [t.howGroupStorage, [t.how14, t.howMods]],
   ];
@@ -734,7 +763,7 @@ export function TableView({ t, detail, onDetail }: { t: Dict; detail: boolean; o
  * текстовые подписи), все колонки. Иначе «Кратко»: работники, вода всего, МВт (иконка и подпись); остальное — по раскрытию
  * строки. Уровни цепочки разделены промежутком. Внизу — «Не строятся (своё или импорт): N зданий» со списком по раскрытию.
  */
-export function BuildingsTable({ t, vm, nameMode, detail = false, onProducer, onResetProducer, onExactRow, mode }: { t: Dict; vm: ViewModel; nameMode: BuildingNameMode; detail?: boolean; mode?: ModeActions } & TableActions) {
+export function BuildingsTable({ t, vm, nameMode, detail = false, onProducer, onResetProducer, onExactRow, mode, onWater, only }: { t: Dict; vm: ViewModel; nameMode: BuildingNameMode; detail?: boolean; mode?: ModeActions; onWater?: () => void; only?: "wells" | "treatment" } & TableActions) {
   // Таблица с названиями не помещается по ширине — «Только иконка» (2.2c, итерация 5). Ширина таблицы с названиями
   // (её min-width) запоминается для «Кратко» и «Подробно»: назад к названиям — когда обёртка снова не уже её.
   const [autoIcon, setAutoIcon] = useState(false);
@@ -749,7 +778,13 @@ export function BuildingsTable({ t, vm, nameMode, detail = false, onProducer, on
   };
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [ncOpen, setNcOpen] = useState(false);
-  if (vm.buildings.length === 0) return <p class="muted">{t.noBuildings}</p>;
+  // Шаг 6б (решение автора, вариант «а»): водоочистные станции в таблице не показываются — они в «Коммуникации → Вода и стоки»;
+  // в «Итого» (число, работники, электричество) входят.
+  // Скважины цепочки (шаг 6в) — там же, с тем же выбором типа: only="wells" — таблица из их строк для раздела «Вода и стоки».
+  const rows = vm.buildings.filter((r) => (only === "wells" ? r.well === true : only === "treatment" ? r.treatment === true : !r.treatment && !r.well));
+  const treatment = only ? 0 : vm.buildings.length - rows.length;
+  if (only && rows.length === 0) return null;
+  if (rows.length === 0 && treatment === 0) return <p class="muted">{t.noBuildings}</p>;
   const ic = vm.icons;
   const cols = detail ? 10 : 6;
   const cells = (r: BuildingRow) =>
@@ -826,11 +861,11 @@ export function BuildingsTable({ t, vm, nameMode, detail = false, onProducer, on
           )}
         </thead>
         <tbody>
-          {vm.buildings.map((r, i) => {
+          {rows.map((r, i) => {
             const id = r.id!;
             const isOpen = !detail && open.has(id);
-            // Промежуток — при смене уровня и перед водоочистными зданиями (они после всех уровней); отступов-«лесенки» нет.
-            const gap = i > 0 && (vm.buildings[i - 1]!.level !== r.level || vm.buildings[i - 1]!.treatment !== r.treatment);
+            // Промежуток — при смене уровня; отступов-«лесенки» нет.
+            const gap = i > 0 && rows[i - 1]!.level !== r.level;
             return (
               <Fragment key={id}>
                 {gap && (
@@ -867,24 +902,32 @@ export function BuildingsTable({ t, vm, nameMode, detail = false, onProducer, on
               </Fragment>
             );
           })}
-          {vm.notCounted && <NotCountedRows t={t} nc={vm.notCounted} cols={cols} open={ncOpen} onToggle={() => setNcOpen((o) => !o)} />}
+          {!only && vm.notCounted && <NotCountedRows t={t} nc={vm.notCounted} cols={cols} open={ncOpen} onToggle={() => setNcOpen((o) => !o)} />}
         </tbody>
-        <tfoot>
-          <tr>
-            <th scope="row" class={iconOnly ? "name name-icon" : "name"}>{vm.total.name}</th>
-            <Num c={vm.total.count} />
-            <td class="grp-end" />
-            {cells(vm.total)}
-          </tr>
-        </tfoot>
+        {!only && (
+          <tfoot>
+            <tr>
+              <th scope="row" class={iconOnly ? "name name-icon" : "name"}>{vm.total.name}</th>
+              <Num c={vm.total.count} />
+              <td class="grp-end" />
+              {cells(vm.total)}
+            </tr>
+          </tfoot>
+        )}
       </table>
-      {vm.total.rawPowerExcluded && <p class="table-legend">{t.rawPowerLegend}</p>}
+      {!only && vm.total.rawPowerExcluded && <p class="table-legend">{t.rawPowerLegend}</p>}
+      {treatment > 0 && (
+        <p class="table-legend table-comm">
+          {fill(t.tableCommNote, { n: treatment })}{" "}
+          {onWater && <button type="button" class="btn btn-sm" onClick={onWater}>{t.tableCommLink}</button>}
+        </p>
+      )}
     </TableWrap>
   );
 }
 
 /**
- * Переключатели над таблицей: «Исключить сырьё», «Без излишков», «Исключить потребление ресурсов очистки».
+ * Переключатели над таблицей: «Исключить сырьё», «Без излишков», «Не учитывать химикаты коммуникаций».
  * skippedChemicals — текст «!» рядом с последним (химикаты не учтены); нет — значка нет.
  */
 export function TableOptions({ t, excludeRaw, exactLoad, excludeTreatmentChemicals, skippedChemicals, onExcludeRaw, onExactLoad, onExcludeTreatmentChemicals }: {

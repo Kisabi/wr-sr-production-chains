@@ -26,6 +26,13 @@ import { buildWasteModel, type WasteModelConfig } from "../scripts/lib/wasteMode
 const data = JSON.parse(readFileSync("public/data/data.json", "utf8")) as GameData;
 const model = data.wasteModel!;
 const config = JSON.parse(readFileSync("scripts/config/waste-model.json", "utf8")) as WasteModelConfig;
+const measurements = JSON.parse(readFileSync("test/fixtures/measurements-2026-12-13.json", "utf8")) as {
+  wasteW78: { measured: { card: { wasteMaxTPerDay: number }; final: { mixed: Record<string, number>; hazardous: Record<string, number> }; early: { mixed: Record<string, number>; hazardous: Record<string, number> } } };
+  wasteW79: { measured: { card: { wasteMaxTPerDay: number }; mixed: Record<string, number>; hazardous: Record<string, number> } };
+  wasteW80: { measured: { card: { wasteMaxTPerDay: number }; mixed: { burnable: number; other: number } } };
+  electronicsTankDlc3: { readings: { mixed: Record<string, number> }[]; withWorkers: { mixed: Record<string, number> } };
+};
+const { wasteW78, wasteW79, wasteW80, electronicsTankDlc3 } = measurements;
 const fixture = (name: string, source: Building["source"]) =>
   buildBuilding(parseIni(decodeIni(new Uint8Array(readFileSync(`test/fixtures/waste/${name}.ini`)))), source);
 
@@ -332,25 +339,25 @@ describe("состав баков (замеры 2026-12-07…08; произво�
     expect(s.hazardousComposition.hazardous! / s.hazardous).toBeCloseTo(0.5, 2);
   });
 
-  it("nuclear_fuel: профиль uf6 HAZ 0.7 / OTHER 0.3 (оценка по одному баку 2026-12-09, M-35)", () => {
+  it("nuclear_fuel: профиль uf6 HAZ 0.8 / OTHER 0.2 (замер W78 2026-12-13, M-35 закрыт)", () => {
     expect((model as unknown as Record<string, unknown>).compositionOverrides).toBeUndefined();
-    expect(model.profiles.uf6).toEqual({ hazardous: 0.7, other: 0.3 });
+    expect(model.profiles.uf6).toEqual({ hazardous: 0.8, other: 0.2 });
   });
 
   it("nuclear_fuel: бак автора 2026-12-09 (смешанный 3.24 = BURN .01 / OTHER 3.23; опасный 1.45 = HAZ .06 / OTHER 1.38; всего 4.69) — в пределах округления 0.005 т", () => {
     const total = 4.69;
     const s = split("vanilla:nuclear_fuel_plant", total);
-    // HAZ в общей массе: 0.06 ± 0.005 → 1.17–1.39 %; модель 1.28 % (= замер)
+    // HAZ в общей массе: 0.06 ± 0.005 → 1.17–1.39 %; модель 1.36 % (замер 1.28 %, в пределах округления)
     const haz = s.hazardousComposition.hazardous! / total;
-    expect(haz).toBeCloseTo(0.0128, 4); // замер 1.28 %
+    expect(haz).toBeCloseTo(0.01359, 4);
     expect(haz).toBeGreaterThanOrEqual(0.055 / total);
     expect(haz).toBeLessThanOrEqual(0.065 / total);
-    // доля опасного контейнера: бак 30.9 %; модель 30.9 %
-    expect(s.hazardous / total).toBeCloseTo(0.309, 3);
+    // доля опасного контейнера: бак 30.9 %; модель 30.95 %
+    expect(s.hazardous / total).toBeCloseTo(0.3095, 3);
     expect(Math.abs(s.hazardous - 1.45)).toBeLessThan(0.005 + 1e-9);
-    // HAZ в опасном: бак 4.1 % (3.8–4.5 % с округлением); модель 4.14 % (замер 4.1 %)
+    // HAZ в опасном: бак 4.1 % (3.8–4.5 % с округлением); модель 4.4 %
     const inHaz = s.hazardousComposition.hazardous! / s.hazardous;
-    expect(inHaz).toBeCloseTo(0.0414, 3);
+    expect(inHaz).toBeCloseTo(0.0439, 3);
     expect(inHaz).toBeGreaterThanOrEqual(0.055 / 1.455);
     expect(inHaz).toBeLessThanOrEqual(0.065 / 1.445);
     // смешанный: BURN ≈ 0.3 % (0.01 т), OTHER почти весь
@@ -365,11 +372,90 @@ describe("состав баков (замеры 2026-12-07…08; произво�
     expect(w.shares.hazardous ?? 0).toBeCloseTo(0.2471 - (w.shares.burnable ?? 0), 3);
   });
 
-  it("udmh (выведенные fuel ≈ oil): смешанный BURN 71 / OTHER 29 %; опасный 51 % (в игре 53 %)", () => {
+  it("udmh (fuel 0.7 / 0.2 / 0.1, замер 4 точек 2026-12-13, M-29 закрыт): смешанный BURN 69 / OTHER 31 % производства; опасный 54.5 % (в игре 54–55 %)", () => {
     const s = split("dlc5:udmh_plant", 1);
-    expect(s.mixedComposition.burnable! / s.mixed).toBeCloseTo(0.714, 2);
-    expect(s.mixedComposition.other! / s.mixed).toBeCloseTo(0.286, 2);
-    expect(Math.abs(s.hazardous - 0.53)).toBeLessThan(0.03);
+    expect(s.mixedComposition.burnable! / s.mixed).toBeCloseTo(0.692, 2);
+    expect(s.mixedComposition.other! / s.mixed).toBeCloseTo(0.308, 2);
+    expect(Math.abs(s.hazardous - 0.545)).toBeLessThan(0.01);
+    // состав мусора производства: горючие .45 / опасные .35 / прочие .20 (из опасного контейнера и смешанного)
+    const p = s.hazardous + s.mixed;
+    expect((s.mixedComposition.burnable! + s.hazardousComposition.burnable!) / p).toBeCloseTo(0.45, 2);
+    expect(s.hazardousComposition.hazardous! / p).toBeCloseTo(0.35, 2);
+    expect((s.mixedComposition.other! + s.hazardousComposition.other!) / p).toBeCloseTo(0.2, 2);
+  });
+
+  it("W78 (uf6 40 т/сут на nuclear_fuel_plant, замер 2026-12-13, M-35): форма A, карточка 2.00; профиль uf6 0.8 / 0.2; итог и ранний снимок баков сходятся в 0.01 т", () => {
+    const m = wasteW78;
+    expect(model.profiles.uf6).toEqual({ hazardous: 0.8, other: 0.2 });
+    // мод: nuclear_fuel_plant, uf6 0.8 на работника (50 × 0.8 = 40 т/сут), chemicals и электричество процесса убраны; vehicles 50 (контейнеры) остаются
+    const base = data.buildings["vanilla:nuclear_fuel_plant"]!;
+    const mod: Building = { ...base, consumption: [{ resource: "uf6", perWorkerDay: 0.8 }], electricity: { ...base.electricity, processMW: 0 } };
+    const w = buildingWaste(mod, model);
+    expect(w.form).toBe("A");
+    near(w.production, m.measured.card.wasteMaxTPerDay);
+    for (const snap of [m.measured.final, m.measured.early]) {
+      const total = Object.values(snap.mixed).reduce((s, v) => s + v, 0) + Object.values(snap.hazardous).reduce((s, v) => s + v, 0);
+      const s = splitWaste(total, w.shares, 0, model);
+      nearAll(s.mixedComposition, snap.mixed);
+      nearAll(s.hazardousComposition, snap.hazardous);
+    }
+    // прежняя оценка 0.7 / 0.3 по итоговому снимку уже не сходится
+    const finalTotal = 2.0 + 1.57 + 0.86;
+    const oldModel = { ...model, profiles: { ...model.profiles, uf6: { hazardous: 0.7, other: 0.3 } } };
+    const old = splitWaste(finalTotal, buildingWaste(mod, oldModel).shares, 0, oldModel);
+    expect(Math.abs((old.hazardousComposition.hazardous ?? 0) - m.measured.final.hazardous.hazardous!)).toBeGreaterThan(0.1);
+  });
+
+  it("W79 (fuel один на входе, замер 2026-12-13, M-54): форма A, карточка 2.31; профиль fuel 0.7 / 0.2 / 0.1; баки сходятся в 0.01 т", () => {
+    const m = wasteW79;
+    expect(model.profiles.fuel).toEqual({ burnable: 0.7, hazardous: 0.2, other: 0.1 });
+    // мод: udmh_plant с одним входом fuel 0.2 на работника (chemicals убраны)
+    const base = data.buildings["dlc5:udmh_plant"]!;
+    const mod: Building = { ...base, consumption: [{ resource: "fuel", perWorkerDay: 0.2 }] };
+    const w = buildingWaste(mod, model);
+    expect(w.form).toBe("A");
+    near(w.production, m.measured.card.wasteMaxTPerDay);
+    const total = Object.values(m.measured.mixed).reduce((s, v) => s + v, 0) + Object.values(m.measured.hazardous).reduce((s, v) => s + v, 0);
+    const s = splitWaste(total, w.shares, 0, model);
+    nearAll(s.mixedComposition, m.measured.mixed);
+    nearAll(s.hazardousComposition, m.measured.hazardous);
+  });
+
+  it("W80 (boards один на входе, замер 2026-12-13, M-54): форма A, карточка 2.78; профиль boards 0.95 / 0.05; опасного бака нет; старый 0.9 / 0.1 не сходится", () => {
+    const m = wasteW80;
+    expect(model.profiles.boards).toEqual({ burnable: 0.95, other: 0.05 });
+    // мод: electronics_factory с одним входом boards 0.4 на работника, без годовых токенов
+    const { yearFactors: _y, ...base } = data.buildings["dlc3:electronics_factory"]!;
+    const mod: Building = { ...base, consumption: [{ resource: "boards", perWorkerDay: 0.4 }] };
+    const w = buildingWaste(mod, model);
+    expect(w.form).toBe("A");
+    near(w.production, m.measured.card.wasteMaxTPerDay);
+    const total = m.measured.mixed.burnable + m.measured.mixed.other;
+    const s = splitWaste(total, w.shares, 0, model);
+    expect(s.hazardous).toBe(0);
+    nearAll(s.mixedComposition, m.measured.mixed);
+    const old = splitWaste(total, { burnable: 0.9, other: 0.1 }, 0, model);
+    expect(Math.abs(old.mixedComposition.burnable! - m.measured.mixed.burnable)).toBeGreaterThan(0.1);
+  });
+
+  it("бак dlc3:electronics_factory (5 показаний 2026-12-13, C10c): boards 0.95 / 0.05 сходится в 0.01 т, старый 0.9 / 0.1 — нет", () => {
+    const b = data.buildings["dlc3:electronics_factory"]!;
+    const w = buildingWaste(b, model);
+    const old = buildingWaste(b, { ...model, profiles: { ...model.profiles, boards: { burnable: 0.9, other: 0.1 } } });
+    let oldFails = 0;
+    for (const r of electronicsTankDlc3.readings) {
+      const { total, ...kinds } = r.mixed;
+      nearAll(splitWaste(total!, w.shares, 0, model).mixedComposition, kinds as Record<string, number>);
+      const o = splitWaste(total!, old.shares, 0, model).mixedComposition;
+      if (["burnable", "other"].some((k) => Math.abs((o[k as "other"] ?? 0) - (kinds[k] ?? 0)) > 0.005 + 1e-9)) oldFails++;
+    }
+    expect(oldFails).toBe(2);
+    // с работниками: био 0.02 — только от них (W = 6 × био; горючие −2 × био, прочие −3 × био)
+    const m = electronicsTankDlc3.withWorkers.mixed;
+    const bio = m.bio!;
+    const prod = { metal: m.metal!, plastic: m.plastic!, burnable: m.burnable! - 2 * bio, other: m.other! - 3 * bio };
+    const p = Object.values(prod).reduce((a, v) => a + v, 0);
+    for (const [k, v] of Object.entries(prod)) expect(v / p).toBeCloseTo(w.shares[k as "other"]!, 1);
   });
 
   it("контейнеры: есть HAZ — опасный = HAZ + 0.3 × остальное, смешанный = 0.7 × остальное; нет — всё в смешанный", () => {
@@ -585,9 +671,9 @@ describe("сборка модели (scripts/lib/wasteModel.ts)", () => {
     expect(built.forms.mineRule).toEqual(["dlc5:lox_plant"]);
   });
 
-  it("входов без профиля нет; выведенные профили помечены", () => {
+  it("входов без профиля нет; выведенных профилей нет (fuel, boards, uf6 — прямые замеры W78–W80)", () => {
     expect(built.unprofiled).toEqual({});
-    expect(config.derivedProfiles).toEqual(["boards", "fuel", "uf6"]);
+    expect(config.derivedProfiles).toEqual([]);
   });
 
   it("токен $WASTE_PRODUCTION_DISABLE известен и разбирается", () => {

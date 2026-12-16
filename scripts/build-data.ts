@@ -8,7 +8,9 @@ import { buildVehicle, type VehicleSource } from "../src/core/buildVehicle";
 import { decodeIni } from "../src/core/decodeIni";
 import { parseIni } from "../src/core/parseIni";
 import { markRecycling } from "../src/core/recycling";
-import type { Building, GameData, LineKind, Resource, Vehicle, VehicleSkill } from "../src/core/types";
+import { buildWasteInfra, isWasteInfraRole } from "../src/core/wasteInfra";
+import { buildUtilityInfra, isUtilityRole } from "../src/core/utilityInfra";
+import type { Building, GameData, LineKind, Resource, UtilityBuilding, Vehicle, VehicleSkill, WasteInfraBuilding } from "../src/core/types";
 import { isLineResource, LINE_KINDS, lineResourceId } from "../src/core/vehicleLine";
 import { DRINKING_WATER, SEWAGE } from "../src/core/water";
 import { readBtf } from "./lib/btf";
@@ -30,6 +32,10 @@ const HORSE_BUILDINGS = "scripts/config/horse-buildings.json";
 const WASTE_RESOURCES = "scripts/config/waste-resources.json";
 /** Модель мусора производства (SPEC, «Мусор»): все числа модели; в data.json → wasteModel. */
 const WASTE_MODEL = "scripts/config/waste-model.json";
+/** Здания пути переработки мусора (этап 2.4.0): id → роль; в data.json → wasteInfra, в граф цепочек не входят. */
+const WASTE_INFRA = "scripts/config/waste-infra.json";
+/** Здания раздела «Коммуникации» (этап 2.4.0, шаги 6, 6б): электростанции, очистные стоков, мусорная ЭС; в data.json → utilityInfra. */
+const UTILITY_INFRA = "scripts/config/utility-infra.json";
 /** Здания, убранные из калькулятора совсем: нет в data.json и в интерфейсе, в data.raw.json остаются. */
 const EXCLUDED_BUILDINGS = "scripts/config/excluded-buildings.json";
 /** Псевдоресурсы калькулятора (SPEC, «Вода — два ресурса»): названия, единица, иконка игры. */
@@ -65,6 +71,12 @@ const horseConfig = JSON.parse(readFileSync(HORSE_BUILDINGS, "utf8")) as HorseCo
 /** Ресурсы-отходы: здание с таким входом — переработка отходов (recycling). */
 const wasteResources = JSON.parse(readFileSync(WASTE_RESOURCES, "utf8")) as string[];
 const wasteConfig = JSON.parse(readFileSync(WASTE_MODEL, "utf8")) as WasteModelConfig;
+const wasteInfraConfig = JSON.parse(readFileSync(WASTE_INFRA, "utf8")) as {
+  buildings: Record<string, string>;
+  excluded: Record<string, string>;
+  ashLossPerDay: Record<string, number>;
+};
+const utilityInfraConfig = JSON.parse(readFileSync(UTILITY_INFRA, "utf8")) as { buildings: Record<string, string>; excluded: Record<string, string> };
 const excludedBuildings = new Set(JSON.parse(readFileSync(EXCLUDED_BUILDINGS, "utf8")) as string[]);
 const lineConfig = JSON.parse(readFileSync(LINES_CONFIG, "utf8")) as LineConfig;
 
@@ -355,6 +367,28 @@ for (const [name, png] of Object.entries(UI_ICONS)) {
   const src = join(media, "resources", `${png}.png`);
   iconJobs.push({ kind: "resources", name, src, srcLabel: rel(src) });
 }
+/** Иконки интерфейса из media_soviet/editor/ (значки зданий, не входящих в data.json): площадка для больших контейнеров — узел первичной сортировки на схеме пути мусора. */
+const UI_BUILDING_ICONS = { wasteSite: "bigcontainerstand_big" } as const;
+for (const [name, tool] of Object.entries(UI_BUILDING_ICONS)) {
+  const src = join(media, "editor", `tool_${tool}.png`);
+  iconJobs.push({ kind: "buildings", name: `ui-${name}`, src, srcLabel: rel(src) });
+}
+/** Здания пути переработки мусора (wasteInfra, этап 2.4.0): в buildings data.json их нет, иконка — своя. */
+const wasteInfraIconIds = Object.keys(wasteInfraConfig.buildings).filter((id) => {
+  const b = buildingMap.get(id);
+  return b !== undefined && !isDataBuilding(b);
+});
+/** Здания раздела «Коммуникации» не из buildings (электростанции, очистные стоков): иконка — своя. */
+for (const id of Object.keys(utilityInfraConfig.buildings)) {
+  const b = buildingMap.get(id);
+  if (b && !isDataBuilding(b) && !wasteInfraIconIds.includes(id)) wasteInfraIconIds.push(id);
+}
+for (const id of wasteInfraIconIds) {
+  const b = buildingMap.get(id)!;
+  const ini = join(gameRoot, b.source.path);
+  const src = b.source.kind === "dlc" ? join(dirname(ini), "imagegui.png") : join(media, "editor", `tool_${basename(ini).replace(/\.ini$/i, "")}.png`);
+  iconJobs.push({ kind: "buildings", name: id.replace(":", "-"), src, srcLabel: rel(src) });
+}
 for (const v of vehicleMap.values()) {
   const src = findVehicleImage(join(gameRoot, dirname(v.source.path)));
   iconJobs.push({ kind: "vehicles", name: v.id.replace(":", "-"), src, srcLabel: src ? rel(src) : `*.png / preview.dds в ${rel(join(gameRoot, dirname(v.source.path)))}/` });
@@ -378,11 +412,70 @@ for (const name of Object.keys(UI_ICONS) as (keyof typeof UI_ICONS)[]) {
   const icon = iconRes.icons.get(iconKey("resources", name));
   if (icon) uiIcons[name] = icon;
 }
+for (const name of Object.keys(UI_BUILDING_ICONS) as (keyof typeof UI_BUILDING_ICONS)[]) {
+  const icon = iconRes.icons.get(iconKey("buildings", `ui-${name}`));
+  if (icon) uiIcons[name] = icon;
+}
 
 for (const [, r] of resources) if (r.line && uiIcons.workers) r.icon = uiIcons.workers;
 
 // Трудодни линий — значок рабочих игры (файла «line:…» нет: своего png у них в игре нет).
 for (const [, r] of resources) if (r.line && uiIcons.workers) r.icon = uiIcons.workers;
+
+// ---------- путь переработки мусора ----------
+const wasteInfra: WasteInfraBuilding[] = [];
+for (const [id, role] of Object.entries(wasteInfraConfig.buildings)) {
+  const b = buildingMap.get(id);
+  if (!b) {
+    configWarnings.push(`${WASTE_INFRA}: здания ${id} нет в игре`);
+    continue;
+  }
+  if (!isWasteInfraRole(role)) {
+    configWarnings.push(`${WASTE_INFRA}: у ${id} неизвестная роль «${role}»`);
+    continue;
+  }
+  const ashLossPerDay = wasteInfraConfig.ashLossPerDay[id];
+  const r = buildWasteInfra(b, role, { ...(ashLossPerDay !== undefined && { ashLossPerDay }) });
+  const icon = iconRes.icons.get(iconKey("buildings", id.replace(":", "-")));
+  if (icon) r.building.icon = icon;
+  wasteInfra.push(r.building);
+  configWarnings.push(...r.warnings.map((w) => `${WASTE_INFRA}: ${w}`));
+}
+for (const id of Object.keys(wasteInfraConfig.ashLossPerDay)) {
+  if (!(id in wasteInfraConfig.buildings)) configWarnings.push(`${WASTE_INFRA}: ${id} нет в buildings`);
+}
+for (const id of Object.keys(wasteInfraConfig.excluded)) {
+  if (!buildingMap.has(id)) configWarnings.push(`${WASTE_INFRA} (excluded): здания ${id} нет в игре`);
+}
+
+// ---------- сводка «Что подключить»: электростанции, очистные, скважины ----------
+const utilityInfra: UtilityBuilding[] = [];
+for (const [id, role] of Object.entries(utilityInfraConfig.buildings)) {
+  const b = buildingMap.get(id);
+  if (!b) {
+    configWarnings.push(`${UTILITY_INFRA}: здания ${id} нет в игре`);
+    continue;
+  }
+  if (!isUtilityRole(role)) {
+    configWarnings.push(`${UTILITY_INFRA}: у ${id} неизвестная роль «${role}»`);
+    continue;
+  }
+  if (b.obsolete) configWarnings.push(`${UTILITY_INFRA}: ${id} — $OBSOLETE`);
+  const r = buildUtilityInfra(b, role);
+  const icon = iconRes.icons.get(iconKey("buildings", id.replace(":", "-")));
+  if (icon) r.building.icon = icon;
+  utilityInfra.push(r.building);
+  configWarnings.push(...r.warnings.map((w) => `${UTILITY_INFRA}: ${w}`));
+}
+for (const id of Object.keys(utilityInfraConfig.excluded)) {
+  if (!buildingMap.has(id)) configWarnings.push(`${UTILITY_INFRA} (excluded): здания ${id} нет в игре`);
+}
+// Все электростанции игры должны быть либо в выборе, либо в excluded с причиной.
+for (const b of buildingMap.values()) {
+  if (b.typeToken === "TYPE_POWERPLANT" && b.source.kind !== "workshop" && !(b.id in utilityInfraConfig.buildings) && !(b.id in utilityInfraConfig.excluded)) {
+    configWarnings.push(`${UTILITY_INFRA}: электростанция ${b.id} не в buildings и не в excluded`);
+  }
+}
 
 // ---------- мусор производства ----------
 const waste = buildWasteModel(wasteConfig, [...buildingMap.values()].filter(isChainBuilding), WASTE_MODEL);
@@ -404,6 +497,8 @@ const rawData: GameData = {
   defaultVehicle: vehicleMining.default,
   ...(Object.keys(uiIcons).length > 0 ? { uiIcons } : {}),
   wasteModel: waste.model,
+  wasteInfra,
+  utilityInfra,
 };
 const cleanData: GameData = {
   ...header,
@@ -415,6 +510,8 @@ const cleanData: GameData = {
   defaultVehicle: vehicleMining.default,
   ...(Object.keys(uiIcons).length > 0 ? { uiIcons } : {}),
   wasteModel: waste.model,
+  wasteInfra,
+  utilityInfra,
 };
 mkdirSync("public/data", { recursive: true });
 mkdirSync("reports", { recursive: true });
@@ -485,6 +582,24 @@ md.push(`Ресурсы-отходы (${WASTE_RESOURCES}): ${wasteResources.join
 md.push("Здания с входом-отходом (recycling, в расчёте цепочек):", "");
 const recyclingChain = recyclingIds.filter((id) => isChainBuilding(buildingMap.get(id)!));
 md.push(recyclingChain.length ? recyclingChain.map((id) => `- ${id}`).join("\n") : "Нет.", "");
+
+md.push("## Путь переработки мусора (wasteInfra)", "");
+md.push(`Здания и роли — ${WASTE_INFRA} (в ${OUT_JSON} → wasteInfra; в граф цепочек не входят). Числа — из ini.`, "");
+md.push("| id | роль | штат | вход | т/сут | извлечение | уничтожение | зола | МВт | расходники т/сут | вместимость т | потеря золы т/сут | флаги |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+const shares = (r?: Record<string, number>) => (r ? Object.entries(r).map(([k, v]) => `${k} ${v}`).join(", ") : "");
+for (const w of wasteInfra) {
+  const flags = [w.wasteDisabled && "WASTE_DISABLE", w.workersWasteDisabled && "WASTE_WORKERS_DISABLE"].filter(Boolean).join(", ");
+  md.push(`| ${w.id} | ${w.role} | ${w.workers} | ${w.input ?? ""} | ${w.throughputPerDay ?? ""} | ${shares(w.extraction)} | ${shares(w.destruction)} | ${w.ash ? "да" : ""} | ${w.processMW || ""} | ${(w.consumables ?? []).map((c) => `${c.resource} ${c.perDay}`).join(", ")} | ${w.capacity ?? ""} | ${w.ashLossPerDay ?? ""} | ${flags} |`);
+}
+md.push("", "Не входят (решения автора):", "", ...Object.entries(wasteInfraConfig.excluded).map(([id, why]) => `- ${id}: ${why}`), "");
+
+md.push("## Раздел «Коммуникации» (utilityInfra)", "");
+md.push(`Здания и роли — ${UTILITY_INFRA} (в ${OUT_JSON} → utilityInfra; в граф цепочек не входят). Выработка: power и wastePower — МВт·ч/сут, sewage — Fmax м³/сут.`, "");
+md.push("| id | роль | штат | инженеры | выработка | Pmax | качество | входы на здание в сутки | МВт процесса |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+for (const u of utilityInfra) {
+  md.push(`| ${u.id} | ${u.role} | ${u.workers} | ${u.professors ?? ""} | ${u.outputPerDay} | ${u.maxPollutionPerDay ?? ""} | ${u.outQuality ?? ""} | ${(u.consumables ?? []).map((c) => `${c.resource} ${c.perDay}`).join(", ")} | ${u.processMW || ""} |`);
+}
+md.push("", "Не входят (решения автора):", "", ...Object.entries(utilityInfraConfig.excluded).map(([id, why]) => `- ${id}: ${why}`), "");
 
 md.push("## Мусор производства (модель)", "");
 md.push(`Числа модели — ${WASTE_MODEL} (в ${OUT_JSON} → wasteModel). Формулы игры нет; модель — SPEC, «Мусор».`, "");

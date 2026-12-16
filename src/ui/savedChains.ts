@@ -5,6 +5,8 @@
 import { isLineResource, producersOf, resolveVehicleTargets, type GameData, type VehicleCatalog } from "../core";
 import { dicts, fill, type Lang } from "../i18n";
 import { choiceStatus, requiredMods } from "./mods/pending";
+import { checkUtilityOptions, DEFAULT_UTILITY_OPTIONS, parseUtilityOptions, type UtilityOptions } from "./utilityOptions";
+import { checkWasteOptions, DEFAULT_WASTE_OPTIONS, parseWasteOptions, type WasteOptions } from "./wasteOptions";
 import { resourceName } from "./names";
 import {
   DEFAULT_EXACT_LOAD,
@@ -39,7 +41,12 @@ import {
 export const SAVED_CHAINS_KEY = "wrsr-chains:saved.v1";
 export const CHAIN_FORMAT = "wrsr-chains/chain";
 export const BUNDLE_FORMAT = "wrsr-chains/bundle";
-export const CHAIN_VERSION = 1;
+/**
+ * Версия формата снимка и пачки. 2 (2.4.0): в состоянии — wastePath (настройки пути переработки мусора). 3 (2.4.0, шаг 6):
+ * utilities (электростанция, очистные, скважина сводки «Что подключить»). Снимки версий 1 и 2 читаются: недостающие поля
+ * по умолчанию, без предупреждения. Файл новее CHAIN_VERSION — отказ.
+ */
+export const CHAIN_VERSION = 3;
 /** Имя по умолчанию — названия целей (ресурсы, затем модели) через «, », не длиннее (с многоточием). */
 export const DEFAULT_NAME_MAX = 40;
 
@@ -66,6 +73,10 @@ export interface ChainSnapshotState {
    * CHAIN_VERSION не меняется (поле добавлено, как modeByResource). С каталогом сверяется отдельно — checkVehicles.
    */
   vehicleTargets: VehicleTargetInput[];
+  /** Путь переработки мусора (формат 2, 2.4.0): печь, свалка, первичная сортировка. Нет поля (формат 1) — по умолчанию. */
+  wastePath: WasteOptions;
+  /** Здания сводки «Что подключить» (формат 3): электростанция, очистные, скважина. Нет поля (формат 1, 2) — по умолчанию. */
+  utilities: UtilityOptions;
 }
 
 export interface ChainSnapshot {
@@ -114,7 +125,9 @@ export type StateField =
   | "year"
   | "quality"
   | "deposits"
-  | "vehicleTargets";
+  | "vehicleTargets"
+  | "wastePath"
+  | "utilities";
 
 /** Что отброшено при разборе снимка (показывается списком в диалоге). */
 export type ChainWarning =
@@ -142,6 +155,10 @@ export type ChainWarning =
   | { kind: "badVehicleTargets"; count: number }
   /** Целей-техника больше MAX_VEHICLE_TARGETS — лишние отброшены. */
   | { kind: "tooManyVehicleTargets"; max: number }
+  /** Печи или свалки нет в данных (wasteInfra) — взято значение по умолчанию. */
+  | { kind: "unknownWasteBuilding"; building: string }
+  /** Электростанции, очистных или скважины нет в данных (utilityInfra) — взято значение по умолчанию. */
+  | { kind: "unknownUtilityBuilding"; building: string }
   /** Модели нет в vehicles.json — цель-техника удалена. */
   | { kind: "unknownVehicle"; model: string }
   /** Модель «не считается»: цель остаётся с пометкой, в расчёт не входит. */
@@ -214,6 +231,15 @@ export function normalizeState(raw: Obj): { state: ChainSnapshotState; warnings:
   const exactLoad = pick("exactLoad", DEFAULT_EXACT_LOAD);
   const excludeTreatmentChemicals = pick("excludeTreatmentChemicals", DEFAULT_EXCLUDE_TREATMENT_CHEMICALS);
 
+  // Путь переработки: нет поля (формат 1) — по умолчанию молча; неверное — по умолчанию и badField.
+  const waste = raw.wastePath === undefined ? { options: { ...DEFAULT_WASTE_OPTIONS }, ok: true } : parseWasteOptions(raw.wastePath);
+  if (!waste || !waste.ok) warnings.push({ kind: "badField", field: "wastePath" });
+  const wastePath = waste?.options ?? { ...DEFAULT_WASTE_OPTIONS };
+  // Сводка «Что подключить»: нет поля (формат 1, 2) — по умолчанию молча; неверное — по умолчанию и badField.
+  const util = raw.utilities === undefined ? { options: { ...DEFAULT_UTILITY_OPTIONS }, ok: true } : parseUtilityOptions(raw.utilities);
+  if (!util || !util.ok) warnings.push({ kind: "badField", field: "utilities" });
+  const utilities = util?.options ?? { ...DEFAULT_UTILITY_OPTIONS };
+
   const deposits = parseSavedDeposits(raw.deposits);
   if (raw.deposits !== undefined && !isObj(raw.deposits)) warnings.push({ kind: "badField", field: "deposits" });
   else if (isObj(raw.deposits)) {
@@ -239,6 +265,8 @@ export function normalizeState(raw: Obj): { state: ChainSnapshotState; warnings:
       quality,
       deposits,
       vehicleTargets,
+      wastePath,
+      utilities,
     },
     warnings,
   };
@@ -292,7 +320,11 @@ export function checkState(data: GameData, state: ChainSnapshotState): { state: 
       return ok;
     }),
   );
-  return { state: { ...state, targets, recipe, exactLoadByResource, modeByResource, deposits }, warnings };
+  const waste = checkWasteOptions(data, state.wastePath);
+  for (const building of waste.unknown) warnings.push({ kind: "unknownWasteBuilding", building });
+  const util = checkUtilityOptions(data, state.utilities);
+  for (const building of util.unknown) warnings.push({ kind: "unknownUtilityBuilding", building });
+  return { state: { ...state, targets, recipe, exactLoadByResource, modeByResource, deposits, wastePath: waste.options, utilities: util.options }, warnings };
 }
 
 // ---------------------------------------------------------------------------
@@ -308,7 +340,7 @@ export interface ParseContext {
 
 const isDate = (v: unknown): v is string => typeof v === "string" && Number.isFinite(Date.parse(v));
 
-/** Проверка format и version: неизвестная версия > 1 — отказ. */
+/** Проверка format и version: версия новее CHAIN_VERSION — отказ. */
 function checkHeader(o: unknown, format: string): ParseError | null {
   if (!isObj(o) || o.format !== format) return { kind: "format" };
   if (typeof o.version !== "number" || !Number.isInteger(o.version) || o.version < 1) return { kind: "format" };
@@ -464,6 +496,8 @@ const cleanState = (s: ChainSnapshotState): ChainSnapshotState => ({
   quality: s.quality,
   deposits: JSON.parse(JSON.stringify(s.deposits)) as SavedDeposits,
   vehicleTargets: (s.vehicleTargets ?? []).map(serializeVehicle),
+  wastePath: { ...(s.wastePath ?? DEFAULT_WASTE_OPTIONS) },
+  utilities: { ...(s.utilities ?? DEFAULT_UTILITY_OPTIONS) },
 });
 
 export function makeSnapshot(state: ChainSnapshotState, name: string, ctx: SaveContext): ChainSnapshot {
@@ -588,7 +622,7 @@ export const isChainModified = (current: ChainSnapshotState, saved: ChainSnapsho
 
 /** Состояние цепочки из полей wrsr-chains:v1 и targets.v2 (как их держит интерфейс). */
 export function chainStateOf(
-  v1: Pick<Saved, "year" | "quality" | "excludeRaw" | "exactLoad" | "excludeTreatmentChemicals" | "deposits">,
+  v1: Pick<Saved, "year" | "quality" | "excludeRaw" | "exactLoad" | "excludeTreatmentChemicals" | "deposits" | "wastePath" | "utilities">,
   chain: { targets: readonly TargetInput[]; recipe: Record<string, string>; exactLoad: Record<string, boolean>; modes?: ResourceModes; vehicles?: readonly VehicleTargetInput[] },
 ): ChainSnapshotState {
   return cleanState({
@@ -603,6 +637,8 @@ export function chainStateOf(
     quality: v1.quality ?? DEFAULT_QUALITY,
     deposits: v1.deposits ?? {},
     vehicleTargets: [...(chain.vehicles ?? [])],
+    wastePath: v1.wastePath ?? DEFAULT_WASTE_OPTIONS,
+    utilities: v1.utilities ?? DEFAULT_UTILITY_OPTIONS,
   });
 }
 
@@ -628,6 +664,8 @@ export function applySnapshot(v1: Saved, s: ChainSnapshot): { v1: Saved; targets
       exactLoad: st.exactLoad,
       excludeTreatmentChemicals: st.excludeTreatmentChemicals,
       deposits: st.deposits,
+      wastePath: st.wastePath,
+      utilities: st.utilities,
       currentChainId: s.id,
     },
     targetsV2: serializeChain(st.targets, st.recipe, st.exactLoadByResource, st.modeByResource, st.vehicleTargets),
@@ -679,6 +717,8 @@ const FIELD_LABEL: Record<StateField, keyof (typeof dicts)["ru"]> = {
   quality: "inputQuality",
   deposits: "depositsTitle",
   vehicleTargets: "chainsFieldVehicles",
+  wastePath: "chainsFieldWastePath",
+  utilities: "chainsFieldUtilities",
 };
 
 /**
@@ -737,6 +777,10 @@ export function warningText(
       return fill(t.chainsWarnTooManyVehicles, { n: w.max });
     case "unknownVehicle":
       return fill(t.chainsWarnUnknownVehicle, { id: w.model });
+    case "unknownWasteBuilding":
+      return fill(t.chainsWarnUnknownWaste, { building: w.building });
+    case "unknownUtilityBuilding":
+      return fill(t.chainsWarnUnknownUtility, { building: w.building });
     case "vehicleNotComputed":
       return fill(t.warnVehicleNotComputed, { model: vehicles.name?.(w.model) ?? w.model, reason: vehicles.reason?.(w.codes) ?? (w.codes ?? []).join(", ") });
     case "skippedChain":

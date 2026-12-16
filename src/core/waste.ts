@@ -7,7 +7,8 @@
 //   D = Σq + вода + МВт·ч + X_in − Σвыходов − X_out; A0 = rateA × D;
 //   A0 ≥ thresholdA → A = A0 × Σw·q / Σq; иначе B = rateB × (Σw·q + X_in + вода + МВт·ч).
 // Состав — смесь профилей входов с весом w·q (vehicles — как OTHER); опасный/смешанный — по доле hazardous;
-// работники — всегда смешанный; хранение скота — отдельно, в контейнеры не входит.
+// работники — всегда смешанный; хранение скота — в смешанный, максимум при полном складе (B12).
+// Флаги B11: $WASTE_DISABLE — нет мусора производства (как $WASTE_PRODUCTION_DISABLE), $WASTE_WORKERS_DISABLE — нет мусора работников.
 // Состав показывается по контейнерам отдельно (mixedComposition / hazardousComposition): вид «опасные» — только в опасном.
 // Производственные линии (productionLine): A/B и правило шахты не применяются; мусор производства — lineWasteOf (rate × материалы, профиль вида линии).
 import { buildingFlows } from "./flows";
@@ -61,7 +62,7 @@ export interface WasteAmounts {
   mixedComposition: WasteComposition;
   /** Состав опасного контейнера по видам, т/сут; сумма = hazardous. */
   hazardousComposition: WasteComposition;
-  /** От хранения скота, максимум при полном складе, т/сут: био и удобрения. В mixed / hazardous не входит. */
+  /** От хранения скота, максимум при полном складе, т/сут: био и удобрения. Часть mixed и mixedComposition (B12, замер C6). */
   livestock: { bio: number; fertiliser: number };
 }
 
@@ -108,7 +109,8 @@ const THRESHOLD_EPS = 1e-9;
 
 /** Мусор производства одного здания при полном выпуске (у шахты-залежи — на 1 т выпуска) и доли состава. */
 function productionWaste(b: Building, model: WasteModel): { form: WasteForm; production: number; shares: WasteComposition } {
-  if (b.wasteProductionDisabled || model.noProduction.includes(b.id)) return { form: "none", production: 0, shares: {} };
+  // $WASTE_DISABLE — как $WASTE_PRODUCTION_DISABLE: нет мусора производства, мусор работников остаётся (B11, сверка C9).
+  if (b.wasteProductionDisabled || b.wasteDisabled || model.noProduction.includes(b.id)) return { form: "none", production: 0, shares: {} };
   // Производственная линия: формы A/B и правило шахты не применяются, мусор производства — от материалов (lineWasteOf).
   if (b.kind === "productionLine") return { form: "none", production: 0, shares: {} };
   if (b.kind === "mine") return isWasteMine(b, model) ? { form: "mine", production: model.rateMine, shares: { ...model.mines[b.typeToken]! } } : { form: "none", production: 0, shares: {} };
@@ -175,8 +177,8 @@ export function workerShares(b: Pick<Building, "kind" | "typeToken">, model: Was
   return out;
 }
 
-/** Мусор работников одного здания, т/сут: кг × люди (работники + с высшим образованием) / 1000. */
-export const workersWaste = (b: Building, model: WasteModel): number => (workerKgOf(b, model) * staff(b)) / 1000;
+/** Мусор работников одного здания, т/сут: кг × люди (работники + с высшим образованием) / 1000; $WASTE_WORKERS_DISABLE — 0 (B11). */
+export const workersWaste = (b: Building, model: WasteModel): number => (b.workersWasteDisabled ? 0 : (workerKgOf(b, model) * staff(b)) / 1000);
 
 /** Склад скота здания, т (RESOURCE_TRANSPORT_LIVESTOCK; нет — 0). */
 export const livestockCapacity = (b: Pick<Building, "storage">): number =>
@@ -215,7 +217,8 @@ export function lineWasteOf(b: Pick<Building, "line">, lineWaste: LineWasteModel
 /**
  * Мусор count зданий, мусор производства которых — production т/сут (уже с загрузкой), доли shares.
  * Есть доля hazardous: опасный = hazardous + hazardShare × (остальное известное), смешанный = (1 − hazardShare) × (остальное
- * известное) + «не определён»; нет — всё в смешанный. Работники — в смешанный. Составы — отдельно по контейнерам.
+ * известное) + «не определён»; нет — всё в смешанный. Работники — в смешанный. Хранение скота (livestockTons — склад, т; максимум
+ * при полном складе) — в смешанный: био и удобрения (B12, замер C6). Составы — отдельно по контейнерам.
  */
 export function splitWaste(production: number, shares: WasteComposition, workers: number, model: WasteModel, livestockTons = 0, workerKindShares: WasteComposition = {}): WasteAmounts {
   const mixedComposition: WasteComposition = {};
@@ -233,10 +236,14 @@ export function splitWaste(production: number, shares: WasteComposition, workers
   }
   const sum = (c: WasteComposition) => Object.values(c).reduce((s, v) => s + v, 0);
   const hazardous = sum(hazardousComposition);
-  const mixed = sum(mixedComposition) + workers;
+  const livestock = livestockWaste(livestockTons, model);
+  const mixed = sum(mixedComposition) + workers + livestock.bio + livestock.fertiliser;
   // Мусор работников — по его профилю в состав смешанного контейнера (суммы не меняются).
   if (workers > 0) for (const [k, v] of Object.entries(workerKindShares) as [WasteShareKey, number][]) mixedComposition[k] = (mixedComposition[k] ?? 0) + workers * v;
-  return { production, hazardous, mixed, workers, mixedComposition, hazardousComposition, livestock: livestockWaste(livestockTons, model) };
+  // Хранение скота — в смешанный контейнер (B12).
+  if (livestock.bio > 0) mixedComposition.bio = (mixedComposition.bio ?? 0) + livestock.bio;
+  if (livestock.fertiliser > 0) mixedComposition.fertiliser = (mixedComposition.fertiliser ?? 0) + livestock.fertiliser;
+  return { production, hazardous, mixed, workers, mixedComposition, hazardousComposition, livestock };
 }
 
 function addComposition(a: WasteComposition, b: WasteComposition): WasteComposition {

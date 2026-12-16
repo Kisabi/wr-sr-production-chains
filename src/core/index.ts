@@ -3,7 +3,7 @@ export { parseIni } from "./parseIni";
 export type { Token } from "./parseIni";
 export { buildBuilding, buildingId, isKnownToken, kindOf, NON_FLOW_RESOURCES } from "./buildBuilding";
 export type { BuildingSource } from "./buildBuilding";
-export type { Building, Flow, GameData, LineKind, Resource, Vehicle, VehicleSkill, WasteKind, WasteModel, WasteProfile } from "./types";
+export type { Building, Flow, GameData, LineKind, Resource, Vehicle, VehicleSkill, UtilityBuilding, UtilityRole, WasteInfraBuilding, WasteInfraRole, WasteKind, WasteModel, WasteProfile } from "./types";
 export { isLineResource, lineResourceId, LINE_KINDS } from "./vehicleLine";
 export type { LineWasteModel } from "./vehicleLine";
 export {
@@ -48,6 +48,21 @@ export {
   workersWaste,
 } from "./waste";
 export type { BuildingWaste, WasteAmounts, WasteComposition, WasteForm, WasteShareKey } from "./waste";
+export { DEFAULT_UTILITIES, powerStage, sewageStage, utilities, utilitiesOf, utilityNeeds, wastePowerStage } from "./utilities";
+export type { PowerStage, SewageStage, UtilitiesDemand, UtilitiesResult, UtilityNeeds, UtilityParams, UtilityStage, WastePowerStage } from "./utilities";
+export { buildUtilityInfra, isUtilityRole } from "./utilityInfra";
+export { DEFAULT_WASTE_PATH, dumpFill, incinerate, PRIMARY_SORTED_KINDS, primarySort, sortStep, wastePath } from "./wastePath";
+export type {
+  WasteDumpStage,
+  WasteHazardousStage,
+  WasteIncineratorStage,
+  WastePathParams,
+  WastePathResult,
+  WastePathStage,
+  WasteProcessing,
+  WasteProcessingBuilding,
+  WasteSortingStage,
+} from "./wastePath";
 export { buildVehicle, vehicleId } from "./buildVehicle";
 export type { VehicleSource } from "./buildVehicle";
 export { clampCount, DEFAULT_NO_WORKERS, defaultMachines, resolveMachines, usesMachines, vehiclesFor } from "./machines";

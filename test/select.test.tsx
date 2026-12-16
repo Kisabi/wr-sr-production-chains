@@ -90,7 +90,7 @@ describe("таблица не прыгает при переключении р�
 describe("плитки сводки", () => {
   const html = render(<Summary t={ru} vm={vmOf({})} />);
   it("у каждой плитки есть мелкая строка (пустая — неразрывный пробел): значения на одном уровне", () => {
-    expect(html.match(/class="card-note"/g)!.length).toBe(6); // 4 + смешанные и опасные отходы; карточки «Зданий» нет (2.2c, итерация 4)
+    expect(html.match(/class="card-note"/g)!.length).toBe(1); // карточка «Работников»; остальное — блок «Что подключить» (шаг 4)
   });
   it("содержимое по центру", () => {
     expect(css).toMatch(/\.card \{[^}]*text-align: center/);

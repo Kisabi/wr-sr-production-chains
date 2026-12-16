@@ -10,10 +10,90 @@ export interface GameData {
   vehicles?: Record<string, Vehicle>;
   /** Машина по умолчанию для зданий с vehicles.miningSkill (scripts/config/vehicle-mining.json). */
   defaultVehicle?: string;
-  /** Иконки интерфейса из папки игры (не ресурсы): workers — заголовок колонки «Рабочие». Нет — пиктограмма SVG. */
-  uiIcons?: { workers?: string };
+  /** Иконки интерфейса из папки игры (не ресурсы): workers — заголовок колонки «Рабочие»; wasteSite — площадка для больших контейнеров (узел первичной сортировки на схеме пути мусора). Нет — пиктограмма SVG. */
+  uiIcons?: { workers?: string; wasteSite?: string };
   /** Модель мусора производства (scripts/config/waste-model.json, core/waste.ts); нет — мусор не считается. */
   wasteModel?: WasteModel;
+  /** Здания пути переработки мусора (сортировки, завод опасных отходов, печи, свалки; scripts/config/waste-infra.json, core/wasteInfra.ts). Нет в старых data.json. */
+  wasteInfra?: WasteInfraBuilding[];
+  /** Электростанции, очистные стоков и скважины для сводки «Что подключить» (scripts/config/utility-infra.json, core/utilityInfra.ts). Нет в старых data.json. */
+  utilityInfra?: UtilityBuilding[];
+}
+
+/**
+ * Роль здания раздела «Коммуникации» (этап 2.4.0, шаги 6, 6б): электростанция, очистные стоков, мусорная электростанция
+ * (справочно, не в выборе: wastePower). Скважины убраны в шаге 6б — они в цепочке как здания.
+ */
+export type UtilityRole = "power" | "sewage" | "wastePower";
+
+/**
+ * Здание сводки «Что подключить» по ini (замеры C4, C5). Все числа — из файлов игры, «на здание» = норма × $WORKERS_NEEDED
+ * (у зданий без работников — норма). В граф цепочек не входит; нужды (штат, топливо, химикаты, электричество) в итоги не идут.
+ */
+export interface UtilityBuilding {
+  id: string;
+  role: UtilityRole;
+  dlc?: "dlc3" | "dlc5";
+  names: { en?: string; ru?: string };
+  icon?: string;
+  workers: number;
+  /** $PROFESORS_NEEDED (АЭС): в штате, в выработке не участвуют. */
+  professors?: number;
+  /**
+   * Выработка одного здания: power и wastePower — МВт·ч/сут ($PRODUCTION eletric × штат, C4); sewage — Fmax, м³/сут
+   * ($PRODUCTION water × штат).
+   */
+  outputPerDay: number;
+  /** Очистные: Pmax = $CONSUMPTION usagewater × штат, м³ загрязнений/сут. */
+  maxPollutionPerDay?: number;
+  /** Очистные: $OUTWATER_MAX_QUALITY (0.85). */
+  outQuality?: number;
+  /** Входы при полной выработке, на здание в сутки: топливо станций, химикаты очистных (D). */
+  consumables?: { resource: string; perDay: number }[];
+  /** Мощность процесса, МВт ($CONSUMPTION_PER_SECOND eletric). */
+  processMW: number;
+  /** Множитель базовой мощности работников (living), как у зданий цепочек (core/power.ts). */
+  living: number;
+}
+
+/** Роль здания в пути переработки (решения автора 2026-12-12, notes/docs/spec/scope.md): общая сортировка → печь; опасный → завод утилизации; частные сортировки только читаются. */
+export type WasteInfraRole = "sorting" | "partialSorting" | "hazardousPlant" | "incinerator" | "dump";
+
+/**
+ * Здание пути переработки мусора по ini. Все числа — из файлов игры; пропускная — норма входа × $WORKERS_NEEDED.
+ * В граф цепочек не входит (нет $PRODUCTION); нужды (штат, электричество, химикаты) в спрос цепочки не идут.
+ */
+export interface WasteInfraBuilding {
+  id: string;
+  role: WasteInfraRole;
+  /** DLC здания: dlc3 или dlc5; нет — vanilla / cwc. */
+  dlc?: "dlc3" | "dlc5";
+  names: { en?: string; ru?: string };
+  /** Иконка (public/icons/buildings; папка игры, как у зданий цепочек). */
+  icon?: string;
+  workers: number;
+  /** Вход переработки: ресурс-отход ($CONSUMPTION waste_mixed / waste / waste_toxic); у свалок нет. */
+  input?: string;
+  /** Пропускная способность по входу, т/сут (норма × штат). */
+  throughputPerDay?: number;
+  /** $WASTE_EXTRACTION: ресурс-отход → доля извлечения (0–1). */
+  extraction?: Record<string, number>;
+  /** $WASTE_CONSUMPTION (и первое число $WASTE_CONSUMPTION_RATIO): вид отхода → доля, которая уничтожается (остаток у печи — зола). */
+  destruction?: Record<string, number>;
+  /** $WASTE_PRODUCTION_ASH: у остатка появляется зола (печи). */
+  ash?: true;
+  /** Прочие входы (химикаты), т/сут при полной загрузке: норма × штат. */
+  consumables?: { resource: string; perDay: number }[];
+  /** Мощность процесса, МВт ($CONSUMPTION_PER_SECOND eletric; у печей, мусорной ЭС и теплостанции токена нет — 0, считается только база работников; S-119). */
+  processMW: number;
+  /** Вместимость свалки, т ($STORAGE RESOURCE_TRANSPORT_WASTE). */
+  capacity?: number;
+  /** Свалка: средняя потеря золы от ветра, т/сут (замер C2, waste-infra.json → ashLossPerDay; от заполнения не зависит). */
+  ashLossPerDay?: number;
+  /** $WASTE_DISABLE: нет мусора производства, мусор работников остаётся (B11, сверка C9). */
+  wasteDisabled?: true;
+  /** $WASTE_WORKERS_DISABLE: нет мусора работников (B11, сверка C9). */
+  workersWasteDisabled?: true;
 }
 
 /** Виды мусора в составе (таблица сообщества, SPEC «Мусор»); ресурс игры каждого вида — core/waste.ts, WASTE_KIND_RESOURCE. */
@@ -128,6 +208,10 @@ export interface Building {
   storage?: { kind: string; capacity: number; resource?: string }[];
   /** $WASTE_PRODUCTION_DISABLE: здание без мусора производства (мусор работников остаётся). */
   wasteProductionDisabled?: true;
+  /** $WASTE_DISABLE: нет мусора производства, мусор работников остаётся (B11, сверка C9 2026-12-13). Токен остаётся и в raw. */
+  wasteDisabled?: true;
+  /** $WASTE_WORKERS_DISABLE: нет мусора работников (B11). Токен остаётся и в raw. */
+  workersWasteDisabled?: true;
   /**
    * Норма служебного ресурса vehicles на рабочего в день: $CONSUMPTION vehicles / $PRODUCTION vehicles (контейнеры).
    * Не поток цепочки (NON_FLOW_RESOURCES); нужна только мусору: X = норма × $WORKERS_NEEDED (SPEC, «Мусор»). Нет строк — нет поля.

@@ -24,6 +24,8 @@ import { ChainBar, ChainsDialog, type ChainsDialogProps } from "../src/ui/compon
 import { InputPanel, PanelRail } from "../src/ui/components/InputPanel";
 import { emptyChainState, isChainModified, makeSnapshot, overwriteChain, saveAsNew, serializeSavedChains, type ChainSnapshotState } from "../src/ui/savedChains";
 import { emptySettings, parseSettings, settingsChanged } from "../src/ui/settings";
+import { DEFAULT_UTILITY_OPTIONS } from "../src/ui/utilityOptions";
+import { DEFAULT_WASTE_OPTIONS } from "../src/ui/wasteOptions";
 
 const data = JSON.parse(readFileSync("public/data/data.json", "utf8")) as GameData;
 const ru = dicts.ru;
@@ -32,7 +34,7 @@ const css = readFileSync("src/styles/app.css", "utf8");
 
 const st = (year: string): ChainSnapshotState => ({
   targets: [{ resource: "steel", targetMode: "perDay", perDay: "10", buildings: "1" }, { resource: "ecomponents", targetMode: "buildings", perDay: "10", buildings: "2" }],
-  recipe: {}, exactLoadByResource: {}, modeByResource: {}, excludeRaw: true, exactLoad: false, excludeTreatmentChemicals: true, year, quality: "60", deposits: {}, vehicleTargets: [],
+  recipe: {}, exactLoadByResource: {}, modeByResource: {}, excludeRaw: true, exactLoad: false, excludeTreatmentChemicals: true, year, quality: "60", deposits: {}, vehicleTargets: [], wastePath: { ...DEFAULT_WASTE_OPTIONS }, utilities: { ...DEFAULT_UTILITY_OPTIONS },
 });
 const a = makeSnapshot(st("1960"), "Старая", { now: new Date("2026-12-01T10:00:00Z"), newId: () => "a" });
 const b = makeSnapshot(st("1980"), "Новая", { now: new Date("2026-12-05T10:00:00Z"), newId: () => "b" });
@@ -271,6 +273,8 @@ describe("«Новая цепочка»: состояние и настройк�
     expect(emptyChainState()).toEqual({
       targets: [{ resource: "ecomponents", targetMode: "buildings", perDay: "10", buildings: "1" }], recipe: {}, exactLoadByResource: {}, modeByResource: {},
       excludeRaw: true, exactLoad: false, excludeTreatmentChemicals: true, year: "1960", quality: "60", deposits: {}, vehicleTargets: [],
+      wastePath: { incinerator: "vanilla:incinerator_big", dump: "vanilla:waste_storage_basic_big", primarySorting: false, primarySortingBio: false },
+      utilities: { power: "vanilla:powerplant_coal_v2", sewage: "vanilla:sewage_treatment_big" },
     });
   });
   it("настройки не содержат режима слота: старое значение в settings.v1 молча игнорируется", () => {

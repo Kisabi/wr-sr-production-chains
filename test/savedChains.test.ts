@@ -40,6 +40,8 @@ import {
 import { en } from "../src/i18n/en";
 import { ru } from "../src/i18n/ru";
 import { parseSaved, type Saved } from "../src/ui/storage";
+import { DEFAULT_UTILITY_OPTIONS } from "../src/ui/utilityOptions";
+import { DEFAULT_WASTE_OPTIONS } from "../src/ui/wasteOptions";
 import { parseChain, type VehicleTargetInput } from "../src/ui/targets";
 import type { VehiclesFile } from "../src/ui/vehiclesData";
 
@@ -63,6 +65,8 @@ const state = (patch: Partial<ChainSnapshotState> = {}): ChainSnapshotState => (
   quality: "70",
   deposits: { "vanilla:coal_mine": { groups: [{ count: 2, quality: 80 }], rest: 40 }, "workshop:999/mine": { groups: [{ count: 1, quality: 50 }] } },
   vehicleTargets: [],
+  wastePath: { ...DEFAULT_WASTE_OPTIONS },
+  utilities: { ...DEFAULT_UTILITY_OPTIONS },
   ...patch,
 });
 const roundTrip = (s: ChainSnapshot) => JSON.parse(JSON.stringify(s)) as unknown;
@@ -70,7 +74,7 @@ const roundTrip = (s: ChainSnapshot) => JSON.parse(JSON.stringify(s)) as unknown
 describe("снимок", () => {
   it("поля снимка: format, version, id, имя, даты ISO, dataBuild из data.json, requiredMods, state", () => {
     const s = makeSnapshot(state(), "  Сталь  ", ctx());
-    expect(s).toMatchObject({ format: CHAIN_FORMAT, version: 1, name: "Сталь", createdAt: NOW.toISOString(), updatedAt: NOW.toISOString(), dataBuild: data.gameBuild });
+    expect(s).toMatchObject({ format: CHAIN_FORMAT, version: 3, name: "Сталь", createdAt: NOW.toISOString(), updatedAt: NOW.toISOString(), dataBuild: data.gameBuild });
     expect(s.requiredMods).toEqual(["999"]);
     expect(makeSnapshot(state(), "x", { now: NOW, newId: () => "a" })).not.toHaveProperty("dataBuild");
   });
@@ -108,15 +112,15 @@ describe("requiredMods", () => {
 });
 
 describe("разбор: отказы", () => {
-  it("version 2 — отказ с понятным текстом", () => {
-    const s = { ...(roundTrip(makeSnapshot(state(), "x", ctx())) as object), version: 2 };
+  it("version 4 — отказ с понятным текстом", () => {
+    const s = { ...(roundTrip(makeSnapshot(state(), "x", ctx())) as object), version: 4 };
     const p = parseSnapshot(s, ctx());
-    expect(p).toEqual({ ok: false, error: { kind: "version", version: 2 } });
+    expect(p).toEqual({ ok: false, error: { kind: "version", version: 4 } });
     const f = parseImportText(JSON.stringify(s), data, ctx());
     expect(f.ok).toBe(false);
-    if (!f.ok) expect(parseErrorText(f.error, "ru")).toContain("2");
-    const b = parseImportText(JSON.stringify({ format: BUNDLE_FORMAT, version: 3, chains: [] }), data, ctx());
-    expect(b).toEqual({ ok: false, error: { kind: "version", version: 3 } });
+    if (!f.ok) expect(parseErrorText(f.error, "ru")).toContain("3");
+    const b = parseImportText(JSON.stringify({ format: BUNDLE_FORMAT, version: 4, chains: [] }), data, ctx());
+    expect(b).toEqual({ ok: false, error: { kind: "version", version: 4 } });
   });
 
   it("файл не того формата — отказ с текстом; не JSON — отказ", () => {
@@ -371,7 +375,7 @@ describe("загрузка в хранилище", () => {
     const { v1: next, targetsV2 } = applySnapshot(v1, s);
     expect(next).toEqual({
       lang: "en", theme: "dark", tab: "scheme", showWater: true, schemePanelCollapsed: false, machines: { m: { vehicleId: "v", count: 2 } },
-      year: "1975", quality: "70", excludeRaw: false, exactLoad: false, excludeTreatmentChemicals: true, deposits: s.state.deposits, currentChainId: s.id,
+      year: "1975", quality: "70", excludeRaw: false, exactLoad: false, excludeTreatmentChemicals: true, deposits: s.state.deposits, wastePath: s.state.wastePath, utilities: s.state.utilities, currentChainId: s.id,
     });
     expect(parseChain(targetsV2)).toEqual({ targets: s.state.targets, recipe: s.state.recipe, exactLoad: s.state.exactLoadByResource, modes: s.state.modeByResource });
     // и обратно: v1 + targets.v2 → то же состояние, что в снимке
@@ -394,7 +398,7 @@ describe("экспорт", () => {
     const b = makeSnapshot(state({ year: "2000" }), "B", ctx());
     expect(JSON.parse(exportChainText(a))).toEqual(roundTrip(a));
     const bundle = JSON.parse(exportBundleText([a, b])) as { format: string; version: number; chains: unknown[] };
-    expect(bundle).toMatchObject({ format: BUNDLE_FORMAT, version: 1 });
+    expect(bundle).toMatchObject({ format: BUNDLE_FORMAT, version: 3 });
     expect(bundle.chains).toHaveLength(2);
     const f = parseImportText(exportBundleText([a, b]), data, ctx());
     expect(f.ok && f.value).toEqual([a, b]);
@@ -446,9 +450,9 @@ describe("цели-техника в снимке", () => {
     expect(s.state.vehicleTargets).toEqual([veh(F125, "2", "buildings")]);
   });
 
-  it("снимок пишет vehicleTargets той же формы, что targets.v2.vehicles (лишние поля строк отбрасываются); версия формата — 1", () => {
+  it("снимок пишет vehicleTargets той же формы, что targets.v2.vehicles (лишние поля строк отбрасываются); версия формата — 3", () => {
     const s = makeSnapshot(withVeh([{ ...veh(F125), key: 7 } as VehicleTargetInput]), "A", ctx());
-    expect(s.version).toBe(1);
+    expect(s.version).toBe(3);
     expect(s.state.vehicleTargets).toEqual([veh(F125)]);
     expect(JSON.parse(applySnapshot({}, s).targetsV2)).toMatchObject({ vehicles: [veh(F125)] });
   });
@@ -574,5 +578,122 @@ describe("заголовки предупреждений загрузки", () 
   it("пустая группа — без заголовка", () => {
     expect(groupedWarningItems([{ kind: "vehicleNotComputed", model: "b" }], ru, () => "x")).toEqual([ru.chainsKeptTitle, "x"]);
     expect(groupedWarningItems([{ kind: "unknownVehicle", model: "a" }], ru, () => "x")).toEqual([ru.chainsWarnTitle, "x"]);
+  });
+});
+
+describe("путь переработки мусора в снимке (формат 2, 2.4.0)", () => {
+  const v1Snapshot = () => {
+    const s = roundTrip(makeSnapshot(state(), "Старая", ctx())) as { version: number; state: Record<string, unknown> };
+    s.version = 1;
+    delete s.state.wastePath;
+    delete s.state.utilities;
+    return s;
+  };
+
+  it("миграция: снимок формата 1 без wastePath — значения по умолчанию, без предупреждений; после сохранения — версия 3", () => {
+    const p = parseSnapshot(v1Snapshot(), ctx());
+    expect(p.ok).toBe(true);
+    if (!p.ok) return;
+    expect(p.warnings).toEqual([]);
+    expect(p.value.version).toBe(3);
+    expect(p.value.state.wastePath).toEqual({ incinerator: "vanilla:incinerator_big", dump: "vanilla:waste_storage_basic_big", primarySorting: false, primarySortingBio: false });
+    // Старое сохранение не выглядит изменённым: путь по умолчанию совпадает с текущим по умолчанию.
+    expect(isChainModified(p.value.state, state())).toBe(false);
+    // Старый список в localStorage читается целиком.
+    expect(parseSavedChains(JSON.stringify({ chains: [v1Snapshot()] }), ctx()).unreadable).toBe(false);
+  });
+
+  it("выбор сохраняется и читается обратно", () => {
+    const wastePath = { incinerator: "dlc3:incinerator", dump: "vanilla:waste_storage_crane_big_rail", primarySorting: true, primarySortingBio: true };
+    const s = makeSnapshot(state({ wastePath }), "A", ctx());
+    const p = parseImportText(exportChainText(s), data, ctx());
+    expect(p.ok && p.value[0]!.state.wastePath).toEqual(wastePath);
+    expect(p.ok && p.warnings).toEqual([]);
+    // Текущее состояние (wrsr-chains:v1) — то же.
+    expect(parseSaved(JSON.stringify({ wastePath })).wastePath).toEqual(wastePath);
+    expect(isChainModified(state({ wastePath }), state())).toBe(true);
+  });
+
+  it("неверное поле — по умолчанию и предупреждение; неизвестная печь — по умолчанию и «нет в данных»", () => {
+    const bad = roundTrip(makeSnapshot(state(), "B", ctx())) as { state: Record<string, unknown> };
+    bad.state.wastePath = { incinerator: 5, primarySorting: true };
+    const p = parseSnapshot(bad, ctx());
+    expect(p.ok && p.value.state.wastePath).toEqual({ incinerator: "vanilla:incinerator_big", dump: "vanilla:waste_storage_basic_big", primarySorting: true, primarySortingBio: false });
+    expect(p.ok && p.warnings).toEqual([{ kind: "badField", field: "wastePath" }]);
+    expect(warningText({ kind: "badField", field: "wastePath" }, data, "ru")).toContain("Переработка мусора");
+
+    const unknown = makeSnapshot(state({ wastePath: { incinerator: "x:none", dump: "vanilla:muddy_landfill", primarySorting: false, primarySortingBio: false } }), "C", ctx());
+    const r = resolveSnapshot(data, unknown);
+    expect(r.snapshot.state.wastePath).toEqual({ incinerator: "vanilla:incinerator_big", dump: "vanilla:waste_storage_basic_big", primarySorting: false, primarySortingBio: false });
+    expect(r.warnings).toEqual([{ kind: "unknownWasteBuilding", building: "x:none" }, { kind: "unknownWasteBuilding", building: "vanilla:muddy_landfill" }]);
+    expect(warningText(r.warnings[0]!, data, "en")).toContain("x:none");
+  });
+
+  it("parseSaved: неверный wastePath — нет поля", () => {
+    expect(parseSaved(JSON.stringify({ wastePath: "big" })).wastePath).toBeUndefined();
+  });
+});
+
+describe("здания сводки «Что подключить» в снимке (формат 3, шаг 6)", () => {
+  const v2Snapshot = () => {
+    const s = roundTrip(makeSnapshot(state(), "Старая", ctx())) as { version: number; state: Record<string, unknown> };
+    s.version = 2;
+    delete s.state.utilities;
+    return s;
+  };
+  const DEF = { power: "vanilla:powerplant_coal_v2", sewage: "vanilla:sewage_treatment_big" };
+
+  it("миграция: снимок формата 2 без utilities — по умолчанию (угольная vanilla, большая очистная), без предупреждений", () => {
+    const p = parseSnapshot(v2Snapshot(), ctx());
+    expect(p.ok).toBe(true);
+    if (!p.ok) return;
+    expect(p.warnings).toEqual([]);
+    expect(p.value.version).toBe(3);
+    expect(p.value.state.utilities).toEqual(DEF);
+    expect(isChainModified(p.value.state, state())).toBe(false);
+    expect(parseSavedChains(JSON.stringify({ chains: [v2Snapshot()] }), ctx()).unreadable).toBe(false);
+  });
+
+  it("выбор сохраняется и читается обратно (снимок и текущее состояние)", () => {
+    const utilities = { power: "dlc3:power_plant_nuclear_single_reactor", sewage: "vanilla:sewage_treatment_small" };
+    const s = makeSnapshot(state({ utilities }), "A", ctx());
+    const p = parseImportText(exportChainText(s), data, ctx());
+    expect(p.ok && p.value[0]!.state.utilities).toEqual(utilities);
+    expect(p.ok && p.warnings).toEqual([]);
+    expect(parseSaved(JSON.stringify({ utilities })).utilities).toEqual(utilities);
+    expect(isChainModified(state({ utilities }), state())).toBe(true);
+  });
+
+  it("неверное поле — по умолчанию и предупреждение; ветряк и неизвестное здание — по умолчанию и «нет в данных»", () => {
+    const bad = roundTrip(makeSnapshot(state(), "B", ctx())) as { state: Record<string, unknown> };
+    bad.state.utilities = { power: 7, sewage: "vanilla:sewage_treatment_small" };
+    const p = parseSnapshot(bad, ctx());
+    expect(p.ok && p.value.state.utilities).toEqual({ ...DEF, sewage: "vanilla:sewage_treatment_small" });
+    expect(p.ok && p.warnings).toEqual([{ kind: "badField", field: "utilities" }]);
+    expect(warningText({ kind: "badField", field: "utilities" }, data, "ru")).toContain("Коммуникации");
+
+    const unknown = makeSnapshot(state({ utilities: { power: "vanilla:powerplant_wind2", sewage: "x:none" } }), "C", ctx());
+    const r = resolveSnapshot(data, unknown);
+    expect(r.snapshot.state.utilities).toEqual(DEF);
+    expect(r.warnings).toEqual([{ kind: "unknownUtilityBuilding", building: "vanilla:powerplant_wind2" }, { kind: "unknownUtilityBuilding", building: "x:none" }]);
+    expect(warningText(r.warnings[0]!, data, "en")).toContain("powerplant_wind2");
+  });
+
+  it("миграция (шаг 6б): прежнее поле скважины `well` игнорируется без предупреждения; вкладка «disposal» читается как «utilities»", () => {
+    const s = roundTrip(makeSnapshot(state(), "W", ctx())) as { state: Record<string, unknown> };
+    s.state.utilities = { power: "vanilla:powerplant_gas", sewage: "vanilla:sewage_treatment_small", well: "dlc3:water_well" };
+    const p = parseSnapshot(s, ctx());
+    expect(p.ok && p.warnings).toEqual([]);
+    expect(p.ok && p.value.state.utilities).toEqual({ power: "vanilla:powerplant_gas", sewage: "vanilla:sewage_treatment_small" });
+    expect(parseSaved(JSON.stringify({ utilities: s.state.utilities })).utilities).toEqual({ power: "vanilla:powerplant_gas", sewage: "vanilla:sewage_treatment_small" });
+    // Название вкладки не хранится: только id; старый id «disposal» — это «Коммуникации», раздел запоминается отдельно.
+    expect(parseSaved(JSON.stringify({ tab: "disposal" })).tab).toBe("utilities");
+    expect(parseSaved(JSON.stringify({ tab: "utilities", utilitiesSection: "water" }))).toMatchObject({ tab: "utilities", utilitiesSection: "water" });
+    expect(parseSaved(JSON.stringify({ utilitiesSection: "wells" })).utilitiesSection).toBeUndefined();
+    expect(parseSaved(JSON.stringify({})).utilitiesSection).toBeUndefined();
+  });
+
+  it("parseSaved: неверный utilities — нет поля", () => {
+    expect(parseSaved(JSON.stringify({ utilities: "coal" })).utilities).toBeUndefined();
   });
 });

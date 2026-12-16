@@ -833,7 +833,9 @@ table.res-table .mode-btn-text { width: 100%; justify-content: flex-start; }
 .sel-opt[aria-selected="true"] { background: var(--accent-soft); }
 .sel-opt[aria-selected="true"] .sel-opt-name { font-weight: 600; }
 .sel-opt-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.sel-opt-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; line-height: 1.3; }
+/* Метка (ES) идёт сразу после текста названия и переносится вместе с ним. */
+.sel-opt-name { display: block; line-height: 1.3; }
+.sel-opt-name > .badge { margin-inline-start: 6px; vertical-align: middle; overflow: visible; }
 .sel-opt-sub { font-size: 12px; line-height: 1.3; color: var(--text-muted); }
 .sel-opt-side { flex: none; color: var(--text-muted); font-size: 13px; }
 .sel-check { flex: none; width: 16px; text-align: center; color: var(--accent); font-weight: 700; }
@@ -1031,6 +1033,38 @@ tr.res-outside th.name, tr.res-outside td { color: var(--text-muted); }
 .waste-panel > summary .dep-chevron { margin-inline-start: auto; }
 .waste-panel[open] > summary .dep-chevron { transform: rotate(180deg); }
 .waste-body { padding: 0 8px 12px; }
+/* Вкладка «Утилизация» (2.4.0, шаг 3б): выбор печи и свалки, схема пути, нужды переработки. */
+.waste-needs { margin-top: 20px; }
+.waste-needs > h3 { margin: 0 0 8px; font-size: 15px; }
+.waste-needs-note { font-weight: 400; font-size: 13px; }
+/* Постоянная раскладка: ряд выбора — две равные колонки на всю ширину блока; переключатели — всегда отдельной строкой под ними. */
+.waste-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px 20px; margin-bottom: 12px; }
+@media (max-width: 760px) { .waste-options { grid-template-columns: minmax(0, 1fr); } }
+.waste-pick { display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 100%; }
+.waste-pick-label { font-size: 13px; color: var(--text-muted); font-weight: 600; }
+.waste-options-sort { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 28px; }
+.waste-options-sort .switch { white-space: nowrap; }
+.waste-card-mark { font-weight: 400; font-size: 12px; }
+.waste-path-link { margin: 12px 4px 0; }
+.waste-path-link .link-btn { font-size: 14px; }
+/* Схема пути: ленты смешанных и опасных отходов — цвета легенды таблицы «Мусор»; зола — серая. */
+.flow-waste-mixed { stroke: var(--flow-intermediate); }
+.flow-waste-hazardous { stroke: var(--danger); }
+.flow-waste-ash { stroke: var(--text-muted); }
+.wbar-ash { background: var(--text-muted); }
+.waste-scheme-legend { margin: 0 auto 0 0; align-self: center; }
+/* Кнопка в подписи узла — в стиле малых кнопок сайта (.btn .btn-sm). */
+.scheme-action { cursor: pointer; }
+.scheme-action rect { fill: var(--surface); stroke: var(--border-strong); stroke-width: 1px; }
+.scheme-action text { fill: var(--text); font-size: 11px; text-decoration: none; }
+.scheme-action:hover rect { stroke: var(--accent); }
+.scheme-action:hover text { fill: var(--accent); }
+.scheme-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.waste-dump-num { font-variant-numeric: tabular-nums; }
+/* «Нужды переработки» — в стиле таблицы «Здания»: колонка «Поток» вместо «Выпуска», без воды. */
+table.buildings.waste-needs-table { --w-output: 96px; --w-nums: 194px; }
+table.buildings.waste-needs-table col.col-flow { width: var(--w-output); }
+table.waste-needs-table tr.waste-needs-extra > th, table.waste-needs-table tr.waste-needs-extra > td { color: var(--text-muted); }
 .waste-card .waste-amount { display: block; text-decoration: none; }
 .waste-card .card-label .icon { flex: none; }
 /* Таблица «Мусор» в стиле «Ресурсов» (2.2c, итерация 3): название гибкое, остальные колонки фиксированной ширины (colgroup). */
@@ -1209,3 +1243,53 @@ table.dt th.th-group .th-head { justify-content: center; }
 
 /* Метки (ES / SP / авто / мод) — на одной базовой линии с названием: с центровкой по рамке текст метки (10 px) стоит на 1 px выше текста названия (14 px). Одно правило для всех рядов «название + метки»; стоит в конце файла, чтобы не перебивалось. */
 .sel-opt-name, .nc-labels, .vp-opt-name { align-items: baseline; }
+
+/* --- Сводка «Что подключить» (2.4.0, шаг 4) ------------------------------ */
+.connect { display: flex; flex-direction: column; gap: 8px; }
+/* Шаг 6в: три карточки в ряд одной высоты (по самой высокой); уже 1200 px — в одну колонку. */
+.connect-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; gap: 12px; margin-top: 4px; }
+.connect-cards > .connect-card { text-align: left; white-space: normal; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+@media (max-width: 1199px) { .connect-cards { grid-template-columns: minmax(0, 1fr); } }
+.connect-link { cursor: pointer; }
+.connect-link:hover { box-shadow: inset 0 0 0 1px var(--accent), var(--shadow); }
+.connect-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.connect-sub { margin: 4px 0 0; padding-top: 4px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); border-top: 1px solid var(--line); }
+.connect-sub:first-child { border-top: none; padding-top: 0; margin-top: 0; }
+.connect-card-title { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; font-weight: 700; }
+.connect-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.connect-row { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; align-items: baseline; }
+.connect-row.total { padding-top: 6px; border-top: 1px solid var(--line); }
+.connect-row > .hc-trigger { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: baseline; text-decoration: none; }
+.connect-label { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; color: var(--text-muted); }
+.connect-name { min-width: 0; overflow-wrap: anywhere; }
+.connect-count { font-weight: 700; color: var(--text); }
+.connect-value { font-size: 18px; font-weight: 700; white-space: nowrap; text-align: right; }
+.connect-unit { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.connect-note-line { grid-column: 1 / -1; font-size: 12px; color: var(--text-muted); }
+/* Шаг 6б: карточки по высоте содержимого (без пустот), подписи строк не переносятся. */
+.connect-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+.connect-label { flex-wrap: nowrap; }
+
+/* Вкладка «Коммуникации» (шаг 6б). */
+.utilities { display: flex; flex-direction: column; gap: 12px; }
+.utilities-switch { align-self: flex-start; }
+.utilities-section { display: flex; flex-direction: column; gap: 12px; }
+.util-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.util-tile { text-align: center; }
+.util-block { display: flex; flex-direction: column; gap: 8px; margin-bottom: 20px; }
+.util-block-title { margin: 0; padding-bottom: 4px; font-size: 16px; border-bottom: 1px solid var(--line); }
+.waste-needs > h4 { margin: 0 0 8px; font-size: 14px; }
+.util-wastepower { white-space: normal; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 4px; margin-top: 12px; }
+.util-wastepower h3 { display: flex; align-items: center; gap: 6px; }
+.util-inputs { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.util-inputs li { display: flex; align-items: center; gap: 6px; }
+.util-note { margin: 0; font-size: 12px; }
+.util-line { margin: 0 0 4px; font-size: 14px; }
+.util-wastepower h3 { margin: 0 0 6px; font-size: 14px; }
+.table-comm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.connect-warn { margin: 8px 0 0; font-size: 12px; }
+
+/* Шаг 6г: «Мусор» — плитки вплотную к выбору печи и свалки. */
+.util-block[data-block="waste"] { margin-bottom: 0; padding-bottom: 0; }
+.util-block[data-block="waste"] + .disposal { padding-top: 0; }
+.util-block[data-block="waste"] .util-tiles { margin-bottom: 0; }

@@ -48,6 +48,7 @@ import {
   save,
   type Saved,
   type Tab,
+  type UtilitiesSection,
   type TargetMode,
   type VehicleCostView,
 } from "../storage";
@@ -120,8 +121,11 @@ import { InputPanel, PanelRail, type Inputs, type Invalid, type TargetRowView } 
 import type { ResourceGroupView } from "./ResourcePicker";
 import { ModelCardContext } from "./ModelIcon";
 import { dropForeignKinds, factoryAdd, factoryRemove, factoryReplace, factoryShare, switchVehicleMode } from "../factory";
+import { checkUtilityOptions, DEFAULT_UTILITY_OPTIONS, type UtilityOptions } from "../utilityOptions";
+import { checkWasteOptions, DEFAULT_WASTE_OPTIONS, type WasteOptions } from "../wasteOptions";
 import { BuildingsTable, HowItWorks, ResourcesTab, Summary, TableOptions, TableView, Tabs, WarningsList, WasteTab, type StatsLineView, type StatsMark } from "./Results";
 import { Scheme } from "./Scheme";
+import { UtilitiesTab } from "./Utilities";
 import { Settings, SETTINGS_ANCHORS } from "./Settings";
 import { STATS_ANCHOR } from "./SaveStats";
 
@@ -211,8 +215,14 @@ export function App({ saved }: { saved: Saved }) {
   const [excludeRaw, setExcludeRaw] = useState(saved.excludeRaw ?? DEFAULT_EXCLUDE_RAW);
   const [exactLoad, setExactLoad] = useState(saved.exactLoad ?? DEFAULT_EXACT_LOAD);
   const [excludeTreatmentChemicals, setExcludeTreatmentChemicals] = useState(saved.excludeTreatmentChemicals ?? DEFAULT_EXCLUDE_TREATMENT_CHEMICALS);
+  // Путь переработки мусора (вкладка «Мусор»): часть состояния цепочки, хранится в wrsr-chains:v1 и в сохранённой цепочке.
+  const [wasteOpts, setWasteOpts] = useState<WasteOptions>(saved.wastePath ?? DEFAULT_WASTE_OPTIONS);
+  // Здания сводки «Что подключить» (шаг 6): электростанция, очистные, скважина — тоже часть состояния цепочки.
+  const [utilOpts, setUtilOpts] = useState<UtilityOptions>(saved.utilities ?? DEFAULT_UTILITY_OPTIONS);
   const [showWater, setShowWater] = useState(saved.showWater ?? DEFAULT_SHOW_WATER);
   const [warningsOpen, setWarningsOpen] = useState(saved.warningsOpen ?? false);
+  // Раздел вкладки «Коммуникации» (шаг 6б): настройка вида, как другие настройки вида.
+  const [utilSection, setUtilSection] = useState<UtilitiesSection>(saved.utilitiesSection ?? "power");
   const [vehCostView, setVehCostView] = useState<VehicleCostView>(saved.vehCostView ?? "unit");
   const [vehSort, setVehSortState] = useState<{ field: PickerSort; dir: SortDir }>({ field: saved.vehSort ?? DEFAULT_SORT, dir: saved.vehSortDir ?? DEFAULT_SORT_DIR });
   const warningsId = useId();
@@ -285,8 +295,8 @@ export function App({ saved }: { saved: Saved }) {
   }, [lang]);
   useEffect(() => applyTheme(theme), [theme]);
   useEffect(
-    () => save({ lang, theme, tab, ...inputs, excludeRaw, exactLoad, excludeTreatmentChemicals, showWater, schemePanelCollapsed, warningsOpen, deposits: depositsToSaved(depositsInput), currentChainId, vehCostView, vehSort: vehSort.field, vehSortDir: vehSort.dir }),
-    [lang, theme, tab, inputs, excludeRaw, exactLoad, excludeTreatmentChemicals, showWater, schemePanelCollapsed, warningsOpen, depositsInput, currentChainId, vehCostView, vehSort],
+    () => save({ lang, theme, tab, ...inputs, excludeRaw, exactLoad, excludeTreatmentChemicals, wastePath: wasteOpts, utilities: utilOpts, showWater, schemePanelCollapsed, warningsOpen, utilitiesSection: utilSection, deposits: depositsToSaved(depositsInput), currentChainId, vehCostView, vehSort: vehSort.field, vehSortDir: vehSort.dir }),
+    [lang, theme, tab, inputs, excludeRaw, exactLoad, excludeTreatmentChemicals, wasteOpts, utilOpts, showWater, schemePanelCollapsed, warningsOpen, utilSection, depositsInput, currentChainId, vehCostView, vehSort],
   );
   // Пока данные не загружены, переопределения не сверены — цели пишем, а переопределения берём как прочитали.
   useEffect(() => saveChain(targets, overrides, exactOverrides, modes, vehTargets), [targets, overrides, exactOverrides, modes, vehTargets]);
@@ -564,14 +574,14 @@ export function App({ saved }: { saved: Saved }) {
     if (resolved.length === 0 && vehTargets.length === 0) return null;
     const chainTargets = resolved.map(({ resource, perDay, coversChain }) => ({ resource, perDay, ...(coversChain ? { coversChain } : {}) }));
     const vehicles = vehDemands.length > 0 ? { vehicles: vehDemands, ...(vehCatalog?.lineWaste ? { lineWaste: vehCatalog.lineWaste } : {}) } : {};
-    const state = { targets: chainTargets, year, quality: quality / 100, settings, recipe, excludeRaw, exactLoad, exactLoadOverrides: exactOverrides, excludeTreatmentChemicals, deposits: chainDeposits, ...vehicles };
+    const state = { targets: chainTargets, year, quality: quality / 100, settings, recipe, excludeRaw, exactLoad, exactLoadOverrides: exactOverrides, excludeTreatmentChemicals, deposits: chainDeposits, wastePath: checkWasteOptions(data, wasteOpts).options, utilities: checkUtilityOptions(data, utilOpts).options, ...vehicles };
     const input: ChainInput = buildChainInput({ ...state, modes, stats });
     const result = calculateChain(data, input);
     // «Не учтено × N»: тот же расчёт с «Производить» у всех ресурсов; без режимов и статистики он совпадает с основным.
     const anyMode = Object.keys(modes).length > 0 || Object.keys(stats).length > 0;
     const baseline = anyMode ? calculateChain(data, baselineInput(state, result)) : undefined;
     return { result, baseline, targets: resolved };
-  }, [data, resolvedKey, year, quality, settings, recipe, excludeRaw, exactLoad, exactOverrides, excludeTreatmentChemicals, dep, modes, stats, vehInvalid, vehWaiting, vehDemandsKey, vehCatalog, vehTargets.length > 0]);
+  }, [data, resolvedKey, year, quality, settings, recipe, excludeRaw, exactLoad, exactOverrides, excludeTreatmentChemicals, wasteOpts, utilOpts, dep, modes, stats, vehInvalid, vehWaiting, vehDemandsKey, vehCatalog, vehTargets.length > 0]);
   if (calc) last.current = calc;
   const shownCalc = calc ?? last.current;
   const result = shownCalc?.result ?? null;
@@ -662,6 +672,11 @@ export function App({ saved }: { saved: Saved }) {
     }),
     [modes, stats, lang, vm, noProducer, coversKey, coversDlcKey],
   );
+  /** Кнопки сводки и ссылки: вкладка «Коммуникации», нужный раздел. */
+  const openSection = (section: UtilitiesSection) => {
+    setUtilSection(section);
+    setTab("utilities");
+  };
   const onExactRow = (r: string, v: boolean) => setExactOverrides((o) => setExactOverride(o, r, v, exactLoad));
   // Общий переключатель: переопределения строк, совпавшие с новым значением, больше не нужны.
   const onExactLoad = (v: boolean) => {
@@ -759,7 +774,7 @@ export function App({ saved }: { saved: Saved }) {
   // ---- Сохранённые цепочки (v2, этап 2) ----
   /** Текущее состояние цепочки в формах хранилища (как в снимке). */
   const chainState: ChainSnapshotState = chainStateOf(
-    { ...inputs, excludeRaw, exactLoad, excludeTreatmentChemicals, deposits: depositsToSaved(depositsInput) },
+    { ...inputs, excludeRaw, exactLoad, excludeTreatmentChemicals, wastePath: wasteOpts, utilities: utilOpts, deposits: depositsToSaved(depositsInput) },
     { targets, recipe: overrides, exactLoad: exactOverrides, modes, vehicles: vehTargets },
   );
   const currentChain = currentChainId !== undefined ? savedChains.chains.find((c) => c.id === currentChainId) : undefined;
@@ -822,6 +837,8 @@ export function App({ saved }: { saved: Saved }) {
     setExcludeRaw(st.excludeRaw);
     setExactLoad(st.exactLoad);
     setExcludeTreatmentChemicals(st.excludeTreatmentChemicals);
+    setWasteOpts(st.wastePath);
+    setUtilOpts(st.utilities);
     setInputs({ year: st.year, quality: st.quality });
     setDepositsInput(depositsFromSaved(st.deposits));
     setCurrentChainId(id);
@@ -1103,7 +1120,7 @@ export function App({ saved }: { saved: Saved }) {
     const body = notReady ?? (!vm ? <p class="muted" role="status">{vehWaiting ? t.vehiclesLoading : t.loading}</p> : (
       <>
         {vehNotice}
-        <Summary t={t} vm={vm} warnings={{ open: warningsOpen, onToggle: setWarningsOpen, id: warningsId }} />
+        <Summary t={t} vm={vm} warnings={{ open: warningsOpen, onToggle: setWarningsOpen, id: warningsId }} connect={{ onSection: openSection }} />
         {warningsOpen && vm.warningItems.length > 0 && <WarningsList t={t} items={vm.warningItems} id={warningsId} />}
         <TableOptions t={t} excludeRaw={excludeRaw} exactLoad={exactLoad} excludeTreatmentChemicals={excludeTreatmentChemicals} skippedChemicals={vm.skippedChemicals} onExcludeRaw={setExcludeRaw} onExactLoad={onExactLoad} onExcludeTreatmentChemicals={setExcludeTreatmentChemicals} />
         <Tabs
@@ -1119,11 +1136,40 @@ export function App({ saved }: { saved: Saved }) {
             ) : null,
             buildings: (
               <ModelCardContext.Provider value={vehCardOf}>
-                <BuildingsTable t={t} vm={vm} nameMode={settings.table.buildingName} detail={settings.table.detail} onProducer={onProducer} onResetProducer={onResetProducer} onExactRow={onExactRow} mode={modeActions} />
+                <BuildingsTable t={t} vm={vm} nameMode={settings.table.buildingName} detail={settings.table.detail} onProducer={onProducer} onResetProducer={onResetProducer} onExactRow={onExactRow} mode={modeActions} onWater={() => openSection("water")} />
               </ModelCardContext.Provider>
             ),
             resources: <ResourcesTab t={t} rows={vm.resources} mode={modeActions} stats={statsLine} settingsHref={`#${STATS_ANCHOR}`} />,
-            waste: vm.waste ? <WasteTab t={t} w={vm.waste} /> : <p class="muted">{t.wasteNone}</p>,
+            waste: vm.waste ? <WasteTab t={t} w={vm.waste} {...(vm.wastePath ? { onPath: () => openSection("waste") } : {})} /> : <p class="muted">{t.wasteNone}</p>,
+            utilities: data ? (
+              <UtilitiesTab
+                t={t}
+                lang={lang}
+                data={data}
+                section={utilSection}
+                onSection={setUtilSection}
+                {...(vm.utilities ? { view: vm.utilities } : {})}
+                utilityOptions={utilOpts}
+                onUtilityOptions={setUtilOpts}
+                path={vm.wastePath}
+                scheme={vm.wasteScheme}
+                wasteOptions={wasteOpts}
+                onWasteOptions={setWasteOpts}
+                onByBuildings={() => setTab("waste")}
+                icons={{ power: vm.icons.power, workers: vm.icons.workers, drinking: vm.icons.drinking, sewage: vm.icons.sewage }}
+                {...(vm.waste ? { waste: vm.waste } : {})}
+                treatment={
+                  <ModelCardContext.Provider value={vehCardOf}>
+                    <BuildingsTable t={t} vm={vm} only="treatment" nameMode={settings.table.buildingName} detail={settings.table.detail} onProducer={onProducer} onResetProducer={onResetProducer} onExactRow={onExactRow} mode={modeActions} />
+                  </ModelCardContext.Provider>
+                }
+                wells={
+                  <ModelCardContext.Provider value={vehCardOf}>
+                    <BuildingsTable t={t} vm={vm} only="wells" nameMode={settings.table.buildingName} detail={settings.table.detail} onProducer={onProducer} onResetProducer={onResetProducer} onExactRow={onExactRow} mode={modeActions} />
+                  </ModelCardContext.Provider>
+                }
+              />
+            ) : null,
           }}
         </Tabs>
         <HowItWorks t={t} />

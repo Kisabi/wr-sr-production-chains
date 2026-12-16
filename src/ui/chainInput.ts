@@ -4,6 +4,8 @@ import type { ChainInput, ChainResult, Deposits, LineWasteModel, VehicleDemand }
 import { DEFAULT_EXACT_LOAD, DEFAULT_EXCLUDE_RAW, DEFAULT_EXCLUDE_TREATMENT_CHEMICALS } from "./storage";
 import { waterOptions, type Settings } from "./settings";
 import { modesToInput, type ResourceModes } from "./targets";
+import type { UtilityOptions } from "./utilityOptions";
+import type { WasteOptions } from "./wasteOptions";
 
 export interface ChainInputState {
   targets: ChainInput["targets"];
@@ -26,6 +28,10 @@ export interface ChainInputState {
   vehicles?: VehicleDemand[];
   /** Модель мусора линий (vehicles.json → lineWaste). */
   lineWaste?: LineWasteModel;
+  /** Путь переработки мусора (вкладка «Мусор»); нет — по умолчанию ядра. Только показ: на цепочку не влияет. */
+  wastePath?: WasteOptions;
+  /** Здания сводки «Что подключить»; нет — по умолчанию ядра. Только показ, кроме химикатов очистных при выключенной кнопке. */
+  utilities?: UtilityOptions;
 }
 
 /** Нет поля — умолчание сайта. */
@@ -50,6 +56,8 @@ export function buildChainInput(s: ChainInputState): ChainInput {
     dlcs: s.settings.dlcs,
     ...(s.vehicles ? { vehicles: s.vehicles } : {}),
     ...(s.lineWaste ? { lineWaste: s.lineWaste } : {}),
+    ...(s.wastePath ? { wastePath: s.wastePath } : {}),
+    ...(s.utilities ? { utilities: s.utilities } : {}),
   };
 }
 

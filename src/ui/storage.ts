@@ -2,14 +2,24 @@
 import type { MachineChoice } from "../core";
 import { isLang, type Lang } from "../i18n";
 import { isTheme, type Theme } from "./theme";
+import { parseUtilityOptions, type UtilityOptions } from "./utilityOptions";
+import { parseWasteOptions, type WasteOptions } from "./wasteOptions";
 import { isPickerSort, isSortDir, type PickerSort, type SortDir } from "./vehiclePicker";
 
 export const STORAGE_KEY = "wrsr-chains:v1";
 
-/** Вкладки результата (2.2c); прежняя «table» читается как «buildings». */
-export type Tab = "scheme" | "buildings" | "resources" | "waste";
-export const TABS: readonly Tab[] = ["scheme", "buildings", "resources", "waste"];
+/**
+ * Вкладки результата (2.2c); прежняя «table» читается как «buildings». «utilities» — «Коммуникации» (2.4.0, шаг 6б; до этого
+ * вкладка «Утилизация» с id «disposal», он читается как «utilities»).
+ */
+export type Tab = "scheme" | "buildings" | "resources" | "waste" | "utilities";
+export const TABS: readonly Tab[] = ["scheme", "buildings", "resources", "waste", "utilities"];
 export const isTab = (v: unknown): v is Tab => TABS.includes(v as Tab);
+
+/** Раздел вкладки «Коммуникации»: электричество, вода и стоки, мусор (прежняя «Утилизация»). Запоминается как настройка вида. */
+export type UtilitiesSection = "power" | "water" | "waste";
+export const UTILITIES_SECTIONS: readonly UtilitiesSection[] = ["power", "water", "waste"];
+export const isUtilitiesSection = (v: unknown): v is UtilitiesSection => UTILITIES_SECTIONS.includes(v as UtilitiesSection);
 
 export type TargetMode = "buildings" | "perDay";
 export const isTargetMode = (v: unknown): v is TargetMode => v === "buildings" || v === "perDay";
@@ -36,16 +46,23 @@ export interface Saved {
   /** Таблица: без излишков (нет поля → выкл.). */
   exactLoad?: boolean;
   /**
-   * Исключить потребление ресурсов очистки — химикаты водоочистных (нет поля → вкл.). Прежнее поле
+   * Не учитывать химикаты коммуникаций — химикаты водоочистных (нет поля → вкл.). Прежнее поле
    * excludeWaterTreatment (станции целиком вне цепочки) не читается: смысл другой.
    */
   excludeTreatmentChemicals?: boolean;
+  /** Путь переработки мусора: печь, свалка, первичная сортировка (нет поля → по умолчанию; вкладка «Мусор»). */
+  wastePath?: WasteOptions;
+  /** Сводка «Что подключить»: электростанция, очистные, скважина (нет поля → по умолчанию). */
+  utilities?: UtilityOptions;
   /** Схема: показать воду (нет поля → выкл.). */
   showWater?: boolean;
   /** Вкладка «Схема»: панель ввода свёрнута в узкую полосу (нет поля → да); false — закреплена рядом, как на «Таблице». */
   schemePanelCollapsed?: boolean;
   /** Список предупреждений под сводкой раскрыт (нет поля → свёрнут). Прежнее поле wastePanelOpen не читается: панели нет. */
   warningsOpen?: boolean;
+  /** Сводка «Что подключить» раскрыта (нет поля → раскрыта). */
+  /** Раздел вкладки «Коммуникации» (нет поля → «Электричество»). */
+  utilitiesSection?: UtilitiesSection;
   /** Техника по id здания (до settings.v1): читается только для переноса в настройки. */
   machines?: Record<string, MachineChoice>;
   /**
@@ -133,7 +150,7 @@ export function parseSaved(raw: string | null): Saved {
   return {
     lang: isLang(o.lang) ? o.lang : undefined,
     theme: isTheme(o.theme) ? o.theme : undefined,
-    tab: o.tab === "table" ? "buildings" : isTab(o.tab) ? o.tab : undefined,
+    tab: o.tab === "table" ? "buildings" : o.tab === "disposal" ? "utilities" : isTab(o.tab) ? o.tab : undefined,
     resource: str(o.resource),
     targetMode: isTargetMode(o.targetMode) ? o.targetMode : undefined,
     perDay: str(o.perDay),
@@ -143,9 +160,12 @@ export function parseSaved(raw: string | null): Saved {
     excludeRaw: bool(o.excludeRaw),
     exactLoad: bool(o.exactLoad),
     excludeTreatmentChemicals: bool(o.excludeTreatmentChemicals),
+    wastePath: parseWasteOptions(o.wastePath)?.options,
+    utilities: parseUtilityOptions(o.utilities)?.options,
     showWater: bool(o.showWater),
     schemePanelCollapsed: bool(o.schemePanelCollapsed),
     warningsOpen: bool(o.warningsOpen),
+    utilitiesSection: isUtilitiesSection(o.utilitiesSection) ? o.utilitiesSection : undefined,
     machines,
     deposits: parseSavedDeposits(o.deposits),
     currentChainId: typeof o.currentChainId === "string" && o.currentChainId !== "" ? o.currentChainId : undefined,

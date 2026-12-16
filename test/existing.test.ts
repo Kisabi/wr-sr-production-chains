@@ -405,7 +405,7 @@ describe("хранение режимов", () => {
 
   it("снимок: круг сохранить → загрузить", () => {
     const snap = makeSnapshot(state(), "x", { now: new Date("2026-12-07T00:00:00Z"), newId: () => "id" });
-    expect(snap.version).toBe(1);
+    expect(snap.version).toBe(3);
     const back = parseSnapshot(JSON.parse(JSON.stringify(snap)), { now: new Date(), newId: () => "n" });
     expect(back.ok && back.value.state.modeByResource).toEqual(modes);
     expect(back.ok && back.warnings).toEqual([]);

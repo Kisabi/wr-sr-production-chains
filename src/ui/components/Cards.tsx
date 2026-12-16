@@ -21,7 +21,7 @@ function Flows({ items }: { items: CardFlow[] }) {
   return (
     <ul class="hcard-flows">
       {items.map((f) => (
-        <li key={f.resource}>
+        <li key={`${f.resource}:${f.name}`}>
           <Icon icon={f.icon} alt="" size={20} />
           <span class="hcard-flow-name">{f.name}</span>
           <span class="num">{f.text}</span>

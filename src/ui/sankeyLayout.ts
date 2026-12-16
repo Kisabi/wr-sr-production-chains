@@ -33,8 +33,21 @@ export const LABEL_GAP = 8;
 /** Место справа под подписи последней колонки: не больше LAST_LABEL_MAX px и четверти ширины; без оценки — LAST_LABEL_DEFAULT. */
 export const LAST_LABEL_MAX = 200;
 const LAST_LABEL_DEFAULT = 120;
-/** Толщина ленты ∝ поток^WIDTH_EXPONENT: широкие ленты уже, тонкие шире (1 — пропорционально). */
-export const WIDTH_EXPONENT = 0.5;
+/**
+ * Толщина ленты (одно место для обеих схем): ∝ поток^WIDTH_EXPONENT, но не тоньше MIN_WIDTH_SHARE от самой толстой ленты
+ * и не тоньше MIN_LINK_PX на экране. Степень 1 — пропорционально; меньше — широкие уже, тонкие шире.
+ */
+export const WIDTH_EXPONENT = 0.33;
+/** Самая тонкая лента — не меньше этой доли толщины самой толстой (в сжатой шкале). */
+export const MIN_WIDTH_SHARE = 0.04;
+/** Лента на экране не тоньше, px. */
+export const MIN_LINK_PX = 2;
+
+/** Вес ленты для раскладки: поток^степень с нижней границей от самой толстой ленты (maxPerDay — наибольший поток схемы). */
+export function linkWeight(perDay: number, maxPerDay: number): number {
+  const w = Math.pow(Math.max(0, perDay), WIDTH_EXPONENT);
+  return Math.max(w, MIN_WIDTH_SHARE * Math.pow(Math.max(0, maxPerDay), WIDTH_EXPONENT));
+}
 /** Барицентрических проходов. */
 const ORDER_PASSES = 10;
 
@@ -59,7 +72,7 @@ export interface LaidLink extends SankeyLink {
   index: number;
   /** Путь sankeyLinkHorizontal. */
   path: string;
-  /** Ширина ленты, px (не меньше 1). */
+  /** Ширина ленты, px (не меньше MIN_LINK_PX). */
   width: number;
   /** Лента идёт через несколько колонок: рисуется первой и бледнее. */
   long: boolean;
@@ -129,9 +142,10 @@ export function layoutSankey(
   if (model.links.length === 0) return empty;
 
   // Толщина — по степени потока: d3-sankey получает уже сжатое значение (узел — max(входы, выходы) сжатых лент).
+  const maxFlow = Math.max(0, ...model.links.map((l) => l.layoutValue));
   const graph = (): SankeyGraph<DNode, DLink> => ({
     nodes: labelNodes.map((n) => ({ ...n })),
-    links: model.links.map((l) => ({ ...l, value: Math.pow(l.layoutValue, WIDTH_EXPONENT) })),
+    links: model.links.map((l) => ({ ...l, value: linkWeight(l.layoutValue, maxFlow) })),
   });
   const my = marginY(sizes);
   const base = () =>
@@ -150,7 +164,7 @@ export function layoutSankey(
   const orderOf = new Map(model.nodes.map((n) => [n.id, n]));
   const { columns: ordered } = orderColumns(
     cols,
-    model.links.map((l) => ({ source: l.source, target: l.target, weight: Math.pow(l.layoutValue, WIDTH_EXPONENT) })),
+    model.links.map((l) => ({ source: l.source, target: l.target, weight: linkWeight(l.layoutValue, maxFlow) })),
     { passes: ORDER_PASSES, pinned: (id) => (orderOf.get(id)?.kind === "target" ? orderOf.get(id)!.order : undefined) },
   );
   const rank = new Map<string, number>();
@@ -181,7 +195,7 @@ export function layoutSankey(
     const src = l.source as DNode;
     const dst = l.target as DNode;
     const long = (layer.get(dst.id) ?? 0) - (layer.get(src.id) ?? 0) > 1;
-    return { ...rest, source: src.id, target: dst.id, index, path: path(l) ?? "", width: Math.max(1, w ?? 0), long };
+    return { ...rest, source: src.id, target: dst.id, index, path: path(l) ?? "", width: Math.max(MIN_LINK_PX, w ?? 0), long };
   });
   return { width, height, columns, spacing, lastLabelMax, sizes, nodes, links, crossings: layoutCrossings({ nodes, links }) };
 }

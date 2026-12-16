@@ -8,8 +8,11 @@ import type { Building, GameData, LineKind } from "./types";
 import { isLineResource, lineResourceId, type LineWasteModel } from "./vehicleLine";
 import { lineTargets, usableDemands, withLineFlows, type VehicleDemand } from "./vehicleTarget";
 import { addWaste, buildingWaste, lineWasteOf, NO_WASTE, splitWaste, type WasteAmounts } from "./waste";
+import { utilities, type UtilitiesResult, type UtilityParams } from "./utilities";
+import { wastePath, type WastePathParams, type WastePathResult } from "./wastePath";
 import {
   addSewage,
+  CHEMICALS,
   DRINKING_WATER,
   isWaterTreatment,
   needsTreatedWater,
@@ -116,6 +119,12 @@ export interface ChainInput {
   vehicles?: VehicleDemand[];
   /** Модель мусора линий (vehicles.json → lineWaste); нет — мусор производства линий 0, мусор работников линий — по data.wasteModel. */
   lineWaste?: LineWasteModel;
+  /** Параметры пути переработки мусора (печь, свалка, первичная сортировка); нет поля — по умолчанию (DEFAULT_WASTE_PATH). */
+  wastePath?: Partial<WastePathParams>;
+  /** Здания раздела «Коммуникации» (электростанция, очистные стоков); нет поля — по умолчанию (DEFAULT_UTILITIES). */
+  utilities?: Partial<UtilityParams>;
+  /** Внутреннее: добавка к спросу ресурсов, т/день (итерация химикатов завода опасных; задаётся calculateMerged, снаружи не нужна). */
+  extraDemand?: Record<string, number>;
 }
 
 export type ProducerMode = "fixed" | "minWorkers";
@@ -206,6 +215,13 @@ export interface WaterOptions {
   skipTreatmentConsumables?: boolean;
 }
 
+/**
+ * Химикаты завода утилизации опасных отходов идут в спрос цепочки (решение автора 2026-12-15, пересмотр B2):
+ * только при skipTreatmentConsumables === false (явно) и когда есть путь переработки мусора. Петля «химикаты → химзавод →
+ * опасный мусор → химикаты» решается итерацией до сходимости (как «вода работникам ↔ станции»).
+ */
+export const CHEMICALS_MAX_ITERATIONS = 10;
+
 /** Не больше шагов итерации «вода рабочим ↔ число водоочистных». */
 export const WATER_MAX_ITERATIONS = 10;
 
@@ -217,6 +233,7 @@ export type ChainWarningCode =
   | "defaultVehicleMissing"
   | "lowWaterQuality"
   | "waterNotConverged"
+  | "chemicalsNotConverged"
   | "treatmentNotNeeded"
   | "dlcRequired"
   | "coversCycle";
@@ -421,6 +438,16 @@ export interface ChainResult {
   skippedConsumption: ResourcePerDay[];
   /** Мусор цепочки — сумма buildings[id].waste (только показ: не выход, не излишек); null — в data нет модели мусора. */
   waste: WasteAmounts | null;
+  /**
+   * Путь переработки мусора цепочки и нужды зданий переработки (core/wastePath.ts; только показ: в totals, спрос, излишки не входит — B2).
+   * null — в data нет модели мусора или wasteInfra.
+   */
+  wastePath: WastePathResult | null;
+  /**
+   * Раздел «Коммуникации» и сводка «Что подключить»: N электростанций, очистных стоков, мусорная ЭС справочно (core/utilities.ts; только показ — в totals не входит;
+   * химикаты очистных в спросе только при skipTreatmentConsumables === false). null — в data нет utilityInfra.
+   */
+  utilities: UtilitiesResult | null;
   /** Цели-техника по моделям (только если во входе есть vehicles). */
   vehicles?: ChainVehicleRow[];
 }
@@ -572,7 +599,7 @@ function emptyTotals(): ChainBuildingTotals {
 }
 
 export function emptyChainResult(): ChainResult {
-  return { nodes: {}, targets: [], trees: [], buildings: {}, totals: emptyTotals(), imports: [], existing: [], rawInputs: [], surplus: [], warnings: [], machines: {}, drinkingWater: null, purifiedWater: NO_PURIFIED_WATER, autoProducers: {}, skippedConsumption: [], waste: null };
+  return { nodes: {}, targets: [], trees: [], buildings: {}, totals: emptyTotals(), imports: [], existing: [], rawInputs: [], surplus: [], warnings: [], machines: {}, drinkingWater: null, purifiedWater: NO_PURIFIED_WATER, autoProducers: {}, skippedConsumption: [], waste: null, wastePath: null, utilities: null };
 }
 
 interface Expanded {
@@ -645,6 +672,56 @@ function calculateMerged(data: GameData, input: ChainInput): ChainResult {
   const targets = mergeTargets(input.targets);
   if (targets.length === 0) return emptyChainResult();
   input = { ...input, targets, deposits: normalizeDeposits(data, input.deposits) };
+  if (input.water?.skipTreatmentConsumables !== false) {
+    const r = withUtilities(data, input, calculateWater(data, input));
+    // Явное «не учитывать»: химикаты завода опасных и очистных стоков показаны, но в спрос не входят (значок «!» у кнопки).
+    if (input.water?.skipTreatmentConsumables === true && r.wastePath) r.wastePath.processing.consumablesSkipped = true;
+    if (input.water?.skipTreatmentConsumables === true && r.utilities?.sewage) r.utilities.sewage.chemicalsSkipped = true;
+    return r;
+  }
+
+  // Химикаты завода опасных и очистных стоков — в спрос: итерация, пока спрос на химикаты не перестанет меняться
+  // (химзавод сам даёт опасный мусор и стоки).
+  let chemicals = 0;
+  for (let i = 1; ; i++) {
+    const r = withUtilities(data, input, calculateWater(data, chemicals > 0 ? { ...input, extraDemand: { [CHEMICALS]: chemicals } } : input));
+    const proc = r.wastePath?.processing;
+    const next = (proc?.consumables.find((c) => c.resource === CHEMICALS)?.perDay ?? 0) + (r.utilities?.sewage?.chemicalsPerDay ?? 0);
+    const stable = Math.abs(next - chemicals) < EPS;
+    if (stable || i >= CHEMICALS_MAX_ITERATIONS) {
+      if (proc) proc.consumablesInDemand = true;
+      if (r.utilities?.sewage) r.utilities.sewage.chemicalsInDemand = true;
+      if (!stable) {
+        r.warnings.push({
+          code: "chemicalsNotConverged",
+          resource: CHEMICALS,
+          message: `Chemicals demand of the hazardous waste plant and sewage treatment did not settle in ${CHEMICALS_MAX_ITERATIONS} steps (${chemicals} → ${next} t/day)`,
+        });
+        r.nodes[CHEMICALS]?.warnings.push("chemicalsNotConverged");
+      }
+      return r;
+    }
+    chemicals = next;
+  }
+}
+
+/** Сводка «Что подключить» по готовому результату: электричество цепочки + переработки, стоки цепочки, вода из скважин. */
+function withUtilities(data: GameData, input: ChainInput, r: ChainResult): ChainResult {
+  r.utilities = utilities(
+    data,
+    {
+      powerMWhPerDay: r.totals.maxMWhPerDay + (r.wastePath?.processing.maxMWhPerDay ?? 0),
+      sewagePerDay: r.totals.sewagePerDay,
+      sewagePollution: r.totals.sewagePollution,
+      incinerator: r.wastePath?.incinerator ? { id: r.wastePath.incinerator.id, inflowPerDay: r.wastePath.incinerator.inputPerDay } : null,
+    },
+    input.utilities,
+  );
+  return r;
+}
+
+/** Расчёт с водой работникам (итерация «вода ↔ станции водоподготовки»). */
+function calculateWater(data: GameData, input: ChainInput): ChainResult {
   const water = input.water;
   if (!water?.treat) return solveAuto(data, input, 0);
 
@@ -1043,6 +1120,7 @@ function solve(data: GameData, input: ChainInput, workersWater: number, stock: R
   };
   for (const t of input.targets) if (!nodes[t.resource]) visit(t.resource);
   if (workersWater > 0 && !nodes[DRINKING_WATER]) visit(DRINKING_WATER);
+  for (const r of Object.keys(input.extraDemand ?? {})) if (!nodes[r]) visit(r);
 
   // b) Топологический порядок: потребители раньше поставщиков.
   const order = postorder.reverse();
@@ -1107,6 +1185,7 @@ function solve(data: GameData, input: ChainInput, workersWater: number, stock: R
   // Спрос целей добавляется к узлу (цель может быть и входом другой цели — один узел, одно округление).
   for (const t of input.targets) if (!coverSet.has(t.resource)) nodes[t.resource]!.demand += t.perDay;
   if (workersWater > 0) nodes[DRINKING_WATER]!.demand += workersWater;
+  for (const [r, v] of Object.entries(input.extraDemand ?? {})) if (v > 0) nodes[r]!.demand += v;
 
   for (const resource of order) {
     const node = nodes[resource]!;
@@ -1353,7 +1432,7 @@ function solve(data: GameData, input: ChainInput, workersWater: number, stock: R
   });
   const treeInfo: TreeInfo = { target: targetDemand, internal: internalDemand };
   const trees = input.targets.map((t) => buildTree(nodes, t.resource, t.perDay, false, true, treeInfo));
-  return { result: { nodes, targets, trees, buildings, totals, imports, existing, rawInputs, surplus, warnings, machines, drinkingWater, purifiedWater, autoProducers: {}, skippedConsumption, waste: wasteModel ? totalWaste : null }, order };
+  return { result: { nodes, targets, trees, buildings, totals, imports, existing, rawInputs, surplus, warnings, machines, drinkingWater, purifiedWater, autoProducers: {}, skippedConsumption, waste: wasteModel ? totalWaste : null, wastePath: wasteModel && data.wasteInfra ? wastePath(totalWaste, data.wasteInfra, wasteModel, input.wastePath) : null, utilities: null }, order };
 }
 
 /**

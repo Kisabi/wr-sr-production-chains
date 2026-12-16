@@ -1,0 +1,259 @@
+// Этап 2.4.0, шаг 6б: вкладка «Коммуникации» (разделы), водоочистные в «Коммуникациях», кнопка химикатов, мусорная электростанция справочно.
+import { readFileSync } from "node:fs";
+import { render } from "preact-render-to-string";
+import { describe, expect, it } from "vitest";
+import { calculateChain, type ChainInput, type GameData } from "../src/core";
+import { dicts } from "../src/i18n";
+import { waterNeed } from "../src/ui/connectView";
+import { BuildingsTable, Summary, TableOptions } from "../src/ui/components/Results";
+import { UtilitiesTab } from "../src/ui/components/Utilities";
+import { DEFAULT_UTILITY_OPTIONS } from "../src/ui/utilityOptions";
+import { UTILITIES_SECTIONS, parseSaved } from "../src/ui/storage";
+import { toViewModel } from "../src/ui/viewModel";
+
+const data = JSON.parse(readFileSync("public/data/data.json", "utf8")) as GameData;
+const ru = dicts.ru;
+const noop = () => {};
+const uranium: ChainInput = { targets: [{ resource: "yellowcake", perDay: 1.71 }], year: 1990, quality: 1, recipe: { yellowcake: "vanilla:uranium_processing" }, imports: [] };
+const withWater = (skip: boolean): ChainInput => ({ ...uranium, water: { treat: true, quality: 0.9, skipTreatmentConsumables: skip } });
+const vmOf = (i: ChainInput, lang: "ru" | "en" = "ru") => toViewModel(calculateChain(data, i), data, lang);
+const selIncinerator: ChainInput = { ...uranium, wastePath: { incinerator: "vanilla:incinerator_powerplant", dump: "vanilla:waste_storage_basic_big", primarySorting: false, primarySortingBio: false } };
+const tab = (section: "power" | "water" | "waste", vm = vmOf(withWater(true))) =>
+  render(<UtilitiesTab t={ru} lang="ru" data={data} section={section} onSection={noop} {...(vm.utilities ? { view: vm.utilities } : {})} utilityOptions={DEFAULT_UTILITY_OPTIONS} onUtilityOptions={noop} />);
+
+describe("вкладка «Коммуникации»: разделы", () => {
+  it("переключатель «Электричество | Вода и стоки | Мусор»; выбранный раздел отмечен", () => {
+    expect(UTILITIES_SECTIONS).toEqual(["power", "water", "waste"]);
+    for (const s of UTILITIES_SECTIONS) {
+      const h = tab(s);
+      for (const l of [ru.utilSectionPower, ru.utilSectionWater, ru.utilSectionWaste]) expect(h).toContain(`>${l}</button>`);
+      expect(h.match(/aria-checked="true"/g)).toHaveLength(1);
+    }
+  });
+  it("электричество: выбор станции, мусорная ЭС справочно; вода: очистные и водоочистные «входят в итоги цепочки»", () => {
+    const p = tab("power", vmOf(selIncinerator));
+    expect(p).toContain(ru.utilWastePowerTitle);
+    expect(p).toContain(ru.utilWastePowerNote);
+    // Не выбрана печью — справки нет.
+    expect(tab("power")).not.toContain(ru.utilWastePowerTitle);
+    const w = tab("water", vmOf({ targets: [{ resource: "boards", perDay: 50 }], year: 1960, quality: 0.6, recipe: {}, imports: [], water: { treat: true, quality: 0.7 } }));
+    expect(w).toContain(ru.utilTreatmentNote);
+  });
+  it("раздел запоминается; названия вкладки в хранилище нет", () => {
+    expect(parseSaved(JSON.stringify({ utilitiesSection: "water" })).utilitiesSection).toBe("water");
+    expect(parseSaved(JSON.stringify({ utilitiesSection: "x" })).utilitiesSection).toBeUndefined();
+    expect(parseSaved(JSON.stringify({ tab: "disposal" })).tab).toBe("utilities");
+  });
+});
+
+describe("таблица «Здания»: водоочистные вынесены", () => {
+  it("строк станций нет, итоги прежние; под таблицей — строка и ссылка", () => {
+    const vm = vmOf({ targets: [{ resource: "boards", perDay: 50 }], year: 1960, quality: 0.6, recipe: {}, imports: [], water: { treat: true, quality: 0.7 } });
+    const n = vm.buildings.filter((r) => r.treatment).length;
+    expect(n).toBeGreaterThan(0);
+    const clicks: string[] = [];
+    const h = render(<BuildingsTable t={ru} vm={vm} nameMode="iconName" onProducer={noop} onResetProducer={noop} onExactRow={noop} onWater={() => clicks.push("w")} />);
+    expect(h).toContain(ru.tableCommLink);
+    expect(h).toContain("table-comm");
+    const noTreat = render(<BuildingsTable t={ru} vm={vmOf({ targets: [{ resource: "boards", perDay: 50 }], year: 1960, quality: 0.6, recipe: {}, imports: [] })} nameMode="iconName" onProducer={noop} onResetProducer={noop} onExactRow={noop} onWater={noop} />);
+    expect(noTreat).not.toContain("table-comm");
+  });
+});
+
+describe("кнопка «Не учитывать химикаты коммуникаций» (п. 5): химикаты завода опасных отходов и очистных", () => {
+  it("название и подсказка; en", () => {
+    expect(ru.toggleExcludeTreatmentChemicals).toBe("Не учитывать химикаты коммуникаций");
+    expect(ru.toggleExcludeTreatmentChemicalsHint).toMatch(/Водоочистные.*очистные стоков.*опасных отходов/);
+    expect(render(<TableOptions t={ru} excludeRaw exactLoad={false} excludeTreatmentChemicals onExcludeRaw={noop} onExactLoad={noop} onExcludeTreatmentChemicals={noop} />)).toContain(ru.toggleExcludeTreatmentChemicals);
+    expect(dicts.en.toggleExcludeTreatmentChemicals).toBe("Exclude utilities chemicals");
+  });
+  it("выключена — химикаты завода опасных и очистных в спросе; включена — нет", () => {
+    const off = calculateChain(data, withWater(false));
+    const on = calculateChain(data, withWater(true));
+    const hazardous = off.wastePath!.processing.consumables.find((c) => c.resource === "chemicals")?.perDay ?? 0;
+    expect(hazardous).toBeGreaterThan(0); // опасный поток > 0: завод утилизации опасных отходов работает
+    const sew = off.utilities!.sewage!.chemicalsPerDay;
+    const dOff = off.nodes.chemicals?.demand ?? 0;
+    const dOn = on.nodes.chemicals?.demand ?? 0;
+    expect(dOff).toBeGreaterThanOrEqual(hazardous + sew - 1e-9);
+    expect(dOff).toBeGreaterThan(dOn);
+    expect(dOn).toBeLessThan(hazardous + sew);
+    expect(on.utilities!.sewage!.chemicalsSkipped).toBe(true);
+  });
+});
+
+describe("мусорная электростанция: справочно в «Электричестве»", () => {
+  const power = (i: ChainInput) => vmOf(i).utilities!.power.wastePower!;
+  it("не выбрана печью: справки в разделе и строки в карточке нет; расчёт справки по-прежнему есть (×⌈поток/60⌉, 11 × поток)", () => {
+    const r = calculateChain(data, uranium);
+    const flow = r.wastePath!.incinerator!.inputPerDay;
+    expect(vmOf(uranium).utilities!.power.wastePower).toBeUndefined();
+    expect(vmOf(uranium).connect.cards[0]!.rows.some((x) => x.id === "wastePower")).toBe(false);
+    expect(r.utilities!.wastePower!.count).toBe(Math.ceil(flow / 60));
+    expect(r.utilities!.wastePower!.averageMWhPerDay).toBeCloseTo(11 * flow, 6);
+    expect(r.utilities!.power!.demandMWhPerDay).toBeCloseTo(r.totals.maxMWhPerDay + r.wastePath!.processing.maxMWhPerDay, 6);
+  });
+  it("выбрана: «покрывает в среднем»", () => {
+    const sel: ChainInput = { ...uranium, wastePath: { incinerator: "vanilla:incinerator_powerplant", dump: "vanilla:waste_storage_basic_big", primarySorting: false, primarySortingBio: false } };
+    const w = power(sel);
+    expect(w.selected).toBe(true);
+    expect(w.text).toMatch(/покрывает в среднем/);
+    expect(w.text).not.toContain("⌈");
+    // В итоговой карточке — строка со средней выработкой.
+    const row = vmOf(sel).connect.cards[0]!.rows.find((x) => x.id === "wastePower")!;
+    expect(row.label).toBe(ru.connectWastePower);
+    expect(row.value).toMatch(/^≈ /);
+    expect(row.hint).toBe(ru.utilWastePowerNote);
+  });
+});
+
+describe("шаг 6в: раскладка, электричество, подсказка мусорной ЭС, скважины", () => {
+  const css = readFileSync("src/styles/app.css", "utf8");
+  const sel = { ...uranium, wastePath: { incinerator: "vanilla:incinerator_powerplant", dump: "vanilla:waste_storage_basic_big", primarySorting: false, primarySortingBio: false } } as ChainInput;
+
+  it("раскладка: три колонки одной высоты (stretch), уже 1200 px — одна колонка; нет растянутой последней карточки", () => {
+    expect(css).toMatch(/\.connect-cards \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); align-items: stretch;/);
+    expect(css).toMatch(/@media \(max-width: 1199px\) \{ \.connect-cards \{ grid-template-columns: minmax\(0, 1fr\); \}/);
+    expect(css).not.toMatch(/\.connect-cards > \.connect-card \{[^}]*flex: 1/);
+  });
+  it("иконка электричества — из игры (как у МВт в таблице); у воды тоже", () => {
+    const vm = vmOf(uranium);
+    expect(vm.connect.cards[0]!.icon).toBe(vm.icons.power);
+    expect(vm.connect.cards[0]!.icon).toBeTruthy();
+    expect(vm.connect.cards[1]!.icon).toBe(vm.icons.drinking);
+  });
+  it("«Вода и стоки»: подблоки «Вода» и «Стоки»; скважины и водоочистные — строками ×N в подблоке «Вода»", () => {
+    const vm = vmOf({ targets: [{ resource: "boards", perDay: 50 }], year: 1960, quality: 0.6, recipe: {}, imports: [], excludeRaw: false, water: { treat: true, quality: 0.7 } });
+    const rows = vm.connect.cards[1]!.rows;
+    const subs = rows.filter((r) => r.sub).map((r) => [r.sub, r.id]);
+    expect(subs.map((x) => x[0])).toEqual([ru.connectSubWater, ru.connectSubSewage]);
+    expect(subs[1]![1]).toBe("sewage");
+    const wellRows = rows.filter((r) => r.id.startsWith("well:") || r.id.startsWith("treat:"));
+    expect(wellRows.length).toBeGreaterThan(0);
+    expect(rows.indexOf(wellRows.at(-1)!)).toBeLessThan(rows.findIndex((r) => r.id === "sewage"));
+    expect(wellRows.every((r) => r.icon && /^×\d+$/.test(r.count!))).toBe(true);
+  });
+  it("подсказка электричества при выбранной мусорной ЭС: средняя выработка и пояснение про партии и подстанцию; без неё — нет", () => {
+    const vm = vmOf(sel);
+    const hint = vm.connect.cards[0]!.rows[0]!.hint!;
+    expect(hint).toContain(ru.powerMinNote);
+    expect(hint).toMatch(/в среднем вырабатывает ≈/);
+    expect(hint).toContain("партиями");
+    expect(hint).toContain("подстанцию с высшим приоритетом потребления");
+    expect(vmOf(uranium).connect.cards[0]!.rows[0]!.hint).toBe(ru.powerMinNote);
+    // То же пояснение — у справочной строки раздела «Электричество».
+    expect(ru.utilWastePowerNote).toContain("партиями");
+    expect(dicts.en.utilWastePowerNote).toMatch(/batches.*substation.*highest consumption priority/);
+  });
+  it("разделы: плитки, подблоки; строки «подпись — значение» простым текстом убраны", () => {
+    const p = tab("power");
+    expect(p).toContain("util-tiles");
+    expect(p).not.toContain("util-facts");
+    const w = tab("water", vmOf({ targets: [{ resource: "boards", perDay: 50 }], year: 1960, quality: 0.6, recipe: {}, imports: [], excludeRaw: false, water: { treat: true, quality: 0.7 } }));
+    expect(w).toContain('data-block="water"');
+    expect(w).toContain('data-block="sewage"');
+    expect(w.indexOf('data-block="water"')).toBeLessThan(w.indexOf('data-block="sewage"'));
+    expect(w).toContain("util-tiles");
+  });
+  it("скважины: строки — не в таблице «Здания», а в разделе «Вода» (с выбором типа производителя); в итогах остаются", () => {
+    const input: ChainInput = { targets: [{ resource: "food", perDay: 20 }], year: 1960, quality: 0.6, recipe: {}, imports: [], excludeRaw: false };
+    const r = calculateChain(data, input);
+    const vm = toViewModel(r, data, "ru");
+    const wells = vm.buildings.filter((x) => x.well);
+    expect(wells.length).toBeGreaterThan(0);
+    expect(wells.every((x) => x.id!.includes("water_well"))).toBe(true);
+    const main = render(<BuildingsTable t={ru} vm={vm} nameMode="iconName" onProducer={noop} onResetProducer={noop} onExactRow={noop} onWater={noop} />);
+    for (const w of wells) expect(main).not.toContain(w.name);
+    expect(main).toContain("table-comm");
+    const only = render(<BuildingsTable t={ru} vm={vm} only="wells" nameMode="iconName" onProducer={noop} onResetProducer={noop} onExactRow={noop} />);
+    for (const w of wells) expect(only).toContain(w.name);
+    expect(only).not.toContain("<tfoot");
+    // Выбор типа — тот же, что в таблице (список производителей воды).
+    expect(wells[0]!.producers?.length ?? 0).toBeGreaterThan(1);
+    expect(only).not.toContain("sel-static"); // выбор типа — кнопка выбора производителя, как в таблице
+    // Итоги цепочки прежние: вода из скважин входит в число зданий «Итого».
+    expect(r.buildings[wells[0]!.id!]!.count).toBeGreaterThan(0);
+    expect(Number(String(vm.total.count).replace(/\D/g, ""))).toBeGreaterThanOrEqual(wells.reduce((s, x) => s + Number(x.count), 0));
+  });
+});
+
+const css = readFileSync("src/styles/app.css", "utf8");
+describe("правки по итогам просмотра шага 6в", () => {
+  const water: ChainInput = { targets: [{ resource: "food", perDay: 20 }], year: 1960, quality: 0.6, recipe: {}, imports: [], excludeRaw: false, water: { treat: true, quality: 0.7 } };
+  it("надписи «Что подключить» нет (остаётся aria-label блока); у карточки нет title — браузерная подсказка не мешает", () => {
+    const h = render(<Summary t={ru} vm={vmOf(uranium)} connect={{ onSection: noop }} />);
+    expect(h).not.toContain(`>${ru.connectTitle}<`);
+    expect(h).toContain(`aria-label="${ru.connectTitle}"`);
+    expect(h).not.toMatch(/class="card connect-card connect-link"[^>]*title=/);
+  });
+  it("водоочистные — с выбором станции (BuildingsTable only=\"treatment\"), тот же список производителей, что в таблице", () => {
+    const vm = vmOf(water);
+    const rows = vm.buildings.filter((r) => r.treatment);
+    expect(rows.length).toBeGreaterThan(0);
+    const h = render(<BuildingsTable t={ru} vm={vm} only="treatment" nameMode="iconName" onProducer={noop} onResetProducer={noop} onExactRow={noop} />);
+    for (const r of rows) expect(h).toContain(r.name);
+    expect(h).not.toContain("<tfoot");
+    expect(rows[0]!.producers).toBeTruthy();
+  });
+  it("«Вода и стоки»: плитки — всего воды до очистки, очищаемая, грязная; всего = очищаемая + грязная = спрос узла «Вода»", () => {
+    const r = calculateChain(data, water);
+    const n = waterNeed(r);
+    expect(n.total).toBeCloseTo(n.purified + n.dirty, 9);
+    expect(n.dirty).toBeCloseTo(r.totals.techWaterPerDay - r.purifiedWater.productionPerDay, 9);
+    expect(n.dirty).toBeGreaterThan(0);
+    expect(n.total).toBeCloseTo(r.nodes.water!.demand, 6);
+    const vm = toViewModel(r, data, "ru");
+    expect(vm.utilities!.water.need!.treated).toBe(true);
+    const h = tab("water", vm);
+    expect(h).toContain(ru.utilTileWaterNeed);
+    expect(h).toContain(ru.utilTilePurify);
+    expect(h).toContain(ru.utilTileDirty);
+  });
+  it("сводка: вместо строк «работникам» и «производству» — «Воды всего (до очистки)», разбивка в подсказке", () => {
+    const rows = vmOf(water).connect.cards[1]!.rows;
+    expect(rows.some((x) => x.id === "workers" || x.id === "technical")).toBe(false);
+    const need = rows.find((x) => x.id === "need")!;
+    expect(need.label).toBe(ru.connectWaterNeed);
+    expect(need.hint).toContain("грязная вода зданий без очистки");
+    expect(need.sub).toBe(ru.connectSubWater);
+    expect(rows.findIndex((x) => x.id === "need")).toBeLessThan(rows.findIndex((x) => x.id === "purified"));
+  });
+  it("выбор станции — в таблице (ячейка названия), отдельного списка над ней нет; без станции строка остаётся с прочерками", () => {
+    for (const sec of ["power", "water"] as const) {
+      const h = tab(sec, vmOf(water));
+      expect(h).toContain("waste-needs-table");
+      expect(h).not.toMatch(/class="field waste-pick"/);
+    }
+    const empty = vmOf({ targets: [], year: 1990, quality: 1, recipe: {}, imports: [] });
+    if (empty.utilities) expect(tab("power", empty)).toContain("waste-needs-table");
+  });
+  it("«Стоки»: плитки с иконкой стоков", () => {
+    const vm = vmOf(water);
+    const h = render(<UtilitiesTab t={ru} lang="ru" data={data} section="water" onSection={noop} view={vm.utilities!} utilityOptions={DEFAULT_UTILITY_OPTIONS} onUtilityOptions={noop} icons={{ sewage: "icons/x-sewage.webp" }} />);
+    const sew = h.slice(h.indexOf('data-block="sewage"'));
+    expect(sew.split("x-sewage.webp").length - 1).toBeGreaterThanOrEqual(3);
+  });
+  it("«Мусор»: у плитки подсказка о составе; схема — после таблицы нужд", () => {
+    const vm = vmOf(uranium);
+    const h = render(<UtilitiesTab t={ru} lang="ru" data={data} section="waste" onSection={noop} view={vm.utilities!} utilityOptions={DEFAULT_UTILITY_OPTIONS} onUtilityOptions={noop} waste={vm.waste!} path={vm.wastePath!} scheme={vm.wasteScheme!} wasteOptions={{ incinerator: "vanilla:incinerator_big", dump: "vanilla:waste_storage_basic_big", primarySorting: false, primarySortingBio: false }} onWasteOptions={noop} />);
+    expect(h).toContain("hc-trigger");
+    expect(h.indexOf("waste-needs")).toBeGreaterThan(-1);
+    expect(h.indexOf("waste-needs")).toBeLessThan(h.indexOf("waste-scheme"));
+  });
+  it("css: метка ES идёт сразу после текста названия (строчно), не отдельным блоком", () => {
+    expect(css).toMatch(/\.sel-opt-name \{ display: block;/);
+    expect(css).toMatch(/\.sel-opt-name > \.badge \{ margin-inline-start: 6px;/);
+  });
+  it("порядок каждого раздела: название → плитки → таблица с выбором", () => {
+    const idx = (h: string, x: string) => h.indexOf(x);
+    const p = tab("power");
+    expect(idx(p, "util-block-title")).toBeLessThan(idx(p, "util-tiles"));
+    expect(idx(p, "util-tiles")).toBeLessThan(idx(p, "waste-needs-table"));
+    const w = tab("water", vmOf(water));
+    const sew = w.slice(w.indexOf('data-block="sewage"'));
+    expect(sew.indexOf("util-block-title")).toBeLessThan(sew.indexOf("util-tiles"));
+    expect(sew.indexOf("util-tiles")).toBeLessThan(sew.indexOf("waste-needs-table"));
+    const wat = w.slice(w.indexOf('data-block="water"'), w.indexOf('data-block="sewage"'));
+    expect(wat.indexOf("util-block-title")).toBeLessThan(wat.indexOf("util-tiles"));
+  });
+});

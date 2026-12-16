@@ -74,7 +74,8 @@ function orDash(v: number, digits: number, lang: Lang): string {
 
 const PLURAL_KEY = { one: "buildingsOne", few: "buildingsFew", many: "buildingsMany", other: "buildingsOther" } as const;
 const LINES_KEY = { one: "linesOne", few: "linesFew", many: "linesMany", other: "linesOther" } as const;
-type PluralKeys = typeof PLURAL_KEY | typeof LINES_KEY;
+const DUMPS_KEY = { one: "dumpsOne", few: "dumpsFew", many: "dumpsMany", other: "dumpsOther" } as const;
+type PluralKeys = typeof PLURAL_KEY | typeof LINES_KEY | typeof DUMPS_KEY;
 
 /** Число со словом в нужной форме: форма — по числу так, как оно напечатано (digits знаков), Intl.PluralRules. */
 function formatCount(n: number, lang: Lang, keys: PluralKeys, digits: number): string {
@@ -83,6 +84,9 @@ function formatCount(n: number, lang: Lang, keys: PluralKeys, digits: number): s
   const key = cat === "one" || cat === "few" || cat === "many" ? keys[cat] : keys.other;
   return fill(dicts[lang][key], { n: formatNumber(n, digits, lang) });
 }
+
+/** «1 свалка», «22 свалки», «5 свалок» / «1 dump», «22 dumps». */
+export const formatDumps = (n: number, lang: Lang): string => formatCount(n, lang, DUMPS_KEY, 0);
 
 /** «1 линия», «3 линии», «5 линий» / «1 line», «2 lines». */
 export const formatLines = (n: number, lang: Lang): string => formatCount(n, lang, LINES_KEY, 0);

@@ -57,9 +57,9 @@ describe("вкладка «Мусор» в стиле «Ресурсов»", () 
     expect(html.indexOf("waste-total")).toBeLessThan(html.indexOf("livestock-group"));
   });
 
-  it("хранение скота — отдельная группа «Хранение скота · в итог не входит» в той же таблице, «до X» в колонке «Итого»", () => {
-    expect(ru.wasteLivestock).toBe("Хранение скота · в итог не входит");
-    expect(en.wasteLivestock).toBe("Livestock storage · not in the total");
+  it("хранение скота — отдельная группа «Хранение скота · при полном складе» в той же таблице, «до X» в колонке «Итого» (B12: уже в смешанном)", () => {
+    expect(ru.wasteLivestock).toBe("Хранение скота · при полном складе");
+    expect(en.wasteLivestock).toBe("Livestock storage · with a full store");
     expect(html).toContain('<tbody class="livestock-group"><tr class="res-group">');
     expect(w.livestock!.rows.map((r) => r.resource)).toEqual(["waste_bio", "fertiliser"]);
     for (const r of w.livestock!.rows) expect(html).toContain(`<td class="num">${r.text}</td>`);
@@ -189,7 +189,7 @@ describe("2.2c, итерация 5", () => {
     const { Tabs } = await import("../src/ui/components/Results");
     const html = render(
       <Tabs t={ru} tab="buildings" onTab={noop} extra={{ buildings: <span id="x-extra" /> }}>
-        {{ scheme: null, buildings: <p />, resources: null, waste: null }}
+        {{ scheme: null, buildings: <p />, resources: null, waste: null, utilities: null }}
       </Tabs>,
     );
     const list = html.slice(html.indexOf('role="tablist"'), html.indexOf('class="tabs-extra"'));
@@ -197,7 +197,7 @@ describe("2.2c, итерация 5", () => {
     expect(html).toMatch(/<div class="tabs-extra"><span id="x-extra"><\/span><\/div><\/div>/);
     const other = render(
       <Tabs t={ru} tab="waste" onTab={noop} extra={{ buildings: <span id="x-extra" /> }}>
-        {{ scheme: null, buildings: null, resources: null, waste: <p /> }}
+        {{ scheme: null, buildings: null, resources: null, waste: <p />, utilities: null }}
       </Tabs>,
     );
     expect(other).not.toContain("tabs-extra");

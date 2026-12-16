@@ -139,7 +139,7 @@ describe("вкладка «Ресурсы»", () => {
 
 describe("метка статистики у вкладки «Ресурсы»", () => {
   it("текст вместо ●/○, полная фраза — в title и для скринридера", () => {
-    const html = render(<Tabs t={ru} tab="resources" onTab={noop} statsMark={{ kind: "off", text: "Статистика на 01.01.1960 не используется" }}>{{ scheme: null, buildings: null, resources: null, waste: null }}</Tabs>);
+    const html = render(<Tabs t={ru} tab="resources" onTab={noop} statsMark={{ kind: "off", text: "Статистика на 01.01.1960 не используется" }}>{{ scheme: null, buildings: null, resources: null, waste: null, utilities: null }}</Tabs>);
     expect(html).toContain(`<span aria-hidden="true">${ru.statsChipOff}</span>`);
     expect(html).toContain('<span class="sr-only">: Статистика на 01.01.1960 не используется</span>');
     expect(html).not.toMatch(/[●○◐]/);

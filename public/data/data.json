@@ -1,6 +1,6 @@
 {
  "schemaVersion": 1,
- "generatedAt": "2026-12-10",
+ "generatedAt": "2026-12-16",
  "gameBuild": "27009475",
  "resources": {
   "alcohol": {
@@ -6447,7 +6447,8 @@
  },
  "defaultVehicle": "vanilla:service_exvacator_e10011",
  "uiIcons": {
-  "workers": "icons/resources/workers.webp"
+  "workers": "icons/resources/workers.webp",
+  "wasteSite": "icons/buildings/ui-wasteSite.webp"
  },
  "wasteModel": {
   "rateA": 0.05,
@@ -6576,17 +6577,17 @@
     "other": 0.8
    },
    "boards": {
-    "burnable": 0.9,
-    "other": 0.1
+    "burnable": 0.95,
+    "other": 0.05
    },
    "fuel": {
-    "burnable": 0.8,
-    "hazardous": 0.1,
+    "burnable": 0.7,
+    "hazardous": 0.2,
     "other": 0.1
    },
    "uf6": {
-    "hazardous": 0.7,
-    "other": 0.3
+    "hazardous": 0.8,
+    "other": 0.2
    }
   },
   "noProduction": [
@@ -6600,7 +6601,7 @@
    "cwc:woodcutting_post_big"
   ],
   "livestockStorage": {
-   "comment": "Хранение скота (здания со складом RESOURCE_TRANSPORT_LIVESTOCK: ферма — вывоз, бойня — ввоз): за сутки 0.3 % запаса → BIO, 1.5 % → fertiliser (гайд: 0.05 % и 0.25 % за такт, 6 тактов/сут; на бойне подтверждено соотношение 1:5). Максимум при полном складе; показывается отдельно, в итоги контейнеров не входит.",
+   "comment": "Хранение скота (здания со складом RESOURCE_TRANSPORT_LIVESTOCK: ферма — вывоз, бойня — ввоз): за сутки 0.3 % запаса → BIO, 1.5 % → fertiliser (гайд: 0.05 % и 0.25 % за такт, 6 тактов/сут; на бойне подтверждено соотношение 1:5). Максимум при полном складе; входит в смешанный контейнер, его итог и путь переработки (замер C6 2026-12-13, решение B12).",
    "bioPerDay": 0.003,
    "fertiliserPerDay": 0.015
   },
@@ -6625,5 +6626,477 @@
     "other": 1
    }
   }
- }
+ },
+ "wasteInfra": [
+  {
+   "id": "vanilla:waste_generalseparation",
+   "role": "sorting",
+   "names": {
+    "en": "General separation",
+    "ru": "Мусоросортировочный завод"
+   },
+   "workers": 50,
+   "processMW": 0.03,
+   "input": "waste_mixed",
+   "throughputPerDay": 50,
+   "extraction": {
+    "waste_gravel": 0.65,
+    "waste_steel": 0.87,
+    "waste_aluminium": 0.85,
+    "waste_plastic": 0.6
+   },
+   "wasteDisabled": true,
+   "icon": "icons/buildings/vanilla-waste_generalseparation.webp"
+  },
+  {
+   "id": "vanilla:waste_steelseparation",
+   "role": "partialSorting",
+   "names": {
+    "en": "Scrap separation",
+    "ru": "Завод по извлечению железного лома"
+   },
+   "workers": 15,
+   "processMW": 0.1,
+   "input": "waste",
+   "throughputPerDay": 30,
+   "extraction": {
+    "waste_steel": 0.98
+   },
+   "wasteDisabled": true,
+   "icon": "icons/buildings/vanilla-waste_steelseparation.webp"
+  },
+  {
+   "id": "vanilla:waste_aluminiumseparation",
+   "role": "partialSorting",
+   "names": {
+    "en": "Aluminum separation",
+    "ru": "Завод по извлечению алюминиевого лома"
+   },
+   "workers": 20,
+   "processMW": 0.1,
+   "input": "waste",
+   "throughputPerDay": 20,
+   "extraction": {
+    "waste_aluminium": 0.97
+   },
+   "wasteDisabled": true,
+   "icon": "icons/buildings/vanilla-waste_aluminiumseparation.webp"
+  },
+  {
+   "id": "vanilla:waste_treatment_plant_v2",
+   "role": "hazardousPlant",
+   "names": {
+    "en": "Waste treatment plant",
+    "ru": "Завод утилизации опасных отходов"
+   },
+   "workers": 50,
+   "processMW": 0.03,
+   "input": "waste_toxic",
+   "throughputPerDay": 37.5,
+   "consumables": [
+    {
+     "resource": "chemicals",
+     "perDay": 1.85
+    }
+   ],
+   "extraction": {
+    "waste_gravel": 0.65,
+    "waste_steel": 0.87,
+    "waste_aluminium": 0.85,
+    "waste_plastic": 0.9
+   },
+   "destruction": {
+    "waste_toxic": 0.1
+   },
+   "icon": "icons/buildings/vanilla-waste_treatment_plant_v2.webp"
+  },
+  {
+   "id": "vanilla:incinerator_small",
+   "role": "incinerator",
+   "names": {
+    "en": "Incinerator (small)",
+    "ru": "Малый мусоросжигательный завод"
+   },
+   "workers": 15,
+   "processMW": 0,
+   "input": "waste",
+   "throughputPerDay": 30,
+   "destruction": {
+    "waste_bio": 0.7,
+    "fertiliser": 0.3,
+    "waste_burnable": 1,
+    "waste_plastic": 0.8,
+    "waste_toxic": 0.5,
+    "waste_other": 0.8
+   },
+   "ash": true,
+   "workersWasteDisabled": true,
+   "icon": "icons/buildings/vanilla-incinerator_small.webp"
+  },
+  {
+   "id": "vanilla:incinerator_big",
+   "role": "incinerator",
+   "names": {
+    "en": "Incinerator (large)",
+    "ru": "Большой мусоросжигательный завод"
+   },
+   "workers": 25,
+   "processMW": 0,
+   "input": "waste",
+   "throughputPerDay": 58.75,
+   "destruction": {
+    "waste_bio": 0.7,
+    "fertiliser": 0.3,
+    "waste_burnable": 1,
+    "waste_plastic": 0.8,
+    "waste_toxic": 0.5,
+    "waste_other": 0.8
+   },
+   "ash": true,
+   "workersWasteDisabled": true,
+   "icon": "icons/buildings/vanilla-incinerator_big.webp"
+  },
+  {
+   "id": "vanilla:incinerator_heat",
+   "role": "incinerator",
+   "names": {
+    "en": "Incinerator - heating plant",
+    "ru": "Мусоросжигательная теплостанция"
+   },
+   "workers": 15,
+   "processMW": 0,
+   "input": "waste",
+   "throughputPerDay": 37.5,
+   "destruction": {
+    "waste_bio": 0.7,
+    "fertiliser": 0.3,
+    "waste_burnable": 1,
+    "waste_plastic": 0.8,
+    "waste_toxic": 0.5,
+    "waste_other": 0.8
+   },
+   "ash": true,
+   "workersWasteDisabled": true,
+   "icon": "icons/buildings/vanilla-incinerator_heat.webp"
+  },
+  {
+   "id": "vanilla:incinerator_powerplant",
+   "role": "incinerator",
+   "names": {
+    "en": "Incinerator - power plant",
+    "ru": "Мусоросжигательная электростанция"
+   },
+   "workers": 20,
+   "processMW": 0,
+   "input": "waste",
+   "throughputPerDay": 60,
+   "destruction": {
+    "waste_bio": 0.7,
+    "fertiliser": 0.3,
+    "waste_burnable": 1,
+    "waste_plastic": 0.8,
+    "waste_toxic": 0.5,
+    "waste_other": 0.8
+   },
+   "ash": true,
+   "workersWasteDisabled": true,
+   "icon": "icons/buildings/vanilla-incinerator_powerplant.webp"
+  },
+  {
+   "id": "dlc3:incinerator",
+   "role": "incinerator",
+   "dlc": "dlc3",
+   "names": {
+    "en": "Incinerator (small)",
+    "ru": "Малый мусоросжигательный завод"
+   },
+   "workers": 10,
+   "processMW": 0,
+   "input": "waste",
+   "throughputPerDay": 20,
+   "destruction": {
+    "waste_bio": 0.7,
+    "fertiliser": 0.3,
+    "waste_burnable": 1,
+    "waste_plastic": 0.8,
+    "waste_toxic": 0.5,
+    "waste_other": 0.8
+   },
+   "ash": true,
+   "workersWasteDisabled": true,
+   "icon": "icons/buildings/dlc3-incinerator.webp"
+  },
+  {
+   "id": "vanilla:waste_storage_basic_small",
+   "role": "dump",
+   "names": {
+    "en": "Dump (small)",
+    "ru": "Малая свалка"
+   },
+   "workers": 0,
+   "processMW": 0,
+   "ashLossPerDay": 0.16,
+   "capacity": 72,
+   "icon": "icons/buildings/vanilla-waste_storage_basic_small.webp"
+  },
+  {
+   "id": "vanilla:waste_storage_basic_big",
+   "role": "dump",
+   "names": {
+    "en": "Dump (medium)",
+    "ru": "Средняя свалка"
+   },
+   "workers": 0,
+   "processMW": 0,
+   "ashLossPerDay": 0.27,
+   "capacity": 220,
+   "icon": "icons/buildings/vanilla-waste_storage_basic_big.webp"
+  },
+  {
+   "id": "vanilla:waste_storage_crane_small",
+   "role": "dump",
+   "names": {
+    "en": "Dump with claw machine (small)",
+    "ru": "Малая свалка с грейферным краном"
+   },
+   "workers": 0,
+   "processMW": 0,
+   "ashLossPerDay": 0.27,
+   "capacity": 180,
+   "icon": "icons/buildings/vanilla-waste_storage_crane_small.webp"
+  },
+  {
+   "id": "vanilla:waste_storage_crane_big",
+   "role": "dump",
+   "names": {
+    "en": "Dump with claw machine (large)",
+    "ru": "Большая свалка с грейферным краном"
+   },
+   "workers": 0,
+   "processMW": 0,
+   "ashLossPerDay": 0.4,
+   "capacity": 360,
+   "icon": "icons/buildings/vanilla-waste_storage_crane_big.webp"
+  },
+  {
+   "id": "vanilla:waste_storage_crane_big_rail",
+   "role": "dump",
+   "names": {
+    "en": "Dump with claw machine (railway)",
+    "ru": "Свалка с грейферным краном и ж/д путями"
+   },
+   "workers": 0,
+   "processMW": 0,
+   "ashLossPerDay": 0.57,
+   "capacity": 450,
+   "icon": "icons/buildings/vanilla-waste_storage_crane_big_rail.webp"
+  }
+ ],
+ "utilityInfra": [
+  {
+   "id": "vanilla:powerplant_coal_v2",
+   "role": "power",
+   "names": {
+    "en": "Coal power plant",
+    "ru": "Тепловая электростанция"
+   },
+   "workers": 20,
+   "outputPerDay": 1400,
+   "processMW": 0,
+   "living": 1,
+   "consumables": [
+    {
+     "resource": "coal",
+     "perDay": 24
+    }
+   ],
+   "icon": "icons/buildings/vanilla-powerplant_coal_v2.webp"
+  },
+  {
+   "id": "dlc3:power_plant_coal",
+   "role": "power",
+   "dlc": "dlc3",
+   "names": {
+    "en": "Coal power plant",
+    "ru": "Тепловая электростанция"
+   },
+   "workers": 10,
+   "outputPerDay": 600,
+   "processMW": 0,
+   "living": 1,
+   "consumables": [
+    {
+     "resource": "coal",
+     "perDay": 12
+    }
+   ],
+   "icon": "icons/buildings/dlc3-power_plant_coal.webp"
+  },
+  {
+   "id": "vanilla:powerplant_gas",
+   "role": "power",
+   "names": {
+    "en": "Gas power plant",
+    "ru": "Газотурбинная электростанция"
+   },
+   "workers": 15,
+   "outputPerDay": 1050,
+   "processMW": 0,
+   "living": 1,
+   "consumables": [
+    {
+     "resource": "oil",
+     "perDay": 8.85
+    }
+   ],
+   "icon": "icons/buildings/vanilla-powerplant_gas.webp"
+  },
+  {
+   "id": "vanilla:powerplant_solar",
+   "role": "power",
+   "names": {
+    "en": "Solar power plant",
+    "ru": "Солнечная электростанция"
+   },
+   "workers": 8,
+   "outputPerDay": 560,
+   "processMW": 0,
+   "living": 1,
+   "icon": "icons/buildings/vanilla-powerplant_solar.webp"
+  },
+  {
+   "id": "vanilla:powerplant_nuclear_single",
+   "role": "power",
+   "names": {
+    "en": "Single-reactor nuclear power plant",
+    "ru": "Одноблочная атомная электростанция"
+   },
+   "workers": 40,
+   "professors": 20,
+   "outputPerDay": 4680,
+   "processMW": 0,
+   "living": 1,
+   "consumables": [
+    {
+     "resource": "nuclearfuel",
+     "perDay": 0.04
+    },
+    {
+     "resource": "water",
+     "perDay": 6.8
+    }
+   ],
+   "icon": "icons/buildings/vanilla-powerplant_nuclear_single.webp"
+  },
+  {
+   "id": "vanilla:powerplant_nuclear_double",
+   "role": "power",
+   "names": {
+    "en": "Twin-reactor nuclear power plant",
+    "ru": "Двухблочная атомная электростанция"
+   },
+   "workers": 80,
+   "professors": 40,
+   "outputPerDay": 9360,
+   "processMW": 0,
+   "living": 1,
+   "consumables": [
+    {
+     "resource": "nuclearfuel",
+     "perDay": 0.08
+    },
+    {
+     "resource": "water",
+     "perDay": 13.6
+    }
+   ],
+   "icon": "icons/buildings/vanilla-powerplant_nuclear_double.webp"
+  },
+  {
+   "id": "dlc3:power_plant_nuclear_single_reactor",
+   "role": "power",
+   "dlc": "dlc3",
+   "names": {
+    "en": "Single-reactor nuclear power plant",
+    "ru": "Одноблочная атомная электростанция"
+   },
+   "workers": 40,
+   "professors": 20,
+   "outputPerDay": 2320,
+   "processMW": 0,
+   "living": 1,
+   "consumables": [
+    {
+     "resource": "nuclearfuel",
+     "perDay": 0.02
+    },
+    {
+     "resource": "water",
+     "perDay": 3.4
+    }
+   ],
+   "icon": "icons/buildings/dlc3-power_plant_nuclear_single_reactor.webp"
+  },
+  {
+   "id": "vanilla:sewage_treatment_big",
+   "role": "sewage",
+   "names": {
+    "en": "Sewage treatment (big)",
+    "ru": "Большая очистная станция"
+   },
+   "workers": 20,
+   "outputPerDay": 440,
+   "processMW": 0.154,
+   "living": 1,
+   "maxPollutionPerDay": 220,
+   "outQuality": 0.85,
+   "consumables": [
+    {
+     "resource": "chemicals",
+     "perDay": 0.6
+    }
+   ],
+   "icon": "icons/buildings/vanilla-sewage_treatment_big.webp"
+  },
+  {
+   "id": "vanilla:sewage_treatment_small",
+   "role": "sewage",
+   "names": {
+    "en": "Sewage treatment (small)",
+    "ru": "Малая очистная станция"
+   },
+   "workers": 10,
+   "outputPerDay": 165,
+   "processMW": 0.085,
+   "living": 1,
+   "maxPollutionPerDay": 80,
+   "outQuality": 0.85,
+   "consumables": [
+    {
+     "resource": "chemicals",
+     "perDay": 0.32
+    }
+   ],
+   "icon": "icons/buildings/vanilla-sewage_treatment_small.webp"
+  },
+  {
+   "id": "vanilla:incinerator_powerplant",
+   "role": "wastePower",
+   "names": {
+    "en": "Incinerator - power plant",
+    "ru": "Мусоросжигательная электростанция"
+   },
+   "workers": 20,
+   "outputPerDay": 660,
+   "processMW": 0,
+   "living": 1,
+   "consumables": [
+    {
+     "resource": "waste",
+     "perDay": 60
+    }
+   ],
+   "icon": "icons/buildings/vanilla-incinerator_powerplant.webp"
+  }
+ ]
 }

@@ -35,7 +35,7 @@ export interface Settings {
   machines: Record<string, MachineChoice>;
   /** Производитель: ресурс → id здания; нет записи → defaultProducer. */
   recipe: Record<string, string>;
-  /** Вода: качество скважин, % (0–100). Станции очистки всегда в цепочке; их химикаты — переключатель «Исключить потребление ресурсов очистки» над таблицей. */
+  /** Вода: качество скважин, % (0–100). Станции очистки всегда в цепочке; их химикаты — переключатель «Не учитывать химикаты коммуникаций» над таблицей. */
   water: WaterSettings;
   /** Вид таблицы зданий. */
   table: TableSettings;
@@ -89,7 +89,7 @@ export const setDlc = (s: Settings, dlc: DlcId, on: boolean): Settings => ({ ...
 export const isWaterQuality = (v: number): boolean => Number.isFinite(v) && v >= 0 && v <= 100;
 
 /**
- * Настройки воды + переключатель «Исключить потребление ресурсов очистки» → вход ядра (качество 0–1).
+ * Настройки воды + переключатель «Не учитывать химикаты коммуникаций» → вход ядра (качество 0–1).
  * Водоочистные на сайте всегда в цепочке (treat); переключатель только убирает их химикаты из спроса.
  */
 export const waterOptions = (w: WaterSettings, excludeTreatmentChemicals: boolean): WaterOptions => ({

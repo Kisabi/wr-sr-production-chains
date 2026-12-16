@@ -29,8 +29,12 @@ describe("основная таблица", () => {
 describe("панель «Мусор»: хранение скота — отдельной строкой", () => {
   const meat: ChainInput = { targets: [{ resource: "meat", perDay: 0.1 }], year: 1990, quality: 1, recipe: {}, imports: ["plants"] };
 
-  it("строка есть при скоте в цепочке, в итоги контейнеров не входит; без скота строки нет", () => {
-    const w = toViewModel(calculateChain(data, meat), data, "ru").waste!;
+  it("строка есть при скоте в цепочке, «при полном складе» (уже в смешанном, B12); без скота строки нет", () => {
+    const r = calculateChain(data, meat);
+    // B12: хранение скота — часть смешанного контейнера.
+    expect(r.waste!.livestock.bio).toBeGreaterThan(0);
+    expect(r.waste!.mixedComposition.fertiliser).toBeGreaterThanOrEqual(r.waste!.livestock.fertiliser);
+    const w = toViewModel(r, data, "ru").waste!;
     expect(w.livestock).toBeDefined();
     expect(w.livestock!.bioName).toBe("Биологические отходы");
     const html = render(<WasteTab t={ru} w={w} />);
@@ -79,16 +83,17 @@ describe("панель «Мусор»: составы по контейнера�
     expect(html).toContain("0,84 т/день");
   });
 
-  it("карточки контейнеров — в сводке (после стоков, перед «Зданий»), без «от работников»; в панели карточек нет", () => {
+  it("строки контейнеров — в блоке «Что подключить» (после стоков), без «от работников»; в панели карточек нет", () => {
     const sum = render(<Summary t={ru} vm={vm} />);
     expect(sum).not.toContain("от работников");
     const at = (x: string) => sum.indexOf(x);
-    expect(at(ru.summarySewage)).toBeLessThan(at("Смешанные отходы"));
+    expect(at(ru.connectSewage)).toBeLessThan(at("Смешанные отходы"));
     expect(at("Смешанные отходы")).toBeLessThan(at("Опасные отходы"));
-    expect(sum.split('class="summary-row"').length - 1).toBe(2);
-    expect(render(<WasteTab t={ru} w={w} />)).not.toContain("waste-card");
+    expect(sum.split('class="summary-row').length - 1).toBe(1); // верхний ряд; карточки блока — сеткой (шаг 6в)
+    expect(sum.split('class="card connect-card').length - 1).toBe(3);
+    expect(render(<WasteTab t={ru} w={w} />)).not.toContain("connect-card");
     const { wasteModel: _m, ...bare } = data;
-    expect(render(<Summary t={ru} vm={toViewModel(calculateChain(bare, uranium), bare, "ru")} />)).not.toContain("waste-card");
+    expect(render(<Summary t={ru} vm={toViewModel(calculateChain(bare, uranium), bare, "ru")} />)).not.toContain('data-connect="waste"');
   });
 
   it("итоги смешанных и опасных — только в карточках сводки, во вкладке «Мусор» их нет (дубль убран, 2.2c)", () => {
@@ -123,10 +128,10 @@ describe("панель «Мусор»: составы по контейнера�
   });
 
   it("«Как считается»: карточки и баки, максимум, мусор работников, хранение скота отдельно, моды — оценка (en и ru)", () => {
-    for (const re of [/карточк/, /баков/, /максимум при полном выпуске/, /работников — максимум/, /Хранение скота/, /не входит/, /моделей? модов|модов — оценка/i]) expect(ru.howWaste).toMatch(re);
+    for (const re of [/карточк/, /баков/, /максимум при полном выпуске/, /работников — максимум/, /Хранение скота/, /при полном складе/, /моделей? модов|модов — оценка/i]) expect(ru.howWaste).toMatch(re);
     expect(ru.howWaste).toMatch(/0,25 т/);
     expect(dicts.en.howWaste).toMatch(/0\.25 t/);
-    for (const re of [/building cards/, /containers/, /maximum at full output/, /Workers' waste is a maximum/, /Livestock storage/, /not part of these totals/, /Mods are an estimate/]) expect(dicts.en.howWaste).toMatch(re);
+    for (const re of [/building cards/, /containers/, /maximum at full output/, /Workers' waste is a maximum/, /Livestock storage/, /full store/, /Mods are an estimate/]) expect(dicts.en.howWaste).toMatch(re);
   });
 
   it("вкладка «table» из прежнего хранилища читается как «Здания»; список предупреждений запоминается", () => {

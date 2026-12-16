@@ -57,6 +57,14 @@ const KNOWN_KEYS = new Set<string>([
   "WATERSEWAGE_DISABLE",
   "HORSE_WORKPLACE",
   "WASTE_PRODUCTION_DISABLE",
+  // Путь переработки мусора (core/wasteInfra.ts): остаются в raw, читаются там.
+  "WASTE_EXTRACTION",
+  "WASTE_CONSUMPTION",
+  "WASTE_CONSUMPTION_RATIO",
+  "WASTE_PRODUCTION_ASH",
+  "TREATMENT_CONSUMPTION",
+  "WASTE_DISABLE",
+  "WASTE_WORKERS_DISABLE",
   ...Object.keys(WORKER_FACTORS),
   ...Object.keys(LOADING_FIELDS),
 ]);
@@ -137,6 +145,8 @@ export function buildBuilding(tokens: Token[], source: BuildingSource): Building
   const water: BuildingWater = {};
   let horseToken = false;
   let wasteProductionDisabled = false;
+  let wasteDisabled = false;
+  let workersWasteDisabled = false;
   const vehicleFlows: NonNullable<Building["vehicleFlows"]> = {};
 
   for (const t of tokens) {
@@ -216,6 +226,15 @@ export function buildBuilding(tokens: Token[], source: BuildingSource): Building
       case "WASTE_PRODUCTION_DISABLE":
         wasteProductionDisabled = true;
         continue;
+      // B11: флаги мусора; остаются и в raw — их читает core/wasteInfra.ts.
+      case "WASTE_DISABLE":
+        wasteDisabled = true;
+        toRaw(t);
+        continue;
+      case "WASTE_WORKERS_DISABLE":
+        workersWasteDisabled = true;
+        toRaw(t);
+        continue;
     }
 
     if (k in WORKER_FACTORS) {
@@ -280,6 +299,8 @@ export function buildBuilding(tokens: Token[], source: BuildingSource): Building
     ...(workingNeeded !== undefined && { vehicles: { workingNeeded } }),
     ...(storage.length > 0 && { storage }),
     ...(wasteProductionDisabled && { wasteProductionDisabled: true as const }),
+    ...(wasteDisabled && { wasteDisabled: true as const }),
+    ...(workersWasteDisabled && { workersWasteDisabled: true as const }),
     ...(Object.keys(vehicleFlows).length > 0 && {
       vehicleFlows: {
         ...(vehicleFlows.consumption !== undefined && { consumption: vehicleFlows.consumption }),

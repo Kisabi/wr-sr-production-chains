@@ -1,7 +1,7 @@
 // Колонки, упорядочивание и подсчёт пересечений схемы (ui/sankey.ts), размеры раскладки и подписей (ui/sankeyLayout.ts).
 import { describe, expect, it } from "vitest";
 import { countCrossings, orderColumns, rankPositions, schemeColumns, type SankeyLink, type SankeyModel, type SankeyNode } from "../src/ui/sankey";
-import { labelLimits, layoutSankey, LABEL_GAP, LAST_LABEL_MAX, MIN_SCHEME_HEIGHT, NARROW_COLUMN, NODE_SIZES, NODE_WIDTH, WIDTH_EXPONENT } from "../src/ui/sankeyLayout";
+import { labelLimits, layoutSankey, LABEL_GAP, LAST_LABEL_MAX, linkWeight, MIN_LINK_PX, MIN_SCHEME_HEIGHT, MIN_WIDTH_SHARE, NARROW_COLUMN, NODE_SIZES, NODE_WIDTH, WIDTH_EXPONENT } from "../src/ui/sankeyLayout";
 import { fitText, textWidth } from "../src/ui/textWidth";
 
 const layerMap = (cols: string[][]) => new Map(cols.flatMap((c, i) => c.map((id) => [id, i] as const)));
@@ -175,15 +175,28 @@ describe("подписи последней колонки справа: мес�
 });
 
 describe("толщина лент сжата", () => {
-  it("лента в 100 раз больше — шире в 10 раз (поток^0,5)", () => {
-    expect(WIDTH_EXPONENT).toBe(0.5);
+  it("лента в 1000 раз больше — шире примерно в 10 раз (степень 0,33), тонкие не исчезают", () => {
+    expect(WIDTH_EXPONENT).toBe(0.33);
     const m = model(
       [node("raw:a", "raw"), node("raw:b", "raw"), node("b1", "building"), node("t", "target", 0)],
-      [link("raw:a", "b1", 100), link("raw:b", "b1", 1), link("b1", "t", 101)],
+      [link("raw:a", "b1", 1000), link("raw:b", "b1", 1), link("b1", "t", 1001)],
     );
     const l = layoutSankey(m, 1000, 600);
     const w = (s: string) => l.links.find((x) => x.source === s)!.width;
-    expect(w("raw:a") / w("raw:b")).toBeCloseTo(10, 6);
+    expect(w("raw:a") / w("raw:b")).toBeGreaterThan(5);
+    expect(w("raw:a") / w("raw:b")).toBeLessThan(11);
+    for (const x of l.links) expect(x.width).toBeGreaterThanOrEqual(MIN_LINK_PX);
+  });
+
+  it("linkWeight: монотонна, ниже минимума от самой толстой ленты не опускается", () => {
+    const max = 1000;
+    const flows = [0, 0.001, 0.01, 0.1, 1, 10, 100, 1000];
+    const ws = flows.map((f) => linkWeight(f, max));
+    for (let i = 1; i < ws.length; i++) expect(ws[i]!).toBeGreaterThanOrEqual(ws[i - 1]!);
+    const floor = MIN_WIDTH_SHARE * Math.pow(max, WIDTH_EXPONENT);
+    expect(ws[0]).toBeCloseTo(floor, 9);
+    for (const w of ws) expect(w).toBeGreaterThanOrEqual(floor - 1e-12);
+    expect(ws[ws.length - 1]).toBeCloseTo(Math.pow(max, WIDTH_EXPONENT), 9);
   });
 });
 

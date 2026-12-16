@@ -50,6 +50,8 @@ function result(buildings: Record<string, ChainBuildingTotals>): ChainResult {
     autoProducers: {},
     skippedConsumption: [],
     waste: null,
+    wastePath: null,
+    utilities: null,
   };
 }
 

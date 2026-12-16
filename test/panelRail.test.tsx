@@ -109,8 +109,8 @@ describe("«!»: химикаты очистки не учтены (S-35)", () =
 
   it("содержимое карточки: строка 1 — текст, строка 2 — иконка химикатов и т/день", () => {
     const html = render(<SkipCardView info={vm.skippedChemicals!} />);
-    expect(html.indexOf(ru.skippedWarn)).toBeGreaterThan(-1);
-    expect(html.indexOf(ru.skippedWarn)).toBeLessThan(html.indexOf("<img"));
+    expect(html.indexOf(ru.skippedWarnButton)).toBeGreaterThan(-1);
+    expect(html.indexOf(ru.skippedWarnButton)).toBeLessThan(html.indexOf("<img"));
     expect(html).toContain("chemicals.webp");
     expect(html).toContain("Химикаты");
     expect(html).toMatch(/т\/день/);
@@ -121,10 +121,10 @@ describe("«!»: химикаты очистки не учтены (S-35)", () =
     expect(html).not.toContain("badge-warn");
   });
 
-  it("в таблице «!» — только у строк станций", () => {
+  it("в таблице «Здания» «!» нет: станции водоподготовки вынесены в «Коммуникации» (шаг 6б)", () => {
     const html = render(<BuildingsTable t={ru} vm={vm} nameMode="iconName" onProducer={noop} onResetProducer={noop} onExactRow={noop} />);
     const marks = (html.match(/badge badge-warn/g) ?? []).length;
-    expect(marks).toBe(vm.buildings.filter((r) => r.treatment).length);
-    expect(marks).toBeGreaterThan(0);
+    expect(vm.buildings.some((r) => r.treatment)).toBe(true);
+    expect(marks).toBe(0);
   });
 });

@@ -2,6 +2,7 @@
 import {
   buildingDlc,
   buildingFlows,
+  CHEMICALS,
   buildingPower,
   dlcEnabled,
   DRINKING_WATER,
@@ -40,6 +41,10 @@ import {
   type WasteShareKey,
 } from "../core";
 import { dicts, fill, type Dict, type DictKey, type Lang } from "../i18n";
+import { connectView, type ConnectView } from "./connectView";
+import { utilitiesView, type UtilitiesView } from "./utilityView";
+import { wastePathView, type WastePathView } from "./wastePathView";
+import { wasteSchemeModel, type WasteSchemeModel } from "./wasteScheme";
 import { DASH, formatBuildings, formatInt, formatMW, formatMWh, formatNumber, formatPercent, formatTons, formatTonsCompact, formatWasteTons, formatWastePercent, formatWater, formatWaterOrDash } from "./format";
 import { buildingLabels, dlcName, type Dlc, isSelectable, perDayUnit, resourceName, shortUnit, vehicleName } from "./names";
 import type { ResourceModes } from "./targets";
@@ -121,6 +126,8 @@ export interface BuildingRow {
   level?: number;
   /** Водоочистное здание: строки таких зданий идут последними в таблице. */
   treatment?: boolean;
+  /** Водозаборная скважина (шаг 6в): строки скважин — в «Коммуникации → Вода и стоки», не в таблице «Здания»; в итоги входят. */
+  well?: boolean;
   /** Химикаты станции не учтены в цепочке (S-35); учтены — нет поля. */
   skipped?: SkipInfo;
   /** Залежи шахты: «2 × 80 % · 1 × 40 % · +1 × 60 %» мелкой строкой под названием; нет залежей — нет поля. */
@@ -203,7 +210,7 @@ export interface WasteView {
   rows: WasteRow[];
   /** Строка «Итого»: полоса итога — части смешанных и опасных, вместе 100 %. */
   total: { count: string; mixed: string; hazardous: string; total: string; bar: WasteBar };
-  /** От хранения скота (максимум при полном складе, в итоги не входит); нет скота в цепочке — нет поля. */
+  /** От хранения скота (максимум при полном складе; уже входит в смешанный и итог, B12); нет скота в цепочке — нет поля. */
   livestock?: { bio: string; bioName: string; bioIcon?: string; fertiliser: string; fertiliserName: string; fertiliserIcon?: string; rows: LivestockRow[] };
 }
 
@@ -508,6 +515,14 @@ export interface ViewModel {
   skippedChemicals?: SkipInfo;
   /** Мусор цепочки (только показ); нет модели мусора в данных — нет поля. */
   waste?: WasteView;
+  /** Путь переработки мусора и нужды переработки (вкладка «Утилизация»); нет мусора или данных пути — нет поля. */
+  wastePath?: WastePathView;
+  /** Схема пути мусора (вкладка «Утилизация», шаг 3б): узлы и ленты в формате схемы ресурсов; есть вместе с wastePath. */
+  wasteScheme?: WasteSchemeModel;
+  /** Сводка «Что подключить» (шаг 4): электричество, вода и стоки, мусор. */
+  connect: ConnectView;
+  /** Разделы «Электричество» и «Вода и стоки» вкладки «Коммуникации» (шаг 6б); нет utilityInfra в данных — нет поля. */
+  utilities?: UtilitiesView;
 }
 
 /** Итог электричества — всегда нижняя граница (погрузка, освещение и прочее в игре сверху; S-46). */
@@ -545,6 +560,7 @@ const WARNING_KEY: Record<string, DictKey> = {
   defaultVehicleMissing: "warnDefaultVehicleMissing",
   lowWaterQuality: "warnLowWaterQuality",
   waterNotConverged: "warnWaterNotConverged",
+  chemicalsNotConverged: "warnChemicalsNotConverged",
   treatmentNotNeeded: "warnTreatmentNotNeeded",
   dlcRequired: "warnDlcRequired",
   coversCycle: "warnCoversCycle",
@@ -865,6 +881,7 @@ export function toViewModel(result: ChainResult, data: GameData, lang: Lang, opt
       ...(producers ? { producers } : {}),
       level: levels[id]?.level ?? 0,
       ...(b && isWaterTreatment(b) ? { treatment: true } : {}),
+      ...(b?.typeToken === "TYPE_MINE_WATER" ? { well: true } : {}),
       ...(skipped ? { skipped } : {}),
       ...(dep ? { deposits: depositBreakdown(dep, lang) } : {}),
       ...(card ? { card: skipped ? { ...card, skipped } : card } : {}),
@@ -945,7 +962,12 @@ ${t.rawPowerNote}` : t.rawPowerNote });
   // «Ресурсы» — причина ввоза «нет производителя в игре» как справка.
 
   const water = waterLines(result, data, lang);
+  const purified = purifiedCard(result, lang);
+  const wasteV = result.waste ? wasteView(result, buildings, total.count, data, lang) : undefined;
+  const pathV = result.waste && result.wastePath && result.waste.mixed + result.waste.hazardous > 0 ? wastePathView(result.wastePath, data, lang) : undefined;
   return {
+    ...(utilitiesView(result, data, lang, buildings) ? { utilities: utilitiesView(result, data, lang, buildings)! } : {}),
+    connect: connectView({ result, data, lang, total, purified, buildings, waterItems: water, ...(wasteV ? { waste: wasteV } : {}), ...(pathV ? { wastePath: pathV } : {}) }),
     buildings,
     total,
     icons: {
@@ -979,9 +1001,11 @@ ${t.rawPowerNote}` : t.rawPowerNote });
     warnings: warningItems.map((w) => w.text),
     warningItems,
     water: { lines: water.map((l) => l.text), items: water },
-    purified: purifiedCard(result, lang),
-    ...(result.skippedConsumption.length > 0 ? { skippedChemicals: skippedInfo(result.skippedConsumption, data, lang) } : {}),
-    ...(result.waste ? { waste: wasteView(result, buildings, total.count, data, lang) } : {}),
+    purified,
+    ...(skippedChemicalsInfo(result, data, lang) ? { skippedChemicals: skippedChemicalsInfo(result, data, lang)! } : {}),
+    ...(wasteV ? { waste: wasteV } : {}),
+    // Путь переработки — только если в цепочке есть мусор (вкладка «Утилизация»).
+    ...(pathV && result.wastePath && result.waste ? { wastePath: pathV, wasteScheme: wasteSchemeModel(result.wastePath, result.waste) } : {}),
   };
 }
 
@@ -1210,6 +1234,32 @@ function wasteView(result: ChainResult, buildings: readonly BuildingRow[], count
 export const visibleWasteRows = (rows: readonly WasteRow[], showAll: boolean): WasteRow[] => (showAll ? [...rows] : rows.filter((r) => r.totalValue > 0));
 
 /** Карточка «!»: «Химикаты очистки не учтены в цепочке» и под ней ресурс с количеством в день (3 знака при < 1). */
+/**
+ * «!» у кнопки химикатов: каждое потребление отдельной строкой с подписью источника — водоочистные станции (skippedConsumption)
+ * и завод утилизации опасных отходов (wastePath.processing, пока кнопка включена: показано в «Нуждах переработки», в спрос не входит),
+ * очистные стоков из сводки «Что подключить» (utilities.sewage: химикаты не в спросе).
+ */
+function skippedChemicalsInfo(result: ChainResult, data: GameData, lang: Lang): SkipInfo | undefined {
+  const t = dicts[lang];
+  const rows: { resource: string; perDay: number; source: string }[] = [];
+  for (const r of result.skippedConsumption) rows.push({ ...r, source: t.skippedSourceWater });
+  const proc = result.wastePath?.processing;
+  if (proc?.consumablesSkipped) for (const c of proc.consumables) rows.push({ ...c, source: t.skippedSourceWaste });
+  // Химикаты очистных стоков (шаг 6): кнопка включена — не в спросе, строкой у «!».
+  const sw = result.utilities?.sewage;
+  if (sw?.chemicalsSkipped && sw.chemicalsPerDay > 0) rows.push({ resource: CHEMICALS, perDay: sw.chemicalsPerDay, source: t.skippedSourceSewage });
+  const flows = rows
+    .filter((r) => r.perDay > 0)
+    .map((r): CardFlow => ({
+      resource: r.resource,
+      name: r.source,
+      icon: data.resources[r.resource]?.icon,
+      text: `${formatNumber(r.perDay, r.perDay < 1 ? 3 : 2, lang)} ${perDayUnit(data, r.resource, lang)}`,
+    }));
+  if (flows.length === 0) return undefined;
+  return { text: t.skippedWarnButton, flows, label: `${t.skippedWarnButton}: ${flows.map((f) => `${f.name} ${f.text}`).join(", ")}` };
+}
+
 function skippedInfo(skipped: readonly ResourcePerDay[] | undefined, data: GameData, lang: Lang): SkipInfo | undefined {
   const list = (skipped ?? []).filter((r) => r.perDay > 0);
   if (list.length === 0) return undefined;

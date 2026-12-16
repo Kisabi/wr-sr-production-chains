@@ -1,4 +1,5 @@
 // Вкладка «Схема»: Sankey всей цепочки. Модель — ui/sankey.ts, раскладка — ui/sankeyLayout.ts (d3-sankey), отрисовка — здесь.
+import type { ComponentChildren } from "preact";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { ChainResult, GameData } from "../../core";
 import { fill, type Dict, type Lang } from "../../i18n";
@@ -6,7 +7,7 @@ import { formatBuildings, formatPercent, formatSignificant, formatTons } from ".
 import { badgeTexts, buildingLabels, perDayUnit, resourceName, type BuildingLabel } from "../names";
 import { resourceGroups, type ResourceGroup } from "../resourceGroups";
 import { connected, sankeyModel, type SankeyModel } from "../sankey";
-import { LABEL_GAP, labelLimits, layoutSankey, MIN_SCHEME_HEIGHT, NARROW_WIDTH, NODE_WIDTH, type LabelNode, type LaidLink, type LaidNode } from "../sankeyLayout";
+import { LABEL_GAP, labelLimits, layoutSankey, MIN_SCHEME_HEIGHT, NARROW_WIDTH, NODE_WIDTH, type LabelNode, type LaidLink, type LaidNode, type SankeyLayout } from "../sankeyLayout";
 import { fitText, textWidth, wrapText } from "../textWidth";
 import type { BuildingNameMode } from "../settings";
 import type { VehicleCard } from "../vehicleCard";
@@ -43,9 +44,6 @@ interface Ctx {
   nameMode: BuildingNameMode;
   /** Схема развёрнута: загрузка — строкой под названием (иначе только в карточке). */
   expanded: boolean;
-  /** Высота viewBox, px: подписи не выходят за неё. */
-  height: number;
-  nodeById: Map<string, LaidNode>;
   /** Ресурсы, у которых весь спрос покрыт запасом (узел isStock): подпись «своё, ветка не строится». */
   branchOff: ReadonlySet<string>;
   /** Цели-техника: модель → название, иконка, «30 шт/мес», подпись ленты. */
@@ -102,10 +100,14 @@ function iconOf(c: Ctx, n: LaidNode): string | undefined {
  */
 export interface NodeLines {
   head?: string;
+  /** Строка-ссылка под подписью (SchemeAdapter.nodeAction): «по зданиям →». */
+  action?: string;
   name: string;
   sub?: string;
   /** Мелкая строка, если sub не помещается: только значение (вид источника — в карточке). */
   subShort?: string;
+  /** Ещё мелкие строки под sub (узел свалки: «в год», «чтобы не заполнялись»). */
+  more?: string[];
   badges?: { recycling: boolean; dlc?: string };
 }
 
@@ -162,13 +164,14 @@ export function labelWidth(lines: NodeLines): number {
     lines.head ? textWidth(lines.head, FONT_STRONG, true) : 0,
     textWidth(lines.name, FONT_MAIN) + textWidth(badgeText(lines.badges), FONT_SUB),
     lines.sub ? textWidth(lines.sub, FONT_SUB) : 0,
+    ...(lines.more ?? []).map((m) => textWidth(m, FONT_SUB)),
   );
 }
 
 /** Строка готовой подписи: текст, класс (strong — значение цели, main — название, sub — мелкая), метки, ширина. */
 export interface LabelLine {
   text: string;
-  kind: "strong" | "main" | "sub";
+  kind: "strong" | "main" | "sub" | "action";
   badges?: NodeLines["badges"];
   width: number;
 }
@@ -183,9 +186,13 @@ export interface FittedLabel {
   nameTruncated: boolean;
 }
 
-const LINE_SIZE = { strong: FONT_STRONG, main: FONT_MAIN, sub: FONT_SUB } as const;
+const LINE_SIZE = { strong: FONT_STRONG, main: FONT_MAIN, sub: FONT_SUB, action: FONT_SUB } as const;
 /** Высота строки — 1,3 кегля. */
-export const lineHeight = (kind: LabelLine["kind"]) => Math.round(LINE_SIZE[kind] * 1.3 * 10) / 10;
+export const lineHeight = (kind: LabelLine["kind"]) => (kind === "action" ? ACTION_HEIGHT : Math.round(LINE_SIZE[kind] * 1.3 * 10) / 10);
+/** Кнопка в подписи узла («по зданиям →»): высота строки, поля текста по бокам и зазор над ней, px. */
+const ACTION_HEIGHT = 24;
+const ACTION_PAD = 7;
+const ACTION_BTN_H = 20;
 
 /**
  * Подпись шириной не больше max px: значение цели и мелкая строка — одной строкой (многоточие), название — перенос
@@ -222,6 +229,13 @@ export function fitLabel(src: NodeLines, max: number): FittedLabel {
       one(src.subShort, "sub");
     } else one(src.sub, "sub");
   }
+  for (const m of src.more ?? []) one(m, "sub");
+  if (src.action) {
+    // Кнопка: текст с полями ACTION_PAD по бокам.
+    const fit = fitText(src.action, Math.max(0, max - 2 * ACTION_PAD), FONT_SUB);
+    if (fit !== src.action) truncated = true;
+    if (fit) lines.push({ text: fit, kind: "action", width: textWidth(fit, FONT_SUB) + 2 * ACTION_PAD });
+  }
   return {
     lines,
     width: Math.max(0, ...lines.map((l) => l.width)),
@@ -257,11 +271,6 @@ export function pillBox(iconX: number, iconY: number, icon: number, textW: numbe
   return { x: iconR + dx - w, y: iconB + dy - h, w, h };
 }
 
-function SvgIcon({ href, x, y, size }: { href?: string; x: number; y: number; size: number }) {
-  if (!href) return <rect class="scheme-icon-ph" x={x} y={y} width={size} height={size} rx={4} />;
-  return <image href={import.meta.env.BASE_URL + href} x={x} y={y} width={size} height={size} />;
-}
-
 /** Карточка узла, кроме здания: иконка, название, значение. */
 function NodeCard({ c, n }: { c: Ctx; n: LaidNode }) {
   const href = iconOf(c, n);
@@ -278,25 +287,65 @@ function NodeCard({ c, n }: { c: Ctx; n: LaidNode }) {
   );
 }
 
-function SchemeNode(props: { c: Ctx; n: LaidNode; lines: NodeLines; maxLabel: number; icon: number; dim: boolean; selected: boolean; onSelect: (id: string) => void }) {
+const round1 = (v: number) => Math.round(v * 10) / 10;
+
+// --- Общая отрисовка схемы (схема ресурсов и схема пути мусора, 2.4.0 шаг 3б) ----------------------------------
+
+/**
+ * Чем схема отличается от схемы: названия, иконки, подписи и карточки узлов, цвет и карточка лент.
+ * Раскладка (ui/sankeyLayout.ts), выделение по щелчку, Esc, «Развернуть», подписи и «×N» — общие (SankeyView).
+ */
+export interface SchemeAdapter {
+  /** Полное название узла: aria-label, <title> при укороченной подписи, маршрут ленты. */
+  name: (n: LaidNode) => string;
+  icon: (n: LaidNode) => string | undefined;
+  /** Подпись узла; expanded — схема развёрнута. */
+  lines: (n: LabelNode, expanded: boolean) => NodeLines;
+  /** Карточка узла при наведении. */
+  card: (n: LaidNode) => ComponentChildren;
+  /** Значок «×N» на иконке; нет — без значка. */
+  pill?: (n: LaidNode) => string | undefined;
+  /** Класс цвета ленты: `flow-raw`, `flow-water`, `flow-waste-mixed`… */
+  linkClass: (l: LaidLink) => string;
+  /** Название ленты (ресурс, модель) и значение с единицей — карточка ленты и список для скринридера. */
+  linkName: (l: LaidLink) => string;
+  linkValue: (l: LaidLink) => string;
+  linkIcon: (l: LaidLink) => string | undefined;
+  /** Дополнительные строки карточки ленты (между значением и маршрутом). */
+  linkExtra?: (l: LaidLink) => ComponentChildren;
+  /** Действие в подписи узла (строка-ссылка под подписью): «по зданиям →». */
+  nodeAction?: (n: LaidNode) => { text: string; onClick: () => void } | undefined;
+}
+
+interface ChartCtx {
+  a: SchemeAdapter;
+  /** Высота viewBox, px: подписи не выходят за неё. */
+  height: number;
+  nodeById: Map<string, LaidNode>;
+}
+
+function SvgIcon({ href, x, y, size }: { href?: string; x: number; y: number; size: number }) {
+  if (!href) return <rect class="scheme-icon-ph" x={x} y={y} width={size} height={size} rx={4} />;
+  return <image href={import.meta.env.BASE_URL + href} x={x} y={y} width={size} height={size} />;
+}
+
+function ChartNode(props: { c: ChartCtx; n: LaidNode; lines: NodeLines; maxLabel: number; icon: number; dim: boolean; selected: boolean; onSelect: (id: string) => void }) {
   const { c, n, icon, dim, selected, onSelect } = props;
-  const card = n.kind === "building" ? c.cards[n.buildingId!] : undefined;
-  const load = n.kind === "building" ? loadText(c, n.load) : undefined;
-  const vcard = n.model !== undefined ? c.vehicleCard?.(n.model) : undefined;
-  const hc = useHoverCard(() => (card ? <BuildingCardView t={c.t} c={card} load={load} /> : vcard ? <VehicleCardView t={c.t} c={vcard} /> : <NodeCard c={c} n={n} />));
-  const label = fitLabel(props.lines, props.maxLabel);
+  const hc = useHoverCard(() => c.a.card(n));
+  const action = c.a.nodeAction?.(n);
+  const label = fitLabel(action ? { ...props.lines, action: action.text } : props.lines, props.maxLabel);
   const h = n.by1 - n.by0;
   const cx = n.x0 + NODE_WIDTH / 2;
   const cy = (n.by0 + n.by1) / 2;
   const tx = n.x1 + LABEL_GAP;
   // Подпись — по центру узла по вертикали, но с подложкой внутри viewBox.
   const top = Math.min(Math.max(cy - label.height / 2, LABEL_PAD), c.height - LABEL_PAD - label.height);
-  const name = nodeName(c, n);
+  const name = c.a.name(n);
   const cls = ["scheme-node", `node-${n.kind}`, n.cycle ? "node-cycle" : "", dim ? "dim" : "", selected ? "selected" : ""].filter(Boolean).join(" ");
   const { ref, ...handlers } = hc.trigger;
   const ix = cx - icon / 2;
   const iy = cy - icon / 2;
-  const pillText = n.kind === "building" ? `×${n.built ?? 0}` : undefined;
+  const pillText = c.a.pill?.(n);
   const pill = pillText ? pillBox(ix, iy, icon, textWidth(pillText, PILL_FONT), n.x1) : undefined;
   let y = top;
   return (
@@ -322,7 +371,7 @@ function SchemeNode(props: { c: Ctx; n: LaidNode; lines: NodeLines; maxLabel: nu
       >
         {(label.truncated || label.lines.length === 0) && <title>{name}</title>}
         <rect class="scheme-block" x={n.x0} y={n.by0} width={NODE_WIDTH} height={h} rx={6} />
-        <SvgIcon href={iconOf(c, n)} x={ix} y={iy} size={icon} />
+        <SvgIcon href={c.a.icon(n)} x={ix} y={iy} size={icon} />
         {pill && (
           <g class="scheme-pill" aria-hidden="true">
             <rect x={pill.x} y={pill.y} width={pill.w} height={pill.h} rx={pill.h / 2} />
@@ -344,6 +393,7 @@ function SchemeNode(props: { c: Ctx; n: LaidNode; lines: NodeLines; maxLabel: nu
                 const lh = lineHeight(l.kind);
                 const ty = round1(y + lh / 2);
                 y += lh;
+                if (l.kind === "action") return null;
                 return (
                   <tspan key={i} x={tx} y={ty} dy="0.35em" class={l.kind === "main" ? undefined : l.kind === "sub" ? "scheme-sub" : "strong"}>
                     {l.text}
@@ -353,6 +403,32 @@ function SchemeNode(props: { c: Ctx; n: LaidNode; lines: NodeLines; maxLabel: nu
                 );
               })}
             </text>
+            {action && (() => {
+              const idx = label.lines.findIndex((l) => l.kind === "action");
+              if (idx < 0) return null;
+              const al = label.lines[idx]!;
+              const by = round1(top + label.lines.slice(0, idx).reduce((s, l) => s + lineHeight(l.kind), 0) + (ACTION_HEIGHT - ACTION_BTN_H) / 2 + 2);
+              const run = (e: Event) => {
+                e.preventDefault();
+                e.stopPropagation();
+                action.onClick();
+              };
+              return (
+                <g
+                  class="scheme-action"
+                  role="button"
+                  tabIndex={0}
+                  onClick={run}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") run(e);
+                    else e.stopPropagation();
+                  }}
+                >
+                  <rect x={tx} y={by} width={round1(al.width)} height={ACTION_BTN_H} rx={5} />
+                  <text x={round1(tx + ACTION_PAD)} y={round1(by + ACTION_BTN_H / 2)} dy="0.35em">{al.text}</text>
+                </g>
+              );
+            })()}
           </>
         )}
       </g>
@@ -361,30 +437,20 @@ function SchemeNode(props: { c: Ctx; n: LaidNode; lines: NodeLines; maxLabel: nu
   );
 }
 
-const round1 = (v: number) => Math.round(v * 10) / 10;
-
-/** Значение ленты: у ленты «линия → техника» — «≈ 0,99 шт/сут (30 шт/мес)», у остальных — поток с единицей. */
-function linkValue(c: Pick<Ctx, "t" | "lang" | "data" | "vehicles">, l: Pick<LaidLink, "resource" | "perDay" | "vehicle">): string {
-  if (l.vehicle) return c.vehicles?.get(l.vehicle.model)?.linkText ?? valueText(c, l.resource, l.perDay);
-  return valueText(c, l.resource, l.perDay);
-}
-
-function SchemeLink({ c, l, flow, dim, on }: { c: Ctx; l: LaidLink; flow: FlowClass; dim: boolean; on: boolean }) {
+function ChartLink({ c, l, dim, on }: { c: ChartCtx; l: LaidLink; dim: boolean; on: boolean }) {
   const from = c.nodeById.get(l.source);
   const to = c.nodeById.get(l.target);
-  const v = l.vehicle ? c.vehicles?.get(l.vehicle.model) : undefined;
-  const name = l.vehicle ? (v?.name ?? l.vehicle.model) : resourceName(c.data, l.resource, c.lang);
-  const icon = l.vehicle ? v?.icon : c.data.resources[l.resource]?.icon;
-  const route = `${from ? nodeName(c, from) : l.source} → ${to ? nodeName(c, to) : l.target}`;
+  const icon = c.a.linkIcon(l);
+  const route = `${from ? c.a.name(from) : l.source} → ${to ? c.a.name(to) : l.target}`;
   const hc = useHoverCard(
     () => (
       <div class="hcard-body">
         <div class="hcard-head">
           {icon && <img class="icon" src={import.meta.env.BASE_URL + icon} width={32} height={32} alt="" />}
-          <strong>{name}</strong>
+          <strong>{c.a.linkName(l)}</strong>
         </div>
-        <p class="hcard-row num">{linkValue(c, l)}</p>
-        {l.vehicle && <p class="hcard-sub">{fill(c.t.schemeVehicleWidth, { value: massText(l.vehicle.massPerDay, c.lang) })}</p>}
+        <p class="hcard-row num">{c.a.linkValue(l)}</p>
+        {c.a.linkExtra?.(l)}
         <p class="hcard-sub">{route}</p>
       </div>
     ),
@@ -396,7 +462,7 @@ function SchemeLink({ c, l, flow, dim, on }: { c: Ctx; l: LaidLink; flow: FlowCl
       <path
         ref={ref as preact.Ref<SVGPathElement>}
         {...(handlers as Record<string, unknown>)}
-        class={["scheme-link", `flow-${flow}`, l.long ? "long" : "", dim ? "dim" : "", on ? "on" : ""].filter(Boolean).join(" ")}
+        class={["scheme-link", c.a.linkClass(l), l.long ? "long" : "", dim ? "dim" : "", on ? "on" : ""].filter(Boolean).join(" ")}
         d={l.path}
         stroke-width={l.width}
       />
@@ -405,30 +471,34 @@ function SchemeLink({ c, l, flow, dim, on }: { c: Ctx; l: LaidLink; flow: FlowCl
   );
 }
 
-export interface SchemeProps {
+export interface SankeyViewProps {
   t: Dict;
-  lang: Lang;
-  data: GameData;
-  result: ChainResult;
-  /** Карточки зданий (те же, что в таблице): id здания → карточка. */
-  cards: Record<string, BuildingCard | undefined>;
-  nameMode: BuildingNameMode;
-  showWater: boolean;
-  onShowWater: (v: boolean) => void;
+  model: SankeyModel;
+  adapter: SchemeAdapter;
+  /** От чего зависят подписи узлов (язык, режим названий…): при смене — новая раскладка. Адаптер может меняться чаще (карточки). */
+  labelDeps: readonly unknown[];
+  /** aria-label всей схемы по готовой раскладке. */
+  ariaLabel: (layout: SankeyLayout) => string;
+  /** Подпись окна «Развернуть». */
+  dialogLabel: string;
+  /** Элементы слева от «Развернуть» (переключатель воды). */
+  options?: ComponentChildren;
+  /** Под схемой: примечания и легенды. */
+  footer?: ComponentChildren;
   /** Размер до первого замера (отрисовка в строку в тестах); narrow по умолчанию — ширина < 900 px. */
   initialSize?: { width: number; height: number; narrow?: boolean };
-  /** Цели-техника: подписи узлов и лент, карточка модели. */
-  vehicles?: SchemeVehicles;
+  class?: string;
 }
 
-export function Scheme({ t, lang, data, result, cards, nameMode, showWater, onShowWater, initialSize, vehicles }: SchemeProps) {
-  const uid = useId();
+/** Схема-Sankey: раскладка под окно, выделение связанных узлов по щелчку, Esc, «Развернуть», список лент для скринридера. */
+export function SankeyView({ t, model, adapter, labelDeps, ariaLabel, dialogLabel, options, footer, initialSize, class: cls }: SankeyViewProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const expandBtn = useRef<HTMLButtonElement>(null);
   const [size, setSize] = useState<SchemeSize>(initialSize ? { narrow: initialSize.width < NARROW_WIDTH, ...initialSize } : DEFAULT_SIZE);
   const [selected, setSelected] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const hasBuildings = Object.keys(result.buildings).length > 0;
+  const adapterRef = useRef(adapter);
+  adapterRef.current = adapter;
 
   // Ширина — контейнер; высота — окно ниже верха контейнера (в документе; развёрнуто — в окне), рамка — 2 px.
   // Узкое — окно, а не контейнер: при 1280 px контейнер рядом с панелью ввода ≈ 880 px, и прокрутки быть не должно.
@@ -452,7 +522,7 @@ export function Scheme({ t, lang, data, result, cards, nameMode, showWater, onSh
       window.removeEventListener("resize", measure);
       ro?.disconnect();
     };
-  }, [expanded, hasBuildings]);
+  }, [expanded]);
 
   // Развёрнуто: страница под оверлеем не прокручивается.
   useEffect(() => {
@@ -464,18 +534,10 @@ export function Scheme({ t, lang, data, result, cards, nameMode, showWater, onSh
     };
   }, [expanded]);
 
-  const model: SankeyModel = useMemo(() => sankeyModel(result, data, { showWater }), [result, data, showWater]);
-  const labels = useMemo(() => buildingLabels(data, lang), [data, lang]);
-  const vehMap = useMemo(() => new Map((vehicles?.outputs ?? []).map((v) => [v.model, v])), [vehicles?.outputs]);
   const layout = useMemo(
-    () => layoutSankey(model, size.width, size.height, size.narrow, (n) => labelWidth(nodeLines({ t, lang, data, labels, nameMode, expanded, vehicles: vehMap }, n))),
-    [model, size, t, lang, data, labels, nameMode, expanded, vehMap],
+    () => layoutSankey(model, size.width, size.height, size.narrow, (n) => labelWidth(adapterRef.current.lines(n, expanded))),
+    [model, size, expanded, ...labelDeps],
   );
-  const groupOf = useMemo(() => {
-    const m = new Map<string, ResourceGroup>();
-    for (const [g, ids] of Object.entries(resourceGroups(data)) as [ResourceGroup, string[]][]) for (const id of ids) m.set(id, g);
-    return m;
-  }, [data]);
 
   // Выделение снимается при смене схемы (узла может не стать). Esc: сначала выделение, затем «Развернуть».
   useEffect(() => setSelected(null), [model]);
@@ -493,50 +555,21 @@ export function Scheme({ t, lang, data, result, cards, nameMode, showWater, onSh
     return () => document.removeEventListener("keydown", onKey);
   }, [selected, expanded]);
 
-  const toggle = (
-    <label class="switch" title={model.waterForced ? t.schemeShowWaterForced : t.schemeShowWaterHint}>
-      <input
-        type="checkbox"
-        role="switch"
-        checked={model.showWater}
-        disabled={model.waterForced}
-        aria-describedby={`${uid}-water`}
-        onChange={(e) => onShowWater((e.currentTarget as HTMLInputElement).checked)}
-      />
-      <span class="switch-track" aria-hidden="true" />
-      <span>{t.schemeShowWater}</span>
-      <span id={`${uid}-water`} class="sr-only">{model.waterForced ? t.schemeShowWaterForced : t.schemeShowWaterHint}</span>
-    </label>
-  );
-
-  if (!hasBuildings) {
-    return (
-      <div class="scheme">
-        <p class="muted">{t.noBuildings}</p>
-      </div>
-    );
-  }
-
   const nodeById = new Map(layout.nodes.map((n) => [n.id, n]));
-  const branchOff = useMemo(() => new Set(Object.values(result.nodes).filter((n) => n.isStock).map((n) => n.resource)), [result]);
-  const c: Ctx = { t, lang, data, labels, cards, nameMode, expanded, height: layout.height, nodeById, branchOff, vehicles: vehMap, ...(vehicles?.card ? { vehicleCard: vehicles.card } : {}) };
+  const c: ChartCtx = { a: adapter, height: layout.height, nodeById };
   const hi = selected !== null ? connected(layout, selected) : null;
-  const flowOf = (l: LaidLink): FlowClass => (l.unit === "m3" ? "water" : (groupOf.get(l.resource) ?? "intermediate"));
-  const buildingsShown = layout.nodes.reduce((s, n) => s + (n.kind === "building" ? (n.built ?? 0) : 0), 0);
   const select = (id: string) => setSelected((s) => (s === id ? null : id));
-  const lines = new Map(layout.nodes.map((n) => [n.id, nodeLines(c, n)]));
+  const lines = new Map(layout.nodes.map((n) => [n.id, adapter.lines(n, expanded)]));
   const limits = labelLimits(layout);
   // Ленты через несколько колонок — первыми (под остальными).
   const drawLinks = [...layout.links].sort((a, b) => Number(b.long) - Number(a.long) || a.index - b.index);
   const toggleExpanded = () => setExpanded((e) => !e);
+  const base = cls ? `scheme ${cls}` : "scheme";
 
   return (
-    <div
-      class={expanded ? "scheme scheme-expanded" : "scheme"}
-      {...(expanded ? { role: "dialog", "aria-modal": "true", "aria-label": t.tabScheme } : {})}
-    >
+    <div class={expanded ? `${base} scheme-expanded` : base} {...(expanded ? { role: "dialog", "aria-modal": "true", "aria-label": dialogLabel } : {})}>
       <div class="scheme-options">
-        {toggle}
+        {options}
         <button ref={expandBtn} type="button" class="btn scheme-expand" aria-expanded={expanded} onClick={toggleExpanded}>
           {expanded ? t.schemeCollapse : t.schemeExpand}
         </button>
@@ -548,17 +581,17 @@ export function Scheme({ t, lang, data, result, cards, nameMode, showWater, onSh
           height={layout.height}
           viewBox={`0 0 ${layout.width} ${layout.height}`}
           role="img"
-          aria-label={fill(t.schemeLabel, { buildings: formatBuildings(buildingsShown, lang), flows: layout.links.length })}
+          aria-label={ariaLabel(layout)}
           onClick={() => setSelected(null)}
         >
           <g class="scheme-links">
             {drawLinks.map((l) => (
-              <SchemeLink key={l.index} c={c} l={l} flow={flowOf(l)} dim={hi !== null && !hi.links.has(l.index)} on={hi !== null && hi.links.has(l.index)} />
+              <ChartLink key={l.index} c={c} l={l} dim={hi !== null && !hi.links.has(l.index)} on={hi !== null && hi.links.has(l.index)} />
             ))}
           </g>
           <g class="scheme-nodes">
             {layout.nodes.map((n) => (
-              <SchemeNode
+              <ChartNode
                 key={n.id}
                 c={c}
                 n={n}
@@ -579,19 +612,125 @@ export function Scheme({ t, lang, data, result, cards, nameMode, showWater, onSh
           const to = nodeById.get(l.target);
           return (
             <li key={l.index}>
-              {l.vehicle ? (vehMap.get(l.vehicle.model)?.name ?? l.vehicle.model) : resourceName(data, l.resource, lang)}: {from ? nodeName(c, from) : l.source} → {to ? nodeName(c, to) : l.target}, {linkValue(c, l)}
+              {adapter.linkName(l)}: {from ? adapter.name(from) : l.source} → {to ? adapter.name(to) : l.target}, {adapter.linkValue(l)}
             </li>
           );
         })}
       </ul>
-      {(model.waterScale < 1 || model.hiddenBuildings > 0) && (
-        <div class="scheme-notes">
-          {model.waterScale < 1 && <p class="table-legend">{fill(t.schemeWaterScale, { x: formatSignificant(1 / model.waterScale, 2, lang) })}</p>}
-          {model.hiddenBuildings > 0 && <p class="table-legend">{fill(t.schemeHiddenWater, { buildings: formatBuildings(model.hiddenBuildings, lang) })}</p>}
-        </div>
-      )}
-      <p class="table-legend">{t.schemeWidthNote}</p>
-      <p class="table-legend">{t.schemeHelp}</p>
+      {footer}
     </div>
+  );
+}
+
+// --- Схема ресурсов ----------------------------------------------------------------------------------------------
+
+/** Значение ленты: у ленты «линия → техника» — «≈ 0,99 шт/сут (30 шт/мес)», у остальных — поток с единицей. */
+function linkValue(c: Pick<Ctx, "t" | "lang" | "data" | "vehicles">, l: Pick<LaidLink, "resource" | "perDay" | "vehicle">): string {
+  if (l.vehicle) return c.vehicles?.get(l.vehicle.model)?.linkText ?? valueText(c, l.resource, l.perDay);
+  return valueText(c, l.resource, l.perDay);
+}
+
+export interface SchemeProps {
+  t: Dict;
+  lang: Lang;
+  data: GameData;
+  result: ChainResult;
+  /** Карточки зданий (те же, что в таблице): id здания → карточка. */
+  cards: Record<string, BuildingCard | undefined>;
+  nameMode: BuildingNameMode;
+  showWater: boolean;
+  onShowWater: (v: boolean) => void;
+  /** Размер до первого замера (отрисовка в строку в тестах); narrow по умолчанию — ширина < 900 px. */
+  initialSize?: { width: number; height: number; narrow?: boolean };
+  /** Цели-техника: подписи узлов и лент, карточка модели. */
+  vehicles?: SchemeVehicles;
+}
+
+export function Scheme({ t, lang, data, result, cards, nameMode, showWater, onShowWater, initialSize, vehicles }: SchemeProps) {
+  const uid = useId();
+  const hasBuildings = Object.keys(result.buildings).length > 0;
+  const model: SankeyModel = useMemo(() => sankeyModel(result, data, { showWater }), [result, data, showWater]);
+  const labels = useMemo(() => buildingLabels(data, lang), [data, lang]);
+  const vehMap = useMemo(() => new Map((vehicles?.outputs ?? []).map((v) => [v.model, v])), [vehicles?.outputs]);
+  const branchOff = useMemo(() => new Set(Object.values(result.nodes).filter((n) => n.isStock).map((n) => n.resource)), [result]);
+  const groupOf = useMemo(() => {
+    const m = new Map<string, ResourceGroup>();
+    for (const [g, ids] of Object.entries(resourceGroups(data)) as [ResourceGroup, string[]][]) for (const id of ids) m.set(id, g);
+    return m;
+  }, [data]);
+
+  if (!hasBuildings) {
+    return (
+      <div class="scheme">
+        <p class="muted">{t.noBuildings}</p>
+      </div>
+    );
+  }
+
+  const base = { t, lang, data, labels, cards, nameMode, branchOff, vehicles: vehMap, ...(vehicles?.card ? { vehicleCard: vehicles.card } : {}) };
+  const ctx = (expanded: boolean): Ctx => ({ ...base, expanded });
+  const flowOf = (l: LaidLink): FlowClass => (l.unit === "m3" ? "water" : (groupOf.get(l.resource) ?? "intermediate"));
+  const adapter: SchemeAdapter = {
+    name: (n) => nodeName(ctx(false), n),
+    icon: (n) => iconOf(ctx(false), n),
+    lines: (n, expanded) => nodeLines(ctx(expanded), n),
+    card: (n) => {
+      const c = ctx(false);
+      const card = n.kind === "building" ? cards[n.buildingId!] : undefined;
+      if (card) return <BuildingCardView t={t} c={card} load={loadText(c, n.load)} />;
+      const vcard = n.model !== undefined ? vehicles?.card?.(n.model) : undefined;
+      if (vcard) return <VehicleCardView t={t} c={vcard} />;
+      return <NodeCard c={c} n={n} />;
+    },
+    pill: (n) => (n.kind === "building" ? `×${n.built ?? 0}` : undefined),
+    linkClass: (l) => `flow-${flowOf(l)}`,
+    linkName: (l) => (l.vehicle ? (vehMap.get(l.vehicle.model)?.name ?? l.vehicle.model) : resourceName(data, l.resource, lang)),
+    linkValue: (l) => linkValue(base, l),
+    linkIcon: (l) => (l.vehicle ? vehMap.get(l.vehicle.model)?.icon : data.resources[l.resource]?.icon),
+    linkExtra: (l) => (l.vehicle ? <p class="hcard-sub">{fill(t.schemeVehicleWidth, { value: massText(l.vehicle.massPerDay, lang) })}</p> : null),
+  };
+
+  const toggle = (
+    <label class="switch" title={model.waterForced ? t.schemeShowWaterForced : t.schemeShowWaterHint}>
+      <input
+        type="checkbox"
+        role="switch"
+        checked={model.showWater}
+        disabled={model.waterForced}
+        aria-describedby={`${uid}-water`}
+        onChange={(e) => onShowWater((e.currentTarget as HTMLInputElement).checked)}
+      />
+      <span class="switch-track" aria-hidden="true" />
+      <span>{t.schemeShowWater}</span>
+      <span id={`${uid}-water`} class="sr-only">{model.waterForced ? t.schemeShowWaterForced : t.schemeShowWaterHint}</span>
+    </label>
+  );
+
+  return (
+    <SankeyView
+      t={t}
+      model={model}
+      adapter={adapter}
+      labelDeps={[t, lang, data, labels, nameMode, vehMap]}
+      ariaLabel={(layout) => {
+        const buildingsShown = layout.nodes.reduce((s, n) => s + (n.kind === "building" ? (n.built ?? 0) : 0), 0);
+        return fill(t.schemeLabel, { buildings: formatBuildings(buildingsShown, lang), flows: layout.links.length });
+      }}
+      dialogLabel={t.tabScheme}
+      options={toggle}
+      {...(initialSize ? { initialSize } : {})}
+      footer={
+        <>
+          {(model.waterScale < 1 || model.hiddenBuildings > 0) && (
+            <div class="scheme-notes">
+              {model.waterScale < 1 && <p class="table-legend">{fill(t.schemeWaterScale, { x: formatSignificant(1 / model.waterScale, 2, lang) })}</p>}
+              {model.hiddenBuildings > 0 && <p class="table-legend">{fill(t.schemeHiddenWater, { buildings: formatBuildings(model.hiddenBuildings, lang) })}</p>}
+            </div>
+          )}
+          <p class="table-legend">{t.schemeWidthNote}</p>
+          <p class="table-legend">{t.schemeHelp}</p>
+        </>
+      }
+    />
   );
 }

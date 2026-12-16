@@ -1,0 +1,32 @@
+{
+  "comment": "Здания пути переработки мусора (этап 2.4.0, решения автора 2026-12-12, notes/docs/spec/scope.md). id → роль: sorting — общая сортировка; partialSorting — частные сортировки (читаются в data.json → wasteInfra, в расчёт и показ 2.4.0 не входят, B6); hazardousPlant — завод утилизации опасных отходов; incinerator — печи (в том числе мусорные теплостанция и электростанция: зола как у печей, выработка не считается, B4); dump — свалки. Числа берутся из ini зданий (core/wasteInfra.ts); исключения — cardElectricityMWhPerDay и ashLossPerDay ниже.",
+  "buildings": {
+    "vanilla:waste_generalseparation": "sorting",
+    "vanilla:waste_steelseparation": "partialSorting",
+    "vanilla:waste_aluminiumseparation": "partialSorting",
+    "vanilla:waste_treatment_plant_v2": "hazardousPlant",
+    "vanilla:incinerator_small": "incinerator",
+    "vanilla:incinerator_big": "incinerator",
+    "vanilla:incinerator_heat": "incinerator",
+    "vanilla:incinerator_powerplant": "incinerator",
+    "dlc3:incinerator": "incinerator",
+    "vanilla:waste_storage_basic_small": "dump",
+    "vanilla:waste_storage_basic_big": "dump",
+    "vanilla:waste_storage_crane_small": "dump",
+    "vanilla:waste_storage_crane_big": "dump",
+    "vanilla:waste_storage_crane_big_rail": "dump"
+  },
+  "excluded": {
+    "vanilla:waste_treatment_plant": "версия 1 завода опасных отходов (30 работников, без сортировки): не показывать, B5",
+    "vanilla:muddy_landfill": "«Свалка (бесплатная)»: в игре ограничена числом, в выбор не входит, B3"
+  },
+  "electricityComment": "Электричество процесса у печей, мусорной электростанции и теплостанции в ini не задано (токена нет), числа с карточки не берутся (решение автора 2026-12-16: эталон — реальное потребление из файлов): считается только база работников (core/power.ts). Правила карточки (токен × 60 + штат × 0.03; у TYPE_FACTORY не меньше 3.0 МВт·ч/сут; у теплостанции + 0.3 × ГДж) — S-119, notes/reports/archive/2.4.0/measure-electricity-W81-W87.md, W91-W99.md.",
+  "ashLossComment": "Замеры C2 (2026-12-13, 13.09–13.10, M-47 закрыт) и C12 (2026-12-15, 24.05–24.12): средняя потеря золы на свалке от ветра, т/сут — среднее C2 и C12, взвешенное по дням, округлённое вниз до 0.01 (решение автора 2026-12-15; у большой с краном — только C2). От заполнения не зависит до самого нуля; ветер в расчёт не вводится (решение автора). Май–декабрь; январь–апрель не проверены.",
+  "ashLossPerDay": {
+    "vanilla:waste_storage_basic_small": 0.16,
+    "vanilla:waste_storage_crane_small": 0.27,
+    "vanilla:waste_storage_basic_big": 0.27,
+    "vanilla:waste_storage_crane_big": 0.4,
+    "vanilla:waste_storage_crane_big_rail": 0.57
+  }
+}

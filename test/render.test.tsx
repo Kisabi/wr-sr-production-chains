@@ -36,6 +36,9 @@ function rowHtml(html: string, name: string): string {
 }
 const tfoot = (html: string) => html.slice(html.indexOf("<tfoot"));
 
+// Станции водоподготовки в таблице «Здания» не показываются (шаг 6б): они в «Коммуникации».
+const shown = (v: { buildings: { treatment?: unknown }[] }) => v.buildings.filter((r) => !r.treatment).length;
+
 describe("отрисовка «≥» в итоге электричества", () => {
   const vm = vmOf({});
   const html = table(vm);
@@ -53,8 +56,8 @@ describe("отрисовка «≥» в итоге электричества", 
 
   it("сводка: «≥» в МВт и МВт·ч/сут., подсказка в title, без «точно/оценка»", () => {
     const s = render(<Summary t={ru} vm={vm} />);
-    expect(s).toMatch(/<span class="card-value">≥ \d/);
-    expect(s).toMatch(/<span class="card-note">≥ [0-9,.\s]+ \S+<\/span>/);
+    expect(s).toMatch(/<span class="connect-value num">≥ \d/);
+    expect(s).toMatch(/<span class="connect-note-line">≥ [0-9,.\s]+ \S+<\/span>/);
     expect(s).toContain(` ${ru.summaryPowerMWhUnit}</span>`);
     expect(s).toContain(ru.powerMinNote);
   });
@@ -77,7 +80,7 @@ describe("отрисовка ячейки здания", () => {
     // Сталь (у всех строк есть выбор) + доски (у лесопилки выбора нет).
     const boards = vmOf({});
     const rows = [...bodyOf(html), ...bodyOf(table(boards))];
-    expect(rows.length).toBe(vm.buildings.length + boards.buildings.length);
+    expect(rows.length).toBe(shown(vm) + shown(boards));
     for (const r of rows) {
       expect(r).toMatch(/class="[^"]*nc-icon[^"]*"/);
       expect(r).toContain('class="nc-labels"');
@@ -104,7 +107,7 @@ describe("отрисовка ячейки здания", () => {
     expect(html).not.toContain("--lvl");
     // По ячейке на колонку (2.2c, итерация 5): вертикальные линии групп идут через промежуток.
     expect(html).toMatch(/<tr aria-hidden="true" class="lvl-gap"><td class="gap-name"><\/td><td><\/td><td class="grp-end"><\/td>/);
-    expect(html.match(/lvl-gap/g)!.length).toBeLessThan(vm.buildings.length);
+    expect(html.match(/lvl-gap/g)!.length).toBeLessThan(shown(vm));
   });
 
   it("водоочистные здания — последними, прямо над «Итого»", () => {
@@ -128,21 +131,19 @@ describe("отрисовка ячейки здания", () => {
 describe("сводка и сырьё", () => {
   const vm = vmOf({ targets: [{ resource: "steel", perDay: 10 }] });
 
-  it("порядок карточек: рабочие → электричество → очищенная вода → стоки → смешанные и опасные отходы → зданий", () => {
+  it("порядок: рабочие → блок «Что подключить» (электричество → вода и стоки → мусор)", () => {
     const s = render(<Summary t={ru} vm={vm} />);
     const labels = [...s.matchAll(/<span class="card-label-text">([^<]*)</g)].map((m) => m[1]);
-    expect(labels).toEqual([ru.summaryWorkers, ru.summaryPower, ru.summaryPurified, ru.summarySewage, "Смешанные отходы", "Опасные отходы"]);
-    // 2.2c, итерация 4: карточки «Зданий» нет (число — в «Итого» таблиц), ряды — по 4 и по 2–3 карточки.
+    expect(labels).toEqual([ru.summaryWorkers]);
+    const titles = [...s.matchAll(/<h3 class="connect-card-title">.*?<span>([^<]*)<\/span><\/h3>/g)].map((m) => m[1]);
+    expect(titles).toEqual([ru.connectPower, ru.connectWater, ru.connectWaste]);
     expect("summaryBuildings" in ru).toBe(false);
-    // Пояснения — в aria-label карточки-подсказки, не в title и не в тексте карточки.
-    // Подсказка очищенной воды — разбивка и строки бывшего блока «Вода» (без сточных вод: они — в карточке «Сточные воды»).
+    // Пояснения — в aria-label строки-подсказки, не в title и не в тексте.
     const waterLines = vm.water.items.filter((x) => x.resource !== "sewage").map((x) => x.text);
     expect(waterLines.length).toBeGreaterThan(0);
-    expect(s).toContain(`aria-label="${[ru.summaryPurified + ": " + vm.purified.hint, ...waterLines].join(" ").replace(/"/g, "&quot;")}"`);
-    const sewage = vm.water.items.find((x) => x.resource === "sewage")!.text;
-    expect(s).toContain(`aria-label="${ru.summarySewage}: ${ru.summarySewageHint} ${sewage}"`);
+    expect(s).toContain(`aria-label="${ru.connectWaterPurified}. ${[vm.purified.hint, ...waterLines].join(" ").replace(/"/g, "&quot;")}"`);
+    expect(s).toContain(`aria-label="${ru.connectSewage}. ${ru.summarySewageHint}"`);
     expect(s).not.toContain(`title="${vm.purified.hint}"`);
-    expect(s).not.toMatch(/<span class="card-(label|note)">[^<]*питьев/);
   });
 
   it("«Сырьё на входе»: вода — последней строкой; на вкладке «Ресурсы» вода — отдельной группой в конце", () => {
@@ -223,9 +224,9 @@ describe("таблица: количество, линии групп, заго�
   const body = html.slice(html.indexOf("<tbody"), html.indexOf("<tfoot"));
 
   it("количество в строке — «×5»: знак перед числом, приглушён и скрыт от скринридера", () => {
-    const n = vm.buildings[0]!.count;
+    const n = vm.buildings.find((r) => !r.treatment)!.count;
     expect(body).toContain(`<td class="num"><span aria-hidden="true" class="mul">×</span>${n}</td>`);
-    expect(body.split('class="mul"').length - 1).toBe(vm.buildings.length);
+    expect(body.split('class="mul"').length - 1).toBe(shown(vm));
   });
 
   it("«Итого» — число без «×»", () => {
@@ -245,7 +246,7 @@ describe("таблица: количество, линии групп, заго�
     expect(head.split("grp-end").length - 1).toBe(4);
     const rest = html.slice(html.indexOf("<tbody"));
     const gaps = rest.split('class="lvl-gap"').length - 1;
-    expect(rest.split("grp-end").length - 1).toBe((vm.buildings.length + 1 + gaps) * 3);
+    expect(rest.split("grp-end").length - 1).toBe((shown(vm) + 1 + gaps) * 3);
     const css = readFileSync("src/styles/app.css", "utf8");
     expect(css).toContain("table.dt.buildings .grp-end { padding-inline-end: 8px; }");
     expect(css).toMatch(/table\.dt\.buildings \.grp-end, table\.dt\.buildings th\.name[^{]*\{ box-shadow: inset -1px 0 0 var\(--line\); \}/);
@@ -271,7 +272,7 @@ describe("таблица: количество, линии групп, заго�
     expect(b).not.toContain("th-groups");
     expect(b.match(/<col /g)!.length).toBe(6);
     expect(b).toContain(ru.colWaterTotalHint);
-    expect(b.split('class="row-exp"').length - 1).toBe(vm.buildings.length);
+    expect(b.split('class="row-exp"').length - 1).toBe(shown(vm));
     expect(b).toContain(`aria-expanded="false"`);
     expect(b).not.toContain(ru.colSewageHint);
   });
