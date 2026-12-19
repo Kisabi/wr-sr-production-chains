@@ -42,7 +42,9 @@ describe("dlc5: разбор", () => {
   it("новые токены — неизвестные (строка в отчёте сборки), а не ошибка", () => {
     const keys = [...lox.raw ? Object.keys(lox.raw) : [], ...Object.keys(n2o4.raw ?? {})];
     expect(keys).toEqual(expect.arrayContaining(["ANIMATION_RENDER_DISTANCE", "LOCKED_UNTIL_SUCCESS_MISSION"]));
-    for (const k of ["SUBTYPE_ROCKET_ASSEMBLY", "SUBTYPE_ROCKET_PARTS", "ROCKET_TESTING_POSITION", "LOCKED_UNTIL_SUCCESS_MISSION", "ANIMATION_RENDER_DISTANCE"]) expect(isKnownToken(k)).toBe(false);
+    for (const k of ["SUBTYPE_ROCKET_ASSEMBLY", "SUBTYPE_ROCKET_PARTS", "ROCKET_TESTING_POSITION", "ANIMATION_RENDER_DISTANCE"]) expect(isKnownToken(k)).toBe(false);
+    // С 2.5.0 (S-56 закрыт) $LOCKED_UNTIL_SUCCESS_MISSION — известный токен; в фикстуре n2o4_plant он остался от прежней сборки игры, в текущих ini заводов его нет.
+    expect(isKnownToken("LOCKED_UNTIL_SUCCESS_MISSION")).toBe(true);
   });
 });
 
@@ -141,5 +143,20 @@ describe("dlc5: имена и метка", () => {
     expect(ids).toEqual(["dlc5:lox_plant", "dlc5:n2o4_plant", "dlc5:refinery", "dlc5:udmh_plant"]);
     for (const id of ids) expect(data.buildings[id]!.icon).toMatch(/^icons\/buildings\/dlc5-/);
     for (const r of ["lox", "kerosene", "udmh", "n2o4"]) expect(data.resources[r]!.icon).toBeTruthy();
+  });
+});
+
+describe("dlc5: S-56 и S-55 — тесты-сторожа", () => {
+  const vehicles = JSON.parse(readFileSync(new URL("../public/data/vehicles.json", import.meta.url), "utf8")) as { lines: { id: string }[] };
+
+  it("$LOCKED_UNTIL_SUCCESS_MISSION — известный токен; зданий с ним в data.json нет (S-56 закрыт: в песочнице всё доступно)", () => {
+    expect(isKnownToken("LOCKED_UNTIL_SUCCESS_MISSION")).toBe(true);
+    const locked = Object.values(data.buildings).filter((b) => b.raw && "LOCKED_UNTIL_SUCCESS_MISSION" in b.raw).map((b) => b.id);
+    expect(locked).toEqual([]);
+  });
+
+  it("ракетные цеха dlc5 (ROCKET_*, в т. ч. production_train и production_vehicle dlc5) не входят ни в data.json, ни в линии vehicles.json (S-55)", () => {
+    expect(Object.keys(data.buildings).filter((id) => id.startsWith("dlc5:production_"))).toEqual([]);
+    expect(vehicles.lines.map((l) => l.id).filter((id) => id.startsWith("dlc5:"))).toEqual([]);
   });
 });

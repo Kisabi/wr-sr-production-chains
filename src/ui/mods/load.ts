@@ -1,12 +1,25 @@
 // Загрузка модов: найденные папки → разбор (core/workshop.ts) → иконки → моды для хранилища и отчёт загрузки.
-import { nameIndex, parseWorkshopMod, decodeIni, type GameData, type ModSkipReason } from "../../core";
+import { nameIndex, parseWorkshopMod, decodeIni, type GameData, type ModSkipReason, type VehicleBuildOptions } from "../../core";
 import type { ModSource } from "./files";
 import { toStoredMod } from "./merge";
 import type { StoredMod } from "./store";
 import wasteResources from "../../../scripts/config/waste-resources.json";
+import vehicleCostConfig from "../../../scripts/config/vehicle-cost.json";
+import vehicleIgnoredConfig from "../../../scripts/config/vehicle-ignored-tokens.json";
+import vehicleSkillsConfig from "../../../scripts/config/vehicle-skills.json";
+import type { CostModel } from "../../core/vehicleCost";
+import type { SkillConfig } from "../../core/vehicleBuild";
 
 /** Ресурсы-отходы — тот же список, что у сборки данных (scripts/config/waste-resources.json). */
 export const WASTE_RESOURCES: ReadonlySet<string> = new Set(wasteResources as string[]);
+
+const { _comment: _vehicleCostComment, ...vehicleCost } = vehicleCostConfig as unknown as CostModel & { _comment?: string };
+const vehicleBuild: VehicleBuildOptions = {
+  costModel: vehicleCost,
+  locale: { en: new Map(), ru: new Map(), pl: new Map() },
+  ignoredTokens: new Set(vehicleIgnoredConfig.tokens),
+  skills: vehicleSkillsConfig.skills as Record<string, SkillConfig>,
+};
 
 /** Причина пропуска в отчёте: причины разбора и «не прочитан workshopconfig.ini». */
 export type LoadSkipReason = ModSkipReason | "noConfig";
@@ -25,7 +38,7 @@ export interface LoadSkip {
 export interface ModLoadReport {
   /** Найдено workshopconfig.ini. */
   found: number;
-  added: { itemId: string; itemName: string; buildings: number }[];
+  added: { itemId: string; itemName: string; buildings: number; vehicles: number }[];
   /** Заменены (тот же ITEM_ID уже был в хранилище или встретился раньше в этой загрузке). */
   replaced: { itemId: string; itemName: string }[];
   skipped: LoadSkip[];
@@ -44,6 +57,8 @@ export interface LoadContext {
   previous: (itemId: string) => StoredMod | undefined;
   /** png → data:-URL иконки размера сайта; не удалось — undefined (запасная иконка). */
   makeIcon: (bytes: Uint8Array) => Promise<string | undefined>;
+  /** preview.dds → уменьшенная data:-URL иконка техники; не удалось — модель остаётся без своей иконки. */
+  makeVehicleIcon?: (bytes: Uint8Array) => Promise<string | undefined>;
   now?: () => Date;
   /** Часы для отчёта (мс). */
   clock?: () => number;
@@ -76,15 +91,21 @@ export async function loadMods(sources: readonly ModSource[], ctx: LoadContext):
       continue;
     }
     try {
-      const parsed = await parseWorkshopMod(decodeIni(configBytes), src.files, { names, resources: ctx.data.resources, waste: WASTE_RESOURCES, fallbackItemId: src.folder });
+      const parsed = await parseWorkshopMod(decodeIni(configBytes), src.files, { names, resources: ctx.data.resources, waste: WASTE_RESOURCES, fallbackItemId: src.folder, vehicleBuild });
       const who = { root: src.root, itemId: parsed.itemId || undefined, itemName: parsed.itemName || undefined };
       for (const s of parsed.report.skipped) report.skipped.push({ ...who, ...s });
+      for (const [reason, count] of Object.entries(parsed.report.vehicles?.excluded ?? {})) {
+        if (count > 0) report.skipped.push({ ...who, reason: "vehicleExcluded", detail: `${reason}: ${count}` });
+      }
+      for (const unresolved of parsed.report.vehicles?.unresolved ?? []) {
+        report.skipped.push({ ...who, folder: unresolved.model.slice(unresolved.model.lastIndexOf("/") + 1), reason: "unresolvedVehiclePart", detail: unresolved.ref });
+      }
       for (const u of parsed.report.unknownTokens) {
         const t = tokens.get(u.key) ?? { uses: 0, mods: 0 };
         tokens.set(u.key, { uses: t.uses + u.uses, mods: t.mods + 1 });
       }
       for (const r of parsed.report.unknownResources) report.unknownResources.push({ itemId: parsed.itemId, ...r });
-      if (parsed.buildings.length === 0) continue;
+      if (parsed.buildings.length === 0 && (parsed.vehicles?.length ?? 0) === 0 && (parsed.miningVehicles?.length ?? 0) === 0) continue;
 
       // Иконки: одна картинка может быть у нескольких зданий (previewimage.png) — читается и уменьшается один раз.
       const cache = new Map<string, Promise<string | undefined>>();
@@ -100,11 +121,29 @@ export async function loadMods(sources: readonly ModSource[], ctx: LoadContext):
         if (url) icons[building.id] = url;
       }
 
+      const vehicleIcons: Record<string, string> = {};
+      if (ctx.makeVehicleIcon) {
+        const vehicles = [...new Map([...(parsed.vehicles ?? []), ...(parsed.miningVehicles ?? [])].map((v) => [v.id, v])).values()];
+        const folders = new Map((parsed.miningVehicles ?? []).map((v) => [v.id, v.source.kind === "workshop" ? v.source.folder : v.id.slice(v.id.indexOf("/") + 1)]));
+        for (let i = 0; i < vehicles.length; i += 4) {
+          await Promise.all(vehicles.slice(i, i + 4).map(async (vehicle) => {
+            const folder = folders.get(vehicle.id) ?? vehicle.id.slice(vehicle.id.indexOf("/") + 1);
+            try {
+              const bytes = await src.files.read(`${folder}/preview.dds`);
+              const icon = bytes ? await ctx.makeVehicleIcon!(bytes) : undefined;
+              if (icon) vehicleIcons[vehicle.id] = icon;
+            } catch {
+              // Нет файла, формат не поддержан или преобразование не удалось — модель остаётся без своей иконки.
+            }
+          }));
+        }
+      }
+
       const previous = byId.get(parsed.itemId) ?? ctx.previous(parsed.itemId);
       if (previous) report.replaced.push({ itemId: parsed.itemId, itemName: parsed.itemName });
       if (byId.has(parsed.itemId)) report.added = report.added.filter((a) => a.itemId !== parsed.itemId);
-      byId.set(parsed.itemId, toStoredMod(parsed, icons, previous, ctx.now?.() ?? new Date()));
-      report.added.push({ itemId: parsed.itemId, itemName: parsed.itemName, buildings: parsed.buildings.length });
+      byId.set(parsed.itemId, toStoredMod(parsed, icons, previous, ctx.now?.() ?? new Date(), vehicleIcons));
+      report.added.push({ itemId: parsed.itemId, itemName: parsed.itemName, buildings: parsed.buildings.length, vehicles: new Set([...(parsed.vehicles ?? []), ...(parsed.miningVehicles ?? [])].map((v) => v.id)).size });
     } catch (e) {
       report.skipped.push({ root: src.root, reason: "parseError", detail: e instanceof Error ? e.message : String(e) });
     }

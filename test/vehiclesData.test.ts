@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { VehicleRecord } from "../scripts/lib/vehicleBuild";
+import type { VehicleRecord } from "../src/core/vehicleBuild";
 import type { GameData, LineKind } from "../src/core/types";
 import type { LineKindInfo, LineRecord } from "../src/core/vehicleLine";
 import { vehicleCost, type CostModel } from "../src/core/vehicleCost";
@@ -63,7 +63,7 @@ describe.skipIf(!existsSync(FILE))("public/data/vehicles.json", () => {
 // Линии и категории (этап «Техника», шаг 4, этап 1): data.json и vehicles.json собираются вместе и коммитятся вместе.
 const DATA = "public/data/data.json";
 describe.skipIf(!existsSync(FILE) || !existsSync(DATA))("vehicles.json ↔ data.json; группы фильтра игры cats", async () => {
-  const { CAT_LINE, VEHICLE_CATS } = await import("../scripts/lib/vehicleBuild");
+  const { CAT_LINE, VEHICLE_CATS } = await import("../src/core/vehicleBuild");
   const { lineKindOfGroup } = await import("../src/core/vehicleLine");
   type V = { game: { build: number | null }; lines: LineRecord[]; lineKinds: Record<LineKind, LineKindInfo>; vehicles: VehicleRecord[] };
   const veh = JSON.parse(readFileSync(FILE, "utf8")) as V;

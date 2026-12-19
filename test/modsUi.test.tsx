@@ -95,13 +95,13 @@ describe("Настройки → «Моды»", () => {
   });
 
   it("нет хранилища — одно сообщение; пустой список; отчёт загрузки со свёрнутыми пропусками", () => {
-    const report = reportView({ found: 2, added: [], replaced: [], skipped: [{ root: "1", itemId: "1", itemName: "V", reason: "notBuilding", detail: "WORKSHOP_ITEMTYPE_VEHICLE" }], unknownTokens: [{ key: "FOO", uses: 3, mods: 1 }], unknownResources: [], ms: 1234 }, "ru");
+    const report = reportView({ found: 2, added: [], replaced: [], skipped: [{ root: "1", itemId: "1", itemName: "V", reason: "notSupportedType", detail: "WORKSHOP_ITEMTYPE_UNKNOWN" }], unknownTokens: [{ key: "FOO", uses: 3, mods: 1 }], unknownResources: [], ms: 1234 }, "ru");
     const html = section({ notPersistent: true, mods: [], report });
     expect(html).toContain(ru.modsNotPersistent);
     expect(html).toContain(ru.modsEmpty);
-    expect(html).toContain("Добавлено модов: 0, зданий: 0. Найдено workshopconfig.ini: 2, за 1,2 с.");
+    expect(html).toContain("Добавлено модов: 0, зданий: 0, моделей техники: 0. Найдено workshopconfig.ini: 2, за 1,2 с.");
     expect(html).toContain("<details");
-    expect(html).toContain("V (1): не здание (WORKSHOP_ITEMTYPE_VEHICLE)");
+    expect(html).toContain("V (1): неподдерживаемый тип мода (WORKSHOP_ITEMTYPE_UNKNOWN)");
     expect(html).toContain("FOO: модов 1, вхождений 3");
   });
 

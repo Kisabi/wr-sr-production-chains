@@ -1,4 +1,5 @@
 // Техника в карьерах (SPEC, «Формулы» → «Техника в карьерах»): машина с навыком s даёт выпуск как s работников.
+import type { Deposits } from "./deposits";
 import type { Building, GameData, Vehicle } from "./types";
 
 /** Выбор пользователя для одного здания. */
@@ -128,4 +129,34 @@ export function resolveMachines(data: GameData, buildingId: string, choice?: Mac
   const first = filled[0];
   const noWorkers = typeof choice?.noWorkers === "boolean" ? choice.noWorkers : DEFAULT_NO_WORKERS;
   return { vehicleId: first ?? "", count: filled.length, noWorkers, skill: first !== undefined ? skillOf(b, data.vehicles?.[first]) : 0, skillTotal, slots, max, warnings };
+}
+
+/** Техника одной группы залежей (или «остальных» шахт): навык и своя машина. */
+export interface GroupMachine {
+  /** Σ навыков по слотам группы (прибавляется к работникам в выпуске). */
+  skillTotal: number;
+  /** Своя машина группы (id); нет — «как в Настройках». */
+  machine?: string;
+  /** Заданная машина неизвестна зданию (нет в данных или без нужного навыка): группа считается «как в Настройках». */
+  unknown?: string;
+}
+
+/**
+ * Техника группы залежей (S-51, V1): все занятые слоты здания (число — из base, то есть из «Техники карьеров») — машиной machineId.
+ * Нет machineId — base как есть; неизвестная машина — base и unknown. base = null (здание технику не считает) — навык 0.
+ */
+export function groupMachine(data: GameData, buildingId: string, base: ResolvedMachines | null, machineId?: string): GroupMachine {
+  if (!base) return { skillTotal: 0 };
+  if (machineId === undefined || machineId === "") return { skillTotal: base.skillTotal };
+  const b = data.buildings[buildingId];
+  const v = data.vehicles?.[machineId];
+  if (!b || !v || skillOf(b, v) <= 0) return { skillTotal: base.skillTotal, unknown: machineId };
+  const filled = base.slots.filter((id) => id !== "").length;
+  return { skillTotal: filled * skillOf(b, v), machine: machineId };
+}
+
+/** Σ навыков одной «дополнительной» шахты (богатство rest): техника restMachine из deposits, иначе — из Настроек (base). */
+export function restSkillTotal(data: GameData, buildingId: string, choice: MachineChoice | undefined, deposits?: Deposits): number {
+  const base = resolveMachines(data, buildingId, choice);
+  return groupMachine(data, buildingId, base, deposits?.[buildingId]?.restMachine).skillTotal;
 }

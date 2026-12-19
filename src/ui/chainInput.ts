@@ -69,7 +69,8 @@ export function buildChainInput(s: ChainInputState): ChainInput {
  */
 export function baselineInput(s: ChainInputState, result: ChainResult): ChainInput {
   const pinned: Record<string, string> = {};
-  for (const n of Object.values(result.nodes)) if (n.producerId !== null && !n.isImport) pinned[n.resource] = n.producerId;
+  // Узел с заданными залежами не закрепляется: явный выбор означал бы «только этот тип» и отключил бы залежи других типов (S-49).
+  for (const n of Object.values(result.nodes)) if (n.producerId !== null && !n.isImport && !(n.deposits && n.deposits.groups.length > 0)) pinned[n.resource] = n.producerId;
   const { modes: _m, stats: _s, ...rest } = s;
   return buildChainInput({ ...rest, recipe: { ...(s.recipe ?? {}), ...pinned } });
 }

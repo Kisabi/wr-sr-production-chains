@@ -38,6 +38,7 @@ export function MachineCardView({ t, c }: { t: Dict; c: MachineCard }) {
         <Icon icon={c.icon} alt="" size={48} />
         <strong>{c.name}</strong>
       </div>
+      {c.mod && <p class="hcard-row muted">{c.mod}</p>}
       <dl class="hcard-dl">
         <dt>{t.cardSkill}</dt>
         <dd class="num">{c.skill}</dd>
@@ -91,7 +92,7 @@ export function BuildingCardView({ t, c, load }: { t: Dict; c: BuildingCard; loa
           <ul class="hcard-flows hcard-deposits">
             {c.deposits.map((d) => (
               <li key={d.text}>
-                <span class="hcard-flow-name">{d.text}</span>
+                <span class="hcard-flow-name">{d.text}{d.machine && <span class="muted"> · {d.machine}</span>}</span>
                 <span class="num">{d.output}</span>
               </li>
             ))}

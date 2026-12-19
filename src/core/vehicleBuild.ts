@@ -1,11 +1,11 @@
-// Сборка записей vehicles.json из разобранных script.ini техники (этап «Техника», SPEC → «Техника: данные и сборка»).
-// Без fs и sharp: на входе уже разобранные токены, поэтому работает и в тестах на урезанных ini. Читает файлы scripts/build-vehicles.ts.
-import type { Token } from "../../src/core/parseIni";
-import type { LineKind } from "../../src/core/types";
+// Чистый разбор техники из разобранных script.ini и сборка записей vehicles.json (SPEC → «Техника: данные и сборка»).
+// Без fs и sharp: ввод-вывод остаётся в scripts/build-vehicles.ts; этот модуль работает и в браузере.
+import type { Token } from "./parseIni";
+import type { LineKind } from "./types";
 import { sizeOfUnits, type Bbox, type ModelSize } from "./bbox";
-import { resolveGroup, yearUncertain, type CostModel, type CostUnit, type Traction } from "../../src/core/vehicleCost";
+import { resolveGroup, yearUncertain, type CostModel, type CostUnit, type Traction } from "./vehicleCost";
 
-export type VehicleSrc = "vanilla" | "cwc" | "dlc3" | "dlc5";
+export type VehicleSrc = "vanilla" | "cwc" | "dlc3" | "dlc5" | "workshop";
 export type { Traction };
 export type UnitRole = "head" | "set" | "rev";
 export type VehicleStatus = "ok" | "unverified";
@@ -223,6 +223,8 @@ export interface SkillCatalogEntry {
 
 export interface VehicleIniFile {
   src: VehicleSrc;
+  /** ITEM_ID Workshop-пакета; обязателен для src: "workshop" и нужен ссылкам $TRAINSET вида <ITEM_ID>/<папка>. */
+  workshopId?: string;
   /** Папка модели (регистр как в игре). */
   folder: string;
   /** Путь к script.ini относительно папки игры — только для отчёта и поиска иконки. */
@@ -465,23 +467,36 @@ export function reasonsOf(group: string, units: readonly VehicleUnit[], unresolv
   return reasons;
 }
 
-/** Ключ поиска папки: источник + имя в нижнем регистре. */
-const key = (src: VehicleSrc, folder: string) => `${src}:${folder.toLowerCase()}`;
+/** Ключ модели: источник + имя в нижнем регистре; Workshop включает ITEM_ID пакета. */
+const key = (src: VehicleSrc, folder: string, workshopId?: string) =>
+  src === "workshop" ? `workshop:${workshopId ?? ""}/${folder.toLowerCase()}` : `${src}:${folder.toLowerCase()}`;
 
-/** Ссылка $TRAINSET*: префикс DLC3_ / CWC_ / DLC5_ — другой источник; без префикса — свой источник, затем vanilla. */
-function resolveRef(ref: string, from: VehicleSrc, index: ReadonlyMap<string, VehicleIniFile>): VehicleIniFile | undefined {
+const fileKey = (file: VehicleIniFile) => key(file.src, file.folder, file.workshopId);
+
+/**
+ * Ссылка $TRAINSET*: DLC3_ / CWC_ / DLC5_ указывает на другой источник; vanilla — на свой источник, затем vanilla.
+ * Workshop-ссылка <ITEM_ID>/<папка> указывает на часть в том же пакете; внешний ITEM_ID не разрешаем.
+ */
+function resolveRef(ref: string, from: VehicleIniFile, index: ReadonlyMap<string, VehicleIniFile>): VehicleIniFile | undefined {
+  if (from.src === "workshop") {
+    const m = /^(\d+)[/\\](.+)$/.exec(ref);
+    const folder = m ? m[2]! : ref;
+    if (m && m[1] !== from.workshopId) return undefined;
+    return index.get(key("workshop", folder, from.workshopId));
+  }
   const m = /^(dlc3|cwc|dlc5)_(.+)$/i.exec(ref);
   if (m) return index.get(key(m[1]!.toLowerCase() as VehicleSrc, m[2]!));
-  return index.get(key(from, ref)) ?? index.get(key("vanilla", ref));
+  return index.get(key(from.src, ref)) ?? index.get(key("vanilla", ref));
 }
 
 /**
  * Записи техники из всех script.ini. Охват: vanilla, cwc, dlc3, dlc5; без $PURCHASE_EXCLUDE (части составов), ракет
- * ($ROCKET_* / $SPACE_*), кабин и контейнеров. Составы — одна запись с единицами; модели отсортированы по id.
+ * ($ROCKET_* / $SPACE_*), кабин и контейнеров. Workshop-пакет передаётся целиком с workshopId; ссылки его составов разрешаются внутри пакета.
+ * Составы — одна запись с единицами; модели отсортированы по id.
  */
 export function buildVehicles(files: readonly VehicleIniFile[], opts: VehicleBuildOptions): VehicleBuildResult {
   const index = new Map<string, VehicleIniFile>();
-  for (const f of files) index.set(key(f.src, f.folder), f);
+  for (const f of files) index.set(fileKey(f), f);
 
   const report: VehicleBuildReport = {
     total: files.length,
@@ -518,7 +533,7 @@ export function buildVehicles(files: readonly VehicleIniFile[], opts: VehicleBui
     else if (tokens.some((t) => t.key.startsWith("ROCKET_") || t.key.startsWith("SPACE_"))) report.excluded.rocket++;
     else if (has(tokens, "PURCHASE_EXCLUDE")) report.excluded.purchaseExclude++;
     else {
-      const id = key(f.src, f.folder);
+      const id = fileKey(f);
       const tg = tgOf(tokens);
       const transport = transportOf(tokens);
       const sound = type === "RAIL_LOCOMOTIVE" ? tractionBySound(tokens) : null;
@@ -532,7 +547,7 @@ export function buildVehicles(files: readonly VehicleIniFile[], opts: VehicleBui
       for (const t of tokens) {
         if (t.key !== "TRAINSET" && t.key !== "TRAINSET_REVERSE") continue;
         const ref = String(t.args[0] ?? "");
-        const part = resolveRef(ref, f.src, index);
+        const part = resolveRef(ref, f, index);
         if (part) {
           units.push(unitOf(part.tokens, t.key === "TRAINSET" ? "set" : "rev"));
           boxFiles.push(part);
@@ -546,7 +561,7 @@ export function buildVehicles(files: readonly VehicleIniFile[], opts: VehicleBui
       if (type === "RAIL_LOCOMOTIVE" && !traction) {
         for (const t of tokens) {
           if (t.key !== "TRAINSET" && t.key !== "TRAINSET_REVERSE") continue;
-          const part = resolveRef(String(t.args[0] ?? ""), f.src, index);
+          const part = resolveRef(String(t.args[0] ?? ""), f, index);
           if (part && typeOf(part.tokens) === "RAIL_LOCOMOTIVE") traction = tractionBySound(part.tokens) ?? tractionByParticle(part.tokens);
           if (traction) break;
         }

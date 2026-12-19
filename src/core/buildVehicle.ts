@@ -6,10 +6,11 @@ export type VehicleSource = Vehicle["source"];
 /** $AVAILABLE to ≥ этого года — машина выпускается «всегда»: to не пишем. */
 const AVAILABLE_FOREVER = 3000;
 
-/** id машины по пути к script.ini: vanilla:<папка> / dlc3:<папка>. */
+/** id машины по пути к script.ini: vanilla:<папка> / dlc3:<папка> / workshop:<ITEM_ID>/<папка>. */
 export function vehicleId(source: VehicleSource): string {
   const parts = source.path.split(/[\\/]/).filter(Boolean);
   const folder = parts[parts.length - 2] ?? "";
+  if (source.kind === "workshop") return `workshop:${source.workshopId}/${(source.folder || folder).toLowerCase()}`;
   return `${source.kind === "dlc" ? (source.dlc ?? "dlc") : "vanilla"}:${folder}`;
 }
 

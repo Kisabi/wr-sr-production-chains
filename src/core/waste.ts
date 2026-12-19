@@ -184,11 +184,14 @@ export const workersWaste = (b: Building, model: WasteModel): number => (b.worke
 export const livestockCapacity = (b: Pick<Building, "storage">): number =>
   (b.storage ?? []).filter((x) => x.kind === "RESOURCE_TRANSPORT_LIVESTOCK").reduce((sum, x) => sum + x.capacity, 0);
 
-/** От хранения скота при полном складе capacity т, т/сут: 0.3 % → био, 1.5 % → удобрения (максимум; зависит от запаса). */
-export const livestockWaste = (capacity: number, model: WasteModel): WasteAmounts["livestock"] => ({
-  bio: capacity * model.livestockStorage.bioPerDay,
-  fertiliser: capacity * model.livestockStorage.fertiliserPerDay,
-});
+/** Максимум склада скота, т: полный склад на карточке = 0.75 × ёмкость из ini (M-52, замер C3 2026-12-17). */
+export const livestockMaxStock = (capacity: number, model: WasteModel): number => capacity * model.livestockStorage.fullStockShare;
+
+/** От хранения скота при ёмкости из ini capacity т, т/сут: при полном складе (0.75 × capacity) 0.3 % → био, 1.5 % → удобрения (максимум; зависит от запаса). */
+export const livestockWaste = (capacity: number, model: WasteModel): WasteAmounts["livestock"] => {
+  const stock = livestockMaxStock(capacity, model);
+  return { bio: stock * model.livestockStorage.bioPerDay, fertiliser: stock * model.livestockStorage.fertiliserPerDay };
+};
 
 /**
  * Мусор одного здания при полном выпуске. q — материальные входы без воды; вода — вход water, м³; МВт·ч — процесс × 60.

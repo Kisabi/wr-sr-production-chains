@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import sharp from "sharp";
-import { decodeDds, opaqueBox } from "./dds";
+import { decodeDds, opaqueBox } from "../../src/core/dds";
 
 /** models (96 px: список, строка цели) и models-lg (192 px: карточка) — иконки моделей техники для vehicles.json (build-vehicles.ts); у них свой манифест и своя папка, build-data их не трогает. */
 export type IconKind = "buildings" | "resources" | "vehicles" | "models" | "models-lg";

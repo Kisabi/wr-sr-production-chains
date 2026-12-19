@@ -1,7 +1,7 @@
 import { hasDepositGroups, normalizeDeposits, restQuality, usesDepositQuality, type Deposits } from "./deposits";
 import { buildingDlc, buildingDlcOn, dlcEnabled, type DlcId } from "./dlc";
 import { buildingFlows, buildingOutput } from "./flows";
-import { resolveMachines, type MachineChoice } from "./machines";
+import { groupMachine, resolveMachines, type MachineChoice } from "./machines";
 import { buildingPower, MWH_PER_MW_DAY, type Accuracy } from "./power";
 import { professorsOf, staff, withoutStaff } from "./staff";
 import type { Building, GameData, LineKind } from "./types";
@@ -159,20 +159,38 @@ export const autoOf = (o: { modsInAuto?: boolean; horseInAuto?: boolean; dlcs?: 
 
 /** Залежь в результате: count шахт с богатством quality, выпуск основного ресурса одной шахтой. */
 export interface NodeDepositGroup {
+  /** Тип шахты, к которому относится залежь (S-49: у узла могут быть залежи нескольких типов). */
+  buildingId: string;
   count: number;
   quality: number;
   outPerBuilding: number;
+  /** Своя машина группы (S-51); нет — техника из Настроек. */
+  machine?: string;
 }
 
 /** Разбивка узла, производитель которого — тип шахты с заданными залежами. */
 export interface NodeDeposits {
-  /** Заданные залежи (построены всегда). Пусто — у типа задано только rest. */
+  /** Заданные залежи всех типов узла (построены всегда). Пусто — у типа задано только rest. */
   groups: NodeDepositGroup[];
-  /** Дополнительные шахты: count = ⌈n⌉, n — дробное; богатство rest (или общее). */
+  /** Дополнительные шахты одного типа (buildingId — производитель узла): count = ⌈n⌉, n — дробное; богатство rest (или общее). */
   extra: NodeDepositGroup & { n: number };
   /** Выпуск основного ресурса всеми шахтами узла на полной мощности, т/день. */
   capacity: number;
+  /** Машин в шахтах узла: сумма по группам и дополнительным шахтам (занятых слотов × шахт). Нет техники у типа — 0. */
+  machines: number;
 }
+
+/** Типы шахт узла с залежами: производитель (дополнительные) и все типы с заданными залежами. */
+export const nodeDepositTypes = (n: Pick<ChainNode, "producerId" | "deposits">): string[] =>
+  [...new Set([...(n.producerId !== null ? [n.producerId] : []), ...(n.deposits?.groups.map((g) => g.buildingId) ?? [])])];
+
+/** Построено ли здание buildingId узлом: он его производитель или у узла есть залежи этого типа (S-49). */
+export const nodeUsesBuilding = (n: Pick<ChainNode, "producerId" | "deposits"> | undefined, buildingId: string): boolean =>
+  n !== undefined && (n.producerId === buildingId || (n.deposits?.groups.some((g) => g.buildingId === buildingId) ?? false));
+
+/** Выпуск основного ресурса шахтами типа buildingId в узле на полной мощности, т/день (S-49). */
+export const depositTypeCapacity = (nd: NodeDeposits, buildingId: string): number =>
+  nd.groups.reduce((s, g) => s + (g.buildingId === buildingId ? g.count * g.outPerBuilding : 0), 0) + (nd.extra.buildingId === buildingId ? nd.extra.count * nd.extra.outPerBuilding : 0);
 
 /** Один кандидат автовыбора при спросе demand. */
 export interface AutoCandidate {
@@ -230,6 +248,7 @@ export type ChainWarningCode =
   | "cycle"
   | "unknownRecipe"
   | "unknownVehicle"
+  | "unknownDepositVehicle"
   | "defaultVehicleMissing"
   | "lowWaterQuality"
   | "waterNotConverged"
@@ -575,16 +594,26 @@ export function defaultProducer(
   return pool.find((b) => b.source.kind === "vanilla" && usable(b)) ?? pool.find((b) => isBaseGame(b) && usable(b)) ?? pool.find(usable) ?? pool[0];
 }
 
+/** Тип шахты (usesDepositQuality) с заданными группами, для которого resource — основной (первая строка $PRODUCTION). */
+const isDepositType = (b: Building, resource: string, deposits?: Deposits): boolean =>
+  usesDepositQuality(b) && hasDepositGroups(b.id, deposits) && b.production[0]?.resource === resource;
+
+/** Все типы шахт с заданными залежами для resource (S-49: заданные шахты всех типов построены); по id. */
+export function depositTypes(producers: Building[], resource: string, deposits?: Deposits): Building[] {
+  return deposits ? producers.filter((b) => isDepositType(b, resource, deposits)) : [];
+}
+
 /**
- * Производитель по залежам: тип шахты (usesDepositQuality) с заданными группами, для которого resource — основной
- * (первая строка $PRODUCTION). Таких несколько — выбор среди них по правилам defaultProducer. Нет — undefined.
+ * Производитель узла по залежам = тип дополнительных шахт (S-49, вариант (б)). Нет типов с группами — undefined.
+ * Один тип с группами — он же (залежи заданы на конкретном типе — явный выбор: подходит и здание мода). Типов несколько:
+ * defaultProducer среди всех производителей ресурса (outputOf, auto — как в расчёте), а не нашёлся шахтой — первый из типов с группами.
  * Применяется, только если recipe не выбирает для ресурса другое здание.
  */
-export function depositProducer(producers: Building[], resource: string, deposits?: Deposits): Building | undefined {
-  if (!deposits) return undefined;
-  const withGroups = producers.filter((b) => usesDepositQuality(b) && hasDepositGroups(b.id, deposits) && b.production[0]?.resource === resource);
-  // Залежи заданы пользователем на конкретном типе — явный выбор: и здание мода подходит.
-  return withGroups.length > 0 ? defaultProducer(withGroups, resource, undefined, { mods: true, horse: true }) : undefined;
+export function depositProducer(producers: Building[], resource: string, deposits?: Deposits, outputOf?: (b: Building) => number, auto?: AutoOptions): Building | undefined {
+  const types = depositTypes(producers, resource, deposits);
+  if (types.length <= 1) return types[0];
+  const byDefault = defaultProducer(producers, resource, outputOf, auto);
+  return byDefault && usesDepositQuality(byDefault) ? byDefault : defaultProducer(types, resource, undefined, { mods: true, horse: true });
 }
 
 // ---------------------------------------------------------------------------
@@ -614,7 +643,7 @@ interface Expanded {
    * Производитель — тип шахты с записью в deposits, ресурс узла — его основной: заданные залежи с выходами одной шахты.
    * outputs/inputs выше — у одной дополнительной шахты (богатство restQuality).
    */
-  deposit?: { groups: { count: number; quality: number; outputs: Map<string, number> }[]; restQuality: number };
+  deposit?: { groups: { buildingId: string; count: number; quality: number; machine?: string; outputs: Map<string, number> }[]; restQuality: number; restMachine?: string };
 }
 
 /**
@@ -877,7 +906,7 @@ function solveAuto(data: GameData, input: ChainInput, workersWater: number): Cha
   const importSet = new Set(input.imports);
   const outOpts = { year: input.year, quality: input.quality, machines: input.machines, wellQuality: input.water?.quality, deposits: input.deposits };
   // Тип шахты с заданными залежами — производитель своего ресурса: автовыбор его не заменяет.
-  const byDeposits = (resource: string) => depositProducer(producersOf(data, resource, { includeObsolete: true }), resource, input.deposits) !== undefined;
+  const byDeposits = (resource: string) => depositTypes(producersOf(data, resource, { includeObsolete: true }), resource, input.deposits).length > 0;
   for (;;) {
     const { result, order } = solveStocked(data, { ...input, recipe: { ...input.recipe, ...picks } }, workersWater);
     let again = false;
@@ -1003,8 +1032,11 @@ function solve(data: GameData, input: ChainInput, workersWater: number, stock: R
       if (wanted !== undefined && !producer && all.length > 0) {
         warn(node, "unknownRecipe", `Building ${wanted} does not produce ${resource}; using default`);
       }
-      producer ??= depositProducer(all, resource, deposits);
-      producer ??= defaultProducer(all, resource, (b) => buildingOutput(data, b, resource, outOpts), autoOf(input));
+      // Явный выбор (recipe) — только этот тип: залежи других типов не используются (S-49).
+      const explicit = producer !== undefined;
+      const outputOf = (b: Building) => buildingOutput(data, b, resource, outOpts);
+      producer ??= depositProducer(all, resource, deposits, outputOf, autoOf(input));
+      producer ??= defaultProducer(all, resource, outputOf, autoOf(input));
       if (!producer && all.length > 0) {
         // Производителя нет только из-за выключенного DLC: причина импорта «нужен DLC …», а не «нет в игре».
         const would = defaultProducer(all, resource, undefined, { ...autoOf(input), dlcs: undefined });
@@ -1015,12 +1047,14 @@ function solve(data: GameData, input: ChainInput, workersWater: number, stock: R
         }
       }
 
-      // Тип шахты с заданными залежами строится всегда: запас его не отменяет.
-      const hasGroups =
-        producer !== undefined &&
-        usesDepositQuality(producer) &&
-        producer.production[0]?.resource === resource &&
-        (deposits?.[producer.id]?.groups.length ?? 0) > 0;
+      // Типы шахт с заданными залежами (S-49): при явном выборе — только он; иначе все типы ресурса, производитель узла (тип дополнительных) первым.
+      const groupTypes: Building[] = !producer
+        ? []
+        : explicit
+          ? isDepositType(producer, resource, deposits) ? [producer] : []
+          : depositTypes(all, resource, deposits).sort((x, y) => Number(y === producer) - Number(x === producer));
+      // Тип с заданными залежами строится всегда: запас его не отменяет.
+      const hasGroups = groupTypes.length > 0;
 
       if (stock.has(resource) && !hasGroups) {
         // «Уже есть» покрывает весь спрос: лист, не строится и не раскрывается.
@@ -1031,32 +1065,58 @@ function solve(data: GameData, input: ChainInput, workersWater: number, stock: R
         node.isImport = false;
         node.isRaw = true;
       } else if (producer) {
-        const m = resolveMachines(data, producer.id, input.machines?.[producer.id]);
         // Одно здание может производить несколько ресурсов цепочки: технику и предупреждения пишем один раз.
-        if (m && !machines[producer.id]) {
-          machines[producer.id] = { vehicleId: m.vehicleId, count: m.count, noWorkers: m.noWorkers, skill: m.skill, slots: m.slots, skillTotal: m.skillTotal, max: m.max };
-          for (const code of m.warnings) {
-            const text =
-              code === "unknownVehicle"
-                ? `Vehicle ${input.machines?.[producer.id]?.vehicleId} is unknown for ${producer.id}; using default`
-                : `Default vehicle ${data.defaultVehicle ?? "(none)"} not found; using ${m.vehicleId}`;
-            warn(node, code, text);
+        const machinesOf = (b: Building) => {
+          const m = resolveMachines(data, b.id, input.machines?.[b.id]);
+          if (m && !machines[b.id]) {
+            machines[b.id] = { vehicleId: m.vehicleId, count: m.count, noWorkers: m.noWorkers, skill: m.skill, slots: m.slots, skillTotal: m.skillTotal, max: m.max };
+            for (const code of m.warnings) {
+              const text =
+                code === "unknownVehicle"
+                  ? `Vehicle ${input.machines?.[b.id]?.vehicleId} is unknown for ${b.id}; using default`
+                  : `Default vehicle ${data.defaultVehicle ?? "(none)"} not found; using ${m.vehicleId}`;
+              warn(node, code, text);
+            }
           }
-        }
-        const machineOpts = { machineSkill: m?.skillTotal ?? 0, noWorkers: m?.noWorkers ?? false };
+          return m;
+        };
+        const m = machinesOf(producer);
+        const noWorkers = m?.noWorkers ?? false;
+        // Техника по группам (S-51): своя машина группы и «остальных»; нет — из Настроек. Предупреждение об неизвестной — один раз на тип и машину.
+        const depOf = deposits?.[producer.id];
+        const unknownMachines = new Map<string, [string, string]>();
+        const skillOfMachine = (b: Building, mb: ReturnType<typeof resolveMachines>, id?: string) => {
+          const gm = groupMachine(data, b.id, mb, id);
+          if (gm.unknown !== undefined) unknownMachines.set(`${b.id}\0${gm.unknown}`, [b.id, gm.unknown]);
+          return gm;
+        };
         // Одна шахта «остальных» — с богатством rest (нет rest или не шахта — общее quality).
         const q = restQuality(producer, input.quality, deposits);
-        const flows = buildingFlows(producer, { ...flowOpts, ...machineOpts, quality: q });
+        const restM = skillOfMachine(producer, m, depOf?.restMachine);
+        const flows = buildingFlows(producer, { ...flowOpts, machineSkill: restM.skillTotal, noWorkers, quality: q });
         const out = flows.outputs.get(resource) ?? 0;
-        // Залежи: только у типа с записью в deposits и только для его основного ресурса.
-        const dep = deposits?.[producer.id];
+        // Залежи: у типа с записью в deposits (или любого типа с группами) и только для основного ресурса типа.
         const deposit =
-          dep && usesDepositQuality(producer) && producer.production[0]?.resource === resource
+          usesDepositQuality(producer) && producer.production[0]?.resource === resource && (depOf || groupTypes.length > 0)
             ? {
                 restQuality: q,
-                groups: dep.groups.map((g) => ({ ...g, outputs: buildingFlows(producer!, { ...flowOpts, ...machineOpts, quality: g.quality }).outputs })),
+                ...(restM.machine !== undefined ? { restMachine: restM.machine } : {}),
+                groups: groupTypes.flatMap((t) => {
+                  const mt = t === producer ? m : machinesOf(t);
+                  return (deposits?.[t.id]?.groups ?? []).map((g) => {
+                    const gm = skillOfMachine(t, mt, g.machine);
+                    return {
+                      buildingId: t.id,
+                      count: g.count,
+                      quality: g.quality,
+                      ...(gm.machine !== undefined ? { machine: gm.machine } : {}),
+                      outputs: buildingFlows(t, { ...flowOpts, machineSkill: gm.skillTotal, noWorkers: mt?.noWorkers ?? false, quality: g.quality }).outputs,
+                    };
+                  });
+                }),
               }
             : undefined;
+        for (const [bid, mid] of unknownMachines.values()) warn(node, "unknownDepositVehicle", `Vehicle ${mid} is unknown for ${bid}; settings machines are used`);
         const supply = deposit ? deposit.groups.reduce((s, g) => s + g.count * (g.outputs.get(resource) ?? 0), 0) : 0;
         if (out > 0 || supply > 0) {
           // Техническая вода: у станции водоподготовки это вход на очистку, не потребление.
@@ -1088,11 +1148,12 @@ function solve(data: GameData, input: ChainInput, workersWater: number, stock: R
           }
           exp = { producer, ...flows, techWater, skipped, ...(deposit ? { deposit } : {}) };
           // Явный выбор (recipe, залежи) на здание выключенного DLC: считается как задано, плюс предупреждение. Автовыбор таких зданий не берёт.
-          const dlc = buildingDlc(producer);
-          if (dlc !== undefined && !dlcEnabled(dlc, input.dlcs) && !dlcWarned.has(producer.id)) {
-            dlcWarned.add(producer.id);
+          for (const b of new Set([producer, ...groupTypes])) {
+            const dlc = buildingDlc(b);
+            if (dlc === undefined || dlcEnabled(dlc, input.dlcs) || dlcWarned.has(b.id)) continue;
+            dlcWarned.add(b.id);
             node.warnings.push("dlcRequired");
-            warnings.push({ code: "dlcRequired", resource, buildingId: producer.id, dlc, message: `${producer.id} needs DLC ${dlc}, which is turned off` });
+            warnings.push({ code: "dlcRequired", resource, buildingId: b.id, dlc, message: `${b.id} needs DLC ${dlc}, which is turned off` });
           }
           node.producerId = producer.id;
           node.outPerBuilding = out;
@@ -1224,12 +1285,16 @@ function solve(data: GameData, input: ChainInput, workersWater: number, stock: R
     let capacityOf: (r: string, perBuilding: number) => number;
     /** Спрос, покрытый производством (остальное — импорт, только у залежей без выпуска остальных шахт). */
     let covered = net;
+    /** Здания узла по типам: число и загрузка (units); у залежей нескольких типов (S-49) — по каждому типу. */
+    const types = new Map<string, { built: number; units: number }>();
+    /** Выпуск ресурса r одним типом узла на полной мощности (по типам — для доли выпуска и мусора). */
+    let typeCapacity: ((typeId: string, r: string, perBuilding: number) => number) | undefined;
     let units: number;
     if (exp.deposit && exp.deposit.groups.length > 0) {
-      // Залежи: заданные шахты построены всегда; недостающее — дополнительные шахты с rest; лишнее — в излишки.
+      // Залежи: заданные шахты всех типов построены всегда; недостающее — дополнительные шахты одного типа с rest; лишнее — в излишки.
       const dep = exp.deposit;
       const fixed = dep.groups.reduce((s, g) => s + g.count, 0);
-      const supplyOf = (r: string) => dep.groups.reduce((s, g) => s + g.count * (g.outputs.get(r) ?? 0), 0);
+      const supplyOf = (r: string, typeId?: string) => dep.groups.reduce((s, g) => s + (typeId === undefined || g.buildingId === typeId ? g.count * (g.outputs.get(r) ?? 0) : 0), 0);
       const deficit = net - supplyOf(resource);
       let extraN = 0;
       if (deficit > EPS && node.outPerBuilding > 0) extraN = deficit / node.outPerBuilding;
@@ -1241,16 +1306,21 @@ function solve(data: GameData, input: ChainInput, workersWater: number, stock: R
       }
       const extra = Math.max(0, Math.ceil(extraN - EPS));
       capacityOf = (r, perBuilding) => supplyOf(r) + extra * perBuilding;
+      typeCapacity = (typeId, r, perBuilding) => supplyOf(r, typeId) + (typeId === id ? extra * perBuilding : 0);
       const capacity = capacityOf(resource, node.outPerBuilding);
       node.built = fixed + extra;
       node.n = fixed + extraN;
       node.load = capacity > 0 ? Math.min(1, covered / capacity) : 0;
+      for (const g of dep.groups) types.set(g.buildingId, { built: (types.get(g.buildingId)?.built ?? 0) + g.count, units: 0 });
+      if (extra > 0) types.set(id, { built: (types.get(id)?.built ?? 0) + extra, units: 0 });
       node.deposits = {
-        groups: dep.groups.map((g) => ({ count: g.count, quality: g.quality, outPerBuilding: g.outputs.get(resource) ?? 0 })),
-        extra: { count: extra, n: extraN, quality: dep.restQuality, outPerBuilding: node.outPerBuilding },
+        groups: dep.groups.map((g) => ({ buildingId: g.buildingId, count: g.count, quality: g.quality, outPerBuilding: g.outputs.get(resource) ?? 0, ...(g.machine !== undefined ? { machine: g.machine } : {}) })),
+        extra: { buildingId: id, count: extra, n: extraN, quality: dep.restQuality, outPerBuilding: node.outPerBuilding, ...(dep.restMachine !== undefined ? { machine: dep.restMachine } : {}) },
         capacity,
+        machines: [...types].reduce((s, [tid, t]) => s + t.built * (machines[tid]?.count ?? 0), 0),
       };
       // Входы шахт и мощность процесса — по фактической загрузке (exactLoad) или от всех шахт.
+      for (const t of types.values()) t.units = byLoad ? t.built * node.load : t.built;
       units = byLoad ? node.built * node.load : node.built;
     } else {
       node.n = net / node.outPerBuilding;
@@ -1258,30 +1328,40 @@ function solve(data: GameData, input: ChainInput, workersWater: number, stock: R
       node.load = node.built > 0 ? Math.min(1, node.n / node.built) : 0;
       units = byLoad ? node.n : node.built;
       capacityOf = (_r, perBuilding) => node.built * perBuilding;
+      types.set(id, { built: node.built, units });
       // Только rest: прежний расчёт с богатством rest; разбивка — все шахты как «остальные».
       if (exp.deposit) {
         node.deposits = {
           groups: [],
-          extra: { count: node.built, n: node.n, quality: exp.deposit.restQuality, outPerBuilding: node.outPerBuilding },
+          extra: { buildingId: id, count: node.built, n: node.n, quality: exp.deposit.restQuality, outPerBuilding: node.outPerBuilding, ...(exp.deposit.restMachine !== undefined ? { machine: exp.deposit.restMachine } : {}) },
           capacity: node.built * node.outPerBuilding,
+          machines: node.built * (machines[id]?.count ?? 0),
         };
       }
     }
     if (node.built > 0) {
-      add(buildingCounts, id, node.built);
-      add(processUnits, id, units);
-      nodesOf.set(id, [...(nodesOf.get(id) ?? []), node]);
+      for (const [tid, t] of types) {
+        if (t.built <= 0) continue;
+        add(buildingCounts, tid, t.built);
+        add(processUnits, tid, t.units);
+        nodesOf.set(tid, [...(nodesOf.get(tid) ?? []), node]);
+      }
     }
-    if (exp.techWater > 0) add(techWaterTotals, id, units * exp.techWater);
+    if (exp.techWater > 0) add(techWaterTotals, id, (types.get(id)?.units ?? 0) * exp.techWater);
 
     // c) Выпуск и излишки: основной ресурс сверх спроса и все побочные выходы целиком.
     // Работа по загрузке излишка основного ресурса не даёт (у станции водоподготовки запас мощности — не излишек).
-    const produced = producedTotals.get(id) ?? new Map<string, number>();
-    producedTotals.set(id, produced);
+    const producedOf = (tid: string) => {
+      const m = producedTotals.get(tid) ?? new Map<string, number>();
+      producedTotals.set(tid, m);
+      return m;
+    };
     for (const [r, out] of exp.outputs) {
       const full = capacityOf(r, out);
       const made = r === resource ? (byLoad ? covered : full) : byLoad ? full * node.load : full;
-      if (made > 0) add(produced, r, made);
+      // Выпуск делится между типами узла пропорционально их выпуску на полной мощности (у одного типа — весь).
+      if (made > 0 && typeCapacity && full > 0) for (const tid of types.keys()) add(producedOf(tid), r, (made * typeCapacity(tid, r, out)) / full);
+      else if (made > 0) add(producedOf(id), r, made);
       const extra = r === resource ? made - covered : made;
       if (extra > EPS) add(surplusTotals, r, extra);
     }

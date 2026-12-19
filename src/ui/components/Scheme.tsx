@@ -3,7 +3,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { ChainResult, GameData } from "../../core";
 import { fill, type Dict, type Lang } from "../../i18n";
-import { formatBuildings, formatPercent, formatSignificant, formatTons } from "../format";
+import { formatBuildings, formatMineTypes, formatMines, formatPercent, formatSignificant, formatTons } from "../format";
 import { badgeTexts, buildingLabels, perDayUnit, resourceName, type BuildingLabel } from "../names";
 import { resourceGroups, type ResourceGroup } from "../resourceGroups";
 import { connected, sankeyModel, type SankeyModel } from "../sankey";
@@ -125,9 +125,11 @@ export function nodeLines(c: LineCtx, n: LabelNode): NodeLines {
       if (c.nameMode === "icon") return { name: "" };
       const id = n.buildingId!;
       const l = c.labels[id];
+      // Шахты нескольких типов (S-124): «5 шахт, 2 типа».
+      const minesText = n.mines ? fill(c.t.schemeMinesTypes, { mines: formatMines(n.built ?? 0, c.lang), types: formatMineTypes(n.mines.length, c.lang) }) : undefined;
       return {
         name: l?.short ?? id,
-        sub: c.expanded ? loadText(c, n.load) : undefined,
+        sub: c.expanded ? (minesText ? `${minesText} · ${loadText(c, n.load)}` : loadText(c, n.load)) : minesText,
         badges: { recycling: c.data.buildings[id]?.recycling === true, dlc: l ? badgeTexts(c.t, l).join(" · ") || undefined : undefined },
       };
     }
@@ -284,6 +286,17 @@ function NodeCard({ c, n }: { c: Ctx; n: LaidNode }) {
         {n.model !== undefined ? (c.vehicles?.get(n.model)?.linkText ?? "") : n.kind === "raw" || n.kind === "import" || n.kind === "stock" ? valueText(c, n.resource, n.outPerDay) : valueText(c, n.resource, n.inPerDay)}
       </p>
     </div>
+  );
+}
+
+/** Разбивка узла по типам шахт (S-124): название и число шахт каждого типа. */
+export function MineTypes({ mines, labels, lang }: { mines: { buildingId: string; count: number }[]; labels: Record<string, { short: string } | undefined>; lang: Lang }) {
+  return (
+    <ul class="hcard-sub mine-types">
+      {mines.map((m) => (
+        <li key={m.buildingId}>{labels[m.buildingId]?.short ?? m.buildingId}: {formatMines(m.count, lang)}</li>
+      ))}
+    </ul>
   );
 }
 
@@ -677,6 +690,15 @@ export function Scheme({ t, lang, data, result, cards, nameMode, showWater, onSh
     card: (n) => {
       const c = ctx(false);
       const card = n.kind === "building" ? cards[n.buildingId!] : undefined;
+      if (card && n.mines) {
+        // Шахты нескольких типов: под карточкой разбивка по типам — название и число.
+        return (
+          <>
+            <BuildingCardView t={t} c={card} load={loadText(c, n.load)} />
+            <MineTypes mines={n.mines} labels={labels} lang={lang} />
+          </>
+        );
+      }
       if (card) return <BuildingCardView t={t} c={card} load={loadText(c, n.load)} />;
       const vcard = n.model !== undefined ? vehicles?.card?.(n.model) : undefined;
       if (vcard) return <VehicleCardView t={t} c={vcard} />;

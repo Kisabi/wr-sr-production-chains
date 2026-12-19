@@ -2,6 +2,8 @@
 import {
   buildingDlc,
   buildingFlows,
+  depositTypeCapacity,
+  nodeUsesBuilding,
   CHEMICALS,
   buildingPower,
   dlcEnabled,
@@ -11,6 +13,7 @@ import {
   outputWorkers,
   professorsOf,
   workshopItemId,
+  groupMachine,
   resolveMachines,
   producersOf,
   restQuality,
@@ -276,6 +279,8 @@ export interface MachineCard {
   years?: string;
   /** Страна на языке интерфейса; нет — нет поля. */
   country?: string;
+  /** Строка источника Workshop-машины: «Мод: <ITEM_NAME> (<ITEM_ID>)». */
+  mod?: string;
 }
 
 /** Один ресурс в колонке «Выпуск»: «210,00 т» или «200,00 из 210,00 т» (без излишков). */
@@ -349,7 +354,7 @@ export function pickSide(data: GameData, id: string, resource: string | undefine
   let output: PickSide["output"];
   if (flow && r !== undefined) {
     const m = resolveMachines(data, id, flow.machines?.[id]);
-    const v = buildingFlows(b, { year: flow.year, quality: restQuality(b, flow.quality, flow.deposits), machineSkill: m?.skillTotal ?? 0, noWorkers: m?.noWorkers ?? false, wellQuality: flow.wellQuality }).outputs.get(r) ?? 0;
+    const v = buildingFlows(b, { year: flow.year, quality: restQuality(b, flow.quality, flow.deposits), machineSkill: groupMachine(data, id, m, flow.deposits?.[id]?.restMachine).skillTotal, noWorkers: m?.noWorkers ?? false, wellQuality: flow.wellQuality }).outputs.get(r) ?? 0;
     if (v > 0) output = { resource: r, name: resourceName(data, r, lang), icon: data.resources[r]?.icon, text: amountText(data, r, v, lang) };
   }
   return { workers: formatInt(outputWorkers(b), lang), ...(prof > 0 ? { professors: formatInt(prof, lang) } : {}), ...(output ? { output } : {}) };
@@ -557,6 +562,7 @@ const WARNING_KEY: Record<string, DictKey> = {
   zeroOutput: "warnZeroOutput",
   unknownRecipe: "warnUnknownRecipe",
   unknownVehicle: "warnUnknownVehicle",
+  unknownDepositVehicle: "warnUnknownDepositVehicle",
   defaultVehicleMissing: "warnDefaultVehicleMissing",
   lowWaterQuality: "warnLowWaterQuality",
   waterNotConverged: "warnWaterNotConverged",
@@ -618,6 +624,7 @@ export function machineCard(data: GameData, vehicleId: string, lang: Lang): Mach
     id: vehicleId,
     name: vehicleName(data, vehicleId, lang),
     ...(v?.icon ? { icon: v.icon } : {}),
+    ...(v?.source.kind === "workshop" ? { mod: fill(t.cardMod, { name: v.source.itemName ?? v.source.workshopId, id: v.source.workshopId }) } : {}),
     skill: formatInt(v?.skills.gravelMining ?? 0, lang),
     ...(years ? { years } : {}),
     ...(country ? { country } : {}),
@@ -653,7 +660,7 @@ export function buildingCard(data: GameData, id: string, _result: ChainResult | 
   if (!b) return undefined;
   const l = buildingLabels(data, lang)[id];
   const m = resolveMachines(data, id, opts.machines?.[id]);
-  const flows = buildingFlows(b, { year: opts.year, quality: restQuality(b, opts.quality, opts.deposits), machineSkill: m?.skillTotal ?? 0, noWorkers: m?.noWorkers ?? false, wellQuality: opts.wellQuality });
+  const flows = buildingFlows(b, { year: opts.year, quality: restQuality(b, opts.quality, opts.deposits), machineSkill: groupMachine(data, id, m, opts.deposits?.[id]?.restMachine).skillTotal, noWorkers: m?.noWorkers ?? false, wellQuality: opts.wellQuality });
   const flow = ([resource, perDay]: [string, number]): CardFlow => ({
     resource, name: resourceName(data, resource, lang), icon: data.resources[resource]?.icon, text: amountText(data, resource, perDay, lang),
   });
@@ -732,14 +739,14 @@ function outputCell(id: string, b: ChainBuildingRow, result: ChainResult, data: 
     const lo = lineOutput(result, id, vehicles, lang);
     return { main: [], side: [], vehicles: lo?.items ?? [], vehiclesTip: lo?.tip ?? [], ...(lo ? { vehiclesHead: lo.head, vehiclesTable: lo.rows } : {}), ...(lo ? { load: formatPercent(b.load, lang) } : {}) };
   }
-  const mainIds = b.demand.map((d) => d.resource).filter((r) => result.nodes[r]?.producerId === id);
+  const mainIds = b.demand.map((d) => d.resource).filter((r) => nodeUsesBuilding(result.nodes[r], id));
   const made = (r: string) => b.produced.find((p) => p.resource === r)?.perDay ?? 0;
   const main = mainIds.map((r) => {
     const value = formatTons(made(r), lang);
     const node = result.nodes[r]!;
     if (!node.exactLoad) return item(r, value);
     // Залежи: у шахт разное богатство — выпуск всех шахт узла, а не ⌈n⌉ × выпуск одной.
-    const capacity = node.deposits ? node.deposits.capacity : node.built * node.outPerBuilding;
+    const capacity = node.deposits ? depositTypeCapacity(node.deposits, id) : node.built * node.outPerBuilding;
     const of = formatTons(capacity, lang);
     // Колонка рассчитана на «9 999,99 из 9 999,99 т»; длиннее — «375 / 480 т» без хвостовых нулей, но не обрезка многоточием.
     if (value.length + of.length > OUTPUT_FULL_CHARS) return item(r, `${formatTonsCompact(made(r), lang)} / ${formatTonsCompact(capacity, lang)}`);
@@ -858,7 +865,7 @@ export function toViewModel(result: ChainResult, data: GameData, lang: Lang, opt
     const l = labels[id];
     const label = l ? { name: l.short, dlc: l.dlc, horse: l.horse, title: l.title } : { name: id, title: id };
     const r = row({ id, ...label, icon: data.buildings[id]?.icon }, totals, lang);
-    const resource = totals.demand.find((d) => result.nodes[d.resource]?.producerId === id)?.resource;
+    const resource = totals.demand.find((d) => nodeUsesBuilding(result.nodes[d.resource], id))?.resource;
     const producers = resource !== undefined ? producerPicks(data, resource, id, labels, lang, opts.flow?.machines, opts.flow, opts.dlcs) : undefined;
     const pick = resource !== undefined && overrides[resource] === undefined ? result.autoProducers[resource] : undefined;
     // Линия техники: линия выключенного DLC (Early Start) не берётся — подсказка у строки, как у автовыбора (Q3б, S-79).
@@ -868,8 +875,8 @@ export function toViewModel(result: ChainResult, data: GameData, lang: Lang, opt
     const skipped = skippedInfo(totals.skipped, data, lang);
     const card0 = opts.flow ? buildingCard(data, id, result, opts.flow, lang) : undefined;
     // Залежи: разбивка узла, который это здание покрывает (тип шахты с заданными залежами).
-    const dep = node?.producerId === id ? node.deposits : undefined;
-    const card = card0 && dep && resource !== undefined ? { ...card0, deposits: depositLines(dep, data, resource, lang) } : card0;
+    const dep = nodeUsesBuilding(node, id) ? node?.deposits : undefined;
+    const card = card0 && dep && resource !== undefined ? { ...card0, deposits: depositLines(dep, data, resource, lang, id) } : card0;
     return {
       ...r,
       output: outputCell(id, totals, result, data, lang, opts.vehicles),
@@ -883,7 +890,7 @@ export function toViewModel(result: ChainResult, data: GameData, lang: Lang, opt
       ...(b && isWaterTreatment(b) ? { treatment: true } : {}),
       ...(b?.typeToken === "TYPE_MINE_WATER" ? { well: true } : {}),
       ...(skipped ? { skipped } : {}),
-      ...(dep ? { deposits: depositBreakdown(dep, lang) } : {}),
+      ...(dep ? { deposits: depositBreakdown(dep, lang, id) } : {}),
       ...(card ? { card: skipped ? { ...card, skipped } : card } : {}),
       ...(node && node.producerId === id && node.existing > 1e-9 && !node.isStock
         ? { existingTag: { value: formatTons(node.existing, lang), src: opts.modes?.[node.resource] ? ("manual" as const) : ("stats" as const) } }
@@ -1328,6 +1335,8 @@ export interface MachineOption {
   /** Название по правилу локализации (нет числового $NAME — nameRaw, S-07). */
   name: string;
   icon?: string;
+  /** Workshop-модель: короткая метка «мод» в списке и выбранном слоте. */
+  mod?: true;
   /** «навык 33». */
   skill: string;
   /** Характеристики машины для карточки рядом со списком. */
@@ -1343,6 +1352,8 @@ export interface MachineRow {
   horse?: boolean;
   /** id здания — подсказка. */
   title: string;
+  /** Выбранная, но отсутствующая Workshop-машина: расчёт использует доступную технику по умолчанию. */
+  warning?: string;
   icon?: string;
   /** Работники одного здания числом, «100» (значок рядом, не « · N раб.» в названии). */
   workers: string;
@@ -1361,7 +1372,7 @@ export function machineOptions(data: GameData, b: Building, lang: Lang): Machine
   return vehiclesFor(data, b).map((v): MachineOption => {
     const name = vehicleName(data, v.id, lang);
     const skill = fill(t.machineSkill, { skill: v.skills[b.vehicles!.miningSkill!] });
-    const base = { id: v.id, label: `${name} — ${skill}`, name, skill, card: machineCard(data, v.id, lang), ...(v.icon ? { icon: v.icon } : {}) };
+    const base = { id: v.id, label: `${name} — ${skill}`, name, skill, card: machineCard(data, v.id, lang), ...(v.icon ? { icon: v.icon } : {}), ...(v.source.kind === "workshop" ? { mod: true as const } : {}) };
     if (!v.available) return base;
     const years =
       v.available.to !== undefined

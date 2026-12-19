@@ -3,10 +3,10 @@
 // «Добавить шахту…» — Select с поиском; список рисуется в body и панель не закрывает.
 import { useId, useState } from "preact/hooks";
 import { fill, type Dict } from "../../i18n";
-import { addGroup, addType, removeGroup, setGroup, setRest, type DepositRowView, type DepositsInput, type DepositsView } from "../deposits";
+import { addGroup, addType, removeGroup, setGroup, setGroupMachine, setRest, setRestMachine, type DepositRowView, type DepositsInput, type DepositsView } from "../deposits";
 import type { BuildingCard, PickSide } from "../viewModel";
 import { NeedsDlcBadge, SourceBadges } from "./Badges";
-import { BuildingCardView } from "./Cards";
+import { BuildingCardView, MachineCardView } from "./Cards";
 import { PickSideView } from "./ProducerSelect";
 import { Tip } from "./HoverCard";
 import { ChevronIcon, Icon, WorkerIcon } from "./Icon";
@@ -24,7 +24,29 @@ export interface DepositsBlockProps {
   pick?: (id: string) => { side?: PickSide; card?: BuildingCard };
 }
 
-function DepositRow({ t, row, general, expanded, onToggle, onChange }: {
+/** Выбор машины залежи: первый пункт «Как в настройках» (по умолчанию), затем машины здания с навыком. */
+function MachineSelect({ t, row, value, label, onPick }: { t: Dict; row: DepositRowView; value: string; label: string; onPick: (id: string) => void }) {
+  const options: SelectOption[] = [
+    { id: "", name: t.depositsMachineDefault },
+    ...row.machines!.map((o) => ({ id: o.id, icon: o.icon, name: o.name, sub: o.years ? `${o.skill} · ${o.years}` : o.skill, title: o.label, detail: <MachineCardView t={t} c={o.card} /> })),
+  ];
+  const cur = row.machines!.find((o) => o.id === value);
+  return (
+    <Select class="dep-machine" options={options} value={value} label={`${label}: ${cur?.label ?? t.depositsMachineDefault}`} onPick={onPick}>
+      {cur ? (
+        <>
+          <Icon icon={cur.icon} alt="" size={24} />
+          <span class="slot-name" title={cur.name}>{cur.name}</span>
+          <span class="sel-sub">{cur.skill}</span>
+        </>
+      ) : (
+        <span class="dep-machine-default muted">{t.depositsMachineDefault}</span>
+      )}
+    </Select>
+  );
+}
+
+export function DepositRow({ t, row, general, expanded, onToggle, onChange }: {
   t: Dict;
   row: DepositRowView;
   general: string;
@@ -88,6 +110,9 @@ function DepositRow({ t, row, general, expanded, onToggle, onChange }: {
                       onClick={() => onChange((d) => removeGroup(d, row.id, i))}>
                       <span aria-hidden="true">✕</span>
                     </button>
+                    {row.machines && (
+                      <MachineSelect t={t} row={row} value={g.machine ?? ""} label={fill(t.depositsMachineLabel, { name: row.name, n })} onPick={(m) => onChange((d) => setGroupMachine(d, row.id, i, m))} />
+                    )}
                   </li>
                 );
               })}
@@ -104,6 +129,9 @@ function DepositRow({ t, row, general, expanded, onToggle, onChange }: {
             </span>
           </label>
           <small id={`${id}-rest`} class="dep-hint">{fill(t.depositsRestHint, { value: general })}</small>
+          {row.machines && (
+            <MachineSelect t={t} row={row} value={row.input.restMachine ?? ""} label={fill(t.depositsRestMachineLabel, { name: row.name })} onPick={(m) => onChange((d) => setRestMachine(d, row.id, m))} />
+          )}
         </div>
       )}
     </li>

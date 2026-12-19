@@ -93,6 +93,17 @@ describe("снимок", () => {
     expect(f.ok && f.value[0]).toEqual(s);
   });
 
+  it("S-51: машина группы залежей переживает круг; снимок без поля читается молча, version остаётся 3", () => {
+    const deposits = { "vanilla:bauxite_mine": { groups: [{ count: 2, quality: 80, machine: "vanilla:service_caterpilar_big" }, { count: 1, quality: 40 }], rest: 60, restMachine: "vanilla:service_exvacator_e10011" } };
+    const s = makeSnapshot(state({ deposits }), "Бокситы", ctx());
+    expect(s.version).toBe(3);
+    const p = parseSnapshot(roundTrip(s), ctx());
+    expect(p.ok && p.value.state.deposits).toEqual(deposits);
+    expect(p.ok && p.warnings).toEqual([]);
+    const old = parseSnapshot(roundTrip(makeSnapshot(state({ deposits: { "vanilla:bauxite_mine": { groups: [{ count: 2, quality: 80 }] } } }), "Старый", ctx())), ctx());
+    expect(old.ok && old.warnings).toEqual([]);
+  });
+
   it("состояние разбирается существующими парсерами хранилища: те же формы, что в targets.v2 и wrsr-chains:v1", () => {
     const st = state();
     const chain = parseChain(JSON.stringify({ targets: st.targets, recipe: st.recipe, exactLoad: st.exactLoadByResource }));

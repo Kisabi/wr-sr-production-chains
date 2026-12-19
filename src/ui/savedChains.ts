@@ -4,7 +4,7 @@
 // parseChain / parseSaved / parseSavedDeposits, второго парсера нет.
 import { isLineResource, producersOf, resolveVehicleTargets, type GameData, type VehicleCatalog } from "../core";
 import { dicts, fill, type Lang } from "../i18n";
-import { choiceStatus, requiredMods } from "./mods/pending";
+import { choiceStatus, isPendingVehicleModel, requiredMods } from "./mods/pending";
 import { checkUtilityOptions, DEFAULT_UTILITY_OPTIONS, parseUtilityOptions, type UtilityOptions } from "./utilityOptions";
 import { checkWasteOptions, DEFAULT_WASTE_OPTIONS, parseWasteOptions, type WasteOptions } from "./wasteOptions";
 import { resourceName } from "./names";
@@ -161,6 +161,8 @@ export type ChainWarning =
   | { kind: "unknownUtilityBuilding"; building: string }
   /** Модели нет в vehicles.json — цель-техника удалена. */
   | { kind: "unknownVehicle"; model: string }
+  /** Workshop-модели нет в объединённом каталоге — цель остаётся «в ожидании». */
+  | { kind: "vehiclePending"; model: string }
   /** Модель «не считается»: цель остаётся с пометкой, в расчёт не входит. */
   | { kind: "vehicleNotComputed"; model: string; codes?: string[] }
   /** Цепочка из файла-пачки не прочитана. */
@@ -247,7 +249,8 @@ export function normalizeState(raw: Obj): { state: ChainSnapshotState; warnings:
       const got = deposits[id];
       const o = isObj(d) ? d : {};
       const groups = Array.isArray(o.groups) ? o.groups.length : 0;
-      if (!got || got.groups.length !== groups || (o.rest !== undefined) !== (got.rest !== undefined)) warnings.push({ kind: "badDeposits", building: id });
+      const badMachine = (Array.isArray(o.groups) ? o.groups : []).some((g, i) => isObj(g) && g.machine !== undefined && got?.groups[i]?.machine !== g.machine) || (o.restMachine !== undefined && got?.restMachine !== o.restMachine);
+      if (!got || got.groups.length !== groups || (o.rest !== undefined) !== (got.rest !== undefined) || badMachine) warnings.push({ kind: "badDeposits", building: id });
     }
   }
 
@@ -385,10 +388,13 @@ export function checkVehicles(catalog: VehicleCatalog, state: ChainSnapshotState
   if (state.vehicleTargets.length === 0) return { state, warnings };
   const ids = new Set(catalog.vehicles.map((v) => v.id));
   // Завод: неизвестные модели выпадают из ряда, строка остаётся, пока в ряду есть известные (pruneUnknownVehicles).
-  const pruned = pruneUnknownVehicles(state.vehicleTargets, (id) => ids.has(id));
+  const pruned = pruneUnknownVehicles(state.vehicleTargets, (id) => ids.has(id) || isPendingVehicleModel(catalog, id));
   for (const model of pruned.unknown) warnings.push({ kind: "unknownVehicle", model });
   const vehicleTargets = pruned.list;
-  const { errors } = resolveVehicleTargets(catalog, vehicleTargets.flatMap((v) => factoryModelsOf(v).map((m) => ({ model: m.model, unitsPerDay: 1 }))));
+  const modelIds = vehicleTargets.flatMap((v) => factoryModelsOf(v).map((m) => m.model));
+  const pending = new Set(modelIds.filter((id) => isPendingVehicleModel(catalog, id)));
+  for (const model of pending) warnings.push({ kind: "vehiclePending", model });
+  const { errors } = resolveVehicleTargets(catalog, modelIds.filter((id) => !pending.has(id) && ids.has(id)).map((model) => ({ model, unitsPerDay: 1 })));
   for (const e of errors) if (e.reason === "notComputed") warnings.push({ kind: "vehicleNotComputed", model: e.model, ...(e.codes ? { codes: e.codes } : {}) });
   let targets = state.targets;
   if (targets.length === 0 && vehicleTargets.length === 0) {
@@ -723,15 +729,15 @@ const FIELD_LABEL: Record<StateField, keyof (typeof dicts)["ru"]> = {
 
 /**
  * Строки предупреждений диалога «Цепочки» с заголовками: «При чтении отброшено:» — всё, что убрано из цепочки, и отдельно
- * «Цель остаётся, но не считается:» — vehicleNotComputed (цель на месте, в расчёт не входит). Пустая группа без заголовка.
+ * «Цель остаётся, но не считается:» — vehicleNotComputed и vehiclePending (цели остаются, в расчёт не входят).
  */
 export function groupedWarningItems(
   ws: readonly ChainWarning[],
   t: { chainsWarnTitle: string; chainsKeptTitle: string },
   text: (w: ChainWarning) => string,
 ): string[] {
-  const kept = ws.filter((w) => w.kind === "vehicleNotComputed");
-  const dropped = ws.filter((w) => w.kind !== "vehicleNotComputed");
+  const kept = ws.filter((w) => w.kind === "vehicleNotComputed" || w.kind === "vehiclePending");
+  const dropped = ws.filter((w) => w.kind !== "vehicleNotComputed" && w.kind !== "vehiclePending");
   return [
     ...(dropped.length > 0 ? [t.chainsWarnTitle, ...dropped.map(text)] : []),
     ...(kept.length > 0 ? [t.chainsKeptTitle, ...kept.map(text)] : []),
@@ -777,6 +783,8 @@ export function warningText(
       return fill(t.chainsWarnTooManyVehicles, { n: w.max });
     case "unknownVehicle":
       return fill(t.chainsWarnUnknownVehicle, { id: w.model });
+    case "vehiclePending":
+      return fill(t.warnVehiclePending, { model: vehicles.name?.(w.model) ?? w.model });
     case "unknownWasteBuilding":
       return fill(t.chainsWarnUnknownWaste, { building: w.building });
     case "unknownUtilityBuilding":

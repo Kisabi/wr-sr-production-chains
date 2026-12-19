@@ -1,6 +1,6 @@
 // Модель вкладки «Схема» (Sankey): узлы и ленты из ChainResult. Чистая функция, без DOM.
 // SPEC, «Отображение» → «Вкладка «Схема»».
-import { DRINKING_WATER, isLineResource, lineResourceId, type ChainResult, type GameData, type Resource } from "../core";
+import { DRINKING_WATER, isLineResource, lineResourceId, type ChainNode, type ChainResult, type GameData, type Resource } from "../core";
 
 export type SankeyNodeKind = "building" | "raw" | "import" | "stock" | "target" | "surplus" | "workersWater";
 
@@ -13,6 +13,8 @@ export interface SankeyNode {
   /** building: id здания, ⌈n⌉ и средняя загрузка (buildings[id]). */
   buildingId?: string;
   built?: number;
+  /** building: у узла шахты нескольких типов (S-49, S-124) — типы и число шахт каждого; built — все шахты узла. Один тип — поля нет. */
+  mines?: { buildingId: string; count: number }[];
   load?: number;
   /** import: источник замыкающей ленты цикла на уровне зданий («↺ из цепочки»), а не настоящий импорт. */
   cycle?: boolean;
@@ -78,8 +80,19 @@ export function sankeyModel(result: ChainResult, data: GameData, opts: { showWat
     if (!nodes.has(n.id)) nodes.set(n.id, n);
     return n.id;
   };
-  const building = (id: string) => {
+  const building = (id: string, n?: ChainNode) => {
     const row = result.buildings[id];
+    // Узел с залежами нескольких типов: «N шахт, 2 типа» — N по всем шахтам узла, разбивка по типам — в подсказке.
+    const dep = n?.deposits;
+    const counts = new Map<string, number>();
+    if (dep) {
+      for (const g of dep.groups) counts.set(g.buildingId, (counts.get(g.buildingId) ?? 0) + g.count);
+      if (dep.extra.count > 0) counts.set(dep.extra.buildingId, (counts.get(dep.extra.buildingId) ?? 0) + dep.extra.count);
+    }
+    if (n && counts.size > 1) {
+      const mines = [...counts].map(([buildingId, count]) => ({ buildingId, count }));
+      return node({ id: buildingNodeId(id), kind: "building", buildingId: id, built: n.built, mines, load: row?.load ?? 0 });
+    }
     return node({ id: buildingNodeId(id), kind: "building", buildingId: id, built: row?.count ?? 0, load: row?.load ?? 0 });
   };
   /** Ленты с одинаковой тройкой (источник, получатель, ресурс) суммируются. */
@@ -118,14 +131,14 @@ export function sankeyModel(result: ChainResult, data: GameData, opts: { showWat
     if (cycle || !n || n.isImport) return node({ id: `imp:${r}`, kind: "import", resource: r });
     if (n.isStock) return stock(r);
     if (n.isRaw) return node({ id: `raw:${r}`, kind: "raw", resource: r });
-    if (n.producerId !== null && n.built > 0) return building(n.producerId);
+    if (n.producerId !== null && n.built > 0) return building(n.producerId, n);
     return node({ id: `imp:${r}`, kind: "import", resource: r });
   };
 
   // 1. Входы построенных узлов: поставщик → производитель.
   for (const n of Object.values(result.nodes)) {
     if (n.producerId === null || n.built <= 0) continue;
-    const p = building(n.producerId);
+    const p = building(n.producerId, n);
     for (const e of n.inputs) supplyLinks(e.resource, e.cycle, p, e.perDay);
   }
 

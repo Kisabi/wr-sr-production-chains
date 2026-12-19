@@ -22,6 +22,7 @@ export interface ModView {
   /** Иконка мода — иконка первого здания. */
   icon?: string;
   buildings: ModBuildingView[];
+  vehicleModels: number;
   /** «зданий: 2». */
   count: string;
 }
@@ -33,7 +34,9 @@ export function modViews(mods: readonly StoredMod[], base: Pick<GameData, "resou
     const buildings = m.buildings
       .map((b): ModBuildingView => ({ id: b.id, name: pickName(b, b.id, lang), icon: m.icons[b.id] ?? fallbackIcon(base, b), type: b.typeToken }))
       .sort((a, b) => a.name.localeCompare(b.name, lang));
-    return { itemId: m.itemId, name: m.itemName || m.itemId, enabled: m.enabled, icon: buildings[0]?.icon, buildings, count: fill(t.modsBuildingsCount, { n: m.buildings.length }) };
+    const models = new Set([...(m.vehicles ?? []), ...(m.miningVehicles ?? [])].map((v) => v.id)).size;
+    const count = [fill(t.modsBuildingsCount, { n: m.buildings.length }), ...(models > 0 ? [fill(t.modsVehiclesCount, { n: models })] : [])].join(", ");
+    return { itemId: m.itemId, name: m.itemName || m.itemId, enabled: m.enabled, icon: buildings[0]?.icon, buildings, vehicleModels: models, count };
   });
 }
 
@@ -42,7 +45,7 @@ export function modViews(mods: readonly StoredMod[], base: Pick<GameData, "resou
  * и «Включить «…»» у сохранённых, но выключенных. Все включены — undefined.
  */
 export function neededModsNotice(
-  state: { recipe: Record<string, string>; deposits: Record<string, unknown> },
+  state: { recipe: Record<string, string>; deposits: Record<string, unknown>; vehicleTargets?: readonly { model: string; models?: readonly { model: string }[] }[] },
   mods: readonly StoredMod[],
   lang: Lang,
 ): { text: string; enable: { itemId: string; label: string }[] } | undefined {
@@ -76,11 +79,14 @@ function skipReason(s: LoadSkip, lang: Lang): string {
   const t = dicts[lang];
   const detail = s.detail ?? "";
   switch (s.reason) {
-    case "notBuilding": return fill(t.modsSkipNotBuilding, { detail });
+    case "notSupportedType": return fill(t.modsSkipNotSupportedType, { detail });
     case "noItemId": return t.modsSkipNoItemId;
     case "noBuildingIni": return t.modsSkipNoBuildingIni;
+    case "noVehicleIni": return t.modsSkipNoVehicleIni;
     case "parseError": return fill(t.modsSkipParseError, { detail });
     case "notChainBuilding": return fill(t.modsSkipNotChain, { detail });
+    case "vehicleExcluded": return fill(t.modsSkipVehicleExcluded, { detail });
+    case "unresolvedVehiclePart": return fill(t.modsSkipVehiclePart, { detail });
     case "noConfig": return t.modsSkipNoConfig;
   }
 }
@@ -94,12 +100,13 @@ const who = (s: LoadSkip) => {
 export function reportView(r: ModLoadReport, lang: Lang): ReportView {
   const t = dicts[lang];
   const buildings = r.added.reduce((n, a) => n + a.buildings, 0);
+  const vehicles = r.added.reduce((n, a) => n + a.vehicles, 0);
   // Пропуски «нет building.ini» — ошибки самих модов: одной строкой с раскрытием, остальные причины — как есть.
   const broken = r.skipped.filter((s) => s.reason === "noBuildingIni");
   const other = r.skipped.filter((s) => s.reason !== "noBuildingIni");
   const seconds = (r.ms / 1000).toLocaleString(lang, { maximumFractionDigits: 1 });
   return {
-    summary: r.found === 0 ? t.modsReportNone : fill(t.modsReportAdded, { mods: r.added.length, buildings, found: r.found, seconds }),
+    summary: r.found === 0 ? t.modsReportNone : fill(t.modsReportAdded, { mods: r.added.length, buildings, vehicles, found: r.found, seconds }),
     ...(r.replaced.length > 0 ? { replaced: fill(t.modsReportReplaced, { list: r.replaced.map((x) => `${x.itemName} (${x.itemId})`).join(", ") }) } : {}),
     ...(other.length > 0 ? { skippedTitle: fill(t.modsReportSkipped, { n: other.length }) } : {}),
     skipped: other.map((s) => `${who(s)}: ${skipReason(s, lang)}`),

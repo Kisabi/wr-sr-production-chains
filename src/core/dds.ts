@@ -1,5 +1,5 @@
 // Чтение DDS (DXT1 / DXT3 / DXT5 и несжатый RGB(A) 24/32 бита, первый mip-уровень) в RGBA — для превью машин (preview.dds).
-// Только для scripts/: sharp не читает DDS, поэтому декодируем сами и отдаём ему сырые пиксели.
+// Чистый декодер DDS в RGBA для сборки каталога и браузерной загрузки Workshop-модов.
 
 export interface Rgba {
   width: number;

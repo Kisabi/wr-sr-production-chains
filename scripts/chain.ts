@@ -9,7 +9,7 @@
 // Вода — как на сайте по умолчанию: станции очистки в цепочке, их химикаты не учитываются (--chemicals — учитываются,
 // как при выключенном «Исключить потребление ресурсов очистки»), качество скважин 90 %.
 // Здание для ресурса — как на сайте по умолчанию: «меньше всего работников»; --fixed — фиксированное умолчание.
-// Залежи по шахтам: dep:<здание>=<N>x<%>[,<N>x<%>...] и rest:<здание>=<%> (как на панели сайта).
+// Залежи по шахтам: dep:<здание>=<N>x<%>[@<машина>][,<N>x<%>[@<машина>]...] и rest:<здание>=<%>[@<машина>] (как на панели сайта).
 // Режим ресурса: have:<ресурс>=<N|all> — «Уже есть» (т/день, м³/сут.), import:<ресурс> — «Импорт».
 // Статистика сохранения: --stats <путь к stats.ini> — как включённое «Уже есть» из статистики на сайте (остаток P − S − E за 365 дней
 // у всех ресурсов; --stats-export-free — P − S); have:/import: из строки — ручные записи, они главнее.
@@ -29,6 +29,7 @@ import {
   selectedProducer,
   usesDepositQuality,
   usesMachines,
+  withoutDepositGroups,
   type Deposits,
   type GameData,
   type MachineChoice,
@@ -37,6 +38,7 @@ import {
 } from "../src/core";
 import { dicts, fill, type Lang } from "../src/i18n";
 import { baselineInput, buildChainInput } from "../src/ui/chainInput";
+import { buildingTargetResources } from "../src/ui/deposits";
 import { emptySettings } from "../src/ui/settings";
 import type { ResourceModes } from "../src/ui/targets";
 import { statsLayer } from "../src/ui/stats/fill";
@@ -60,7 +62,7 @@ function fail(message: string): never {
 const usage =
   "Использование: npm run chain -- <res>:<значение>[b] [<res>:<значение>[b] ...] [год] [качество%] [--en] [--machines <vehicleId>:<count>] [--water-quality <%>] [--chemicals] [--fixed]\n" +
   "  b — зданий, без суффикса — т/день. Старый формат: <res> <тонн/день> [год] [качество%].\n" +
-  "  Залежи: dep:<здание>=<N>x<%>[,<N>x<%>...] rest:<здание>=<%>, например dep:vanilla:bauxite_mine=2x80,1x40 rest:vanilla:bauxite_mine=60.\n" +
+  "  Залежи: dep:<здание>=<N>x<%>[@<машина>][,...] rest:<здание>=<%>[@<машина>], например dep:vanilla:bauxite_mine=2x80@vanilla:service_caterpilar_big,1x40 rest:vanilla:bauxite_mine=60 (без @ — техника из Настроек).\n" +
   "  Режим ресурса: have:<ресурс>=<N|all> («Уже есть», т/день), import:<ресурс> («Импорт»), например have:bauxite=50 import:chemicals.\n" +
   "  Статистика сохранения: --stats <путь к stats.ini> [--stats-export-free] — «Уже есть» из остатка за 365 дней.\n" +
   "  Техника: veh:<модель>=<N>[m|y] — N штук в месяц (m, по умолчанию) или в год (y), например veh:vanilla:personal_f125=30 veh:vanilla:an12=12y.";
@@ -113,7 +115,7 @@ for (const [id, d] of Object.entries(parsed.args.deposits)) {
     const mines = Object.values(data.buildings).filter(usesDepositQuality).map((x) => x.id).sort();
     fail(`залежи: «${id}» — не шахта или нет в data.json.\nШахты:${mines.join(", ")}`);
   }
-  deposits[id] = { groups: d.groups.map((g) => ({ count: g.count, quality: g.quality / 100 })), ...(d.rest !== undefined ? { rest: d.rest / 100 } : {}) };
+  deposits[id] = { groups: d.groups.map((g) => ({ count: g.count, quality: g.quality / 100, ...(g.machine !== undefined ? { machine: g.machine } : {}) })), ...(d.rest !== undefined ? { rest: d.rest / 100 } : {}), ...(d.restMachine !== undefined ? { restMachine: d.restMachine } : {}) };
 }
 // Режимы ресурсов: ресурс должен быть в data.json; в UI-форме — строки полей, как в хранилище сайта.
 const modes: ResourceModes = {};
@@ -144,7 +146,14 @@ if (machinesArg !== undefined) {
 }
 
 // Цель «N зданий» → N × выпуск одного здания производителя по умолчанию (как на сайте); это здание и строится.
-const outOpts = { year, quality: quality / 100, machines, deposits };
+// Цель «N зданий» у ресурса: залежи этого ресурса не используются (S-50, вариант (г)); «остальные» и их машина остаются.
+const buildingRes = buildingTargetResources(parsed.args.targets.map((tg) => ({ resource: tg.resource, targetMode: tg.mode })));
+const usedDeposits = withoutDepositGroups(data, deposits, buildingRes);
+if (usedDeposits !== deposits) {
+  const skipped = Object.keys(deposits).filter((id) => deposits[id]!.groups.length > 0 && usedDeposits[id]?.groups.length !== deposits[id]!.groups.length);
+  console.log(`${lang === "en" ? "Sources not used (target set in buildings)" : "Залежи не используются (цель задана числом зданий)"}: ${skipped.join(", ")}`);
+}
+const outOpts = { year, quality: quality / 100, machines, deposits: usedDeposits };
 const recipe: Record<string, string> = {};
 const targets = parsed.args.targets.map((tg) => {
   if (tg.mode === "perDay") return { resource: tg.resource, perDay: tg.value };
@@ -186,7 +195,7 @@ const chainState = {
   excludeRaw,
   exactLoad,
   excludeTreatmentChemicals,
-  deposits,
+  deposits: usedDeposits,
   ...(vehicleDemands ? { vehicles: vehicleDemands, lineWaste: catalog!.lineWaste } : {}),
 };
 const run = (m: ResourceModes, layer?: Record<string, number>) => calculateChain(data, buildChainInput({ ...chainState, modes: m, stats: layer }));

@@ -256,7 +256,7 @@ fieldset { margin: 0; padding: 0; border: none; min-width: 0; }
 .veh-card-head { flex: none; align-items: flex-start; margin-bottom: 0; }
 .veh-card-head .hcard-title { gap: 2px; }
 .veh-card-head .hcard-badges { margin: 2px 0; }
-.veh-card-cat { font-size: 12px; }
+.veh-card-cat, .veh-card-source { font-size: 12px; }
 .veh-card-sub { font-size: 12px; font-variant-numeric: tabular-nums; }
 .veh-card-body { display: flex; flex-direction: column; }
 .veh-card-body > .veh-unknown { margin-bottom: 12px; }
@@ -356,7 +356,10 @@ fieldset { margin: 0; padding: 0; border: none; min-width: 0; }
 .dep-head[aria-expanded="true"] .dep-chevron { transform: rotate(180deg); }
 .dep-body { display: flex; flex-direction: column; gap: 6px; padding: 0 0 6px 36px; }
 .dep-groups { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.dep-group { display: flex; align-items: center; gap: 4px; }
+.dep-group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.dep-group .dep-machine, .dep-body > .dep-machine { flex: 1 1 100%; min-height: 36px; padding: 0 8px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.dep-machine .slot-name { min-height: 0; flex: 1; -webkit-line-clamp: 1; }
+.dep-machine-default { flex: 1; font-size: 13px; }
 .dep-group input[type="number"] { width: 64px; flex: none; }
 .dep-unit { font-size: 13px; color: var(--text-muted); white-space: nowrap; }
 .dep-group .dep-remove { margin-left: auto; font-size: 14px; }

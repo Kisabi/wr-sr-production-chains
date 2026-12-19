@@ -1,32 +1,38 @@
 // Разбор мода Workshop (SPEC, «Источники данных», «Моды в браузере»). Чистая функция без DOM и fs:
 // файлы мода читает вызывающий (браузер — File System entries, тесты — фикстуры).
 import { buildBuilding, isKnownToken, isProducingBuilding } from "./buildBuilding";
+import { buildVehicle } from "./buildVehicle";
 import { decodeIni } from "./decodeIni";
 import { parseIni, type Token } from "./parseIni";
 import { markRecycling } from "./recycling";
-import type { Building, GameData } from "./types";
+import type { Building, GameData, Vehicle } from "./types";
+import { buildVehicles, type VehicleBuildOptions, type VehicleBuildReport, type VehicleIniFile, type VehicleRecord } from "./vehicleBuild";
 
 /** Единственный тип мода, который читается. */
 export const WORKSHOP_BUILDING_TYPE = "WORKSHOP_ITEMTYPE_BUILDING";
+/** Тип мода техники из $OBJECT_VEHICLE. */
+export const WORKSHOP_VEHICLE_TYPE = "WORKSHOP_ITEMTYPE_VEHICLE";
 /** Иконка здания в его папке. */
 export const MOD_BUILDING_ICON = "imagegui.png";
 /** Картинка мода в корне (запасная иконка). */
 export const MOD_PREVIEW_IMAGE = "previewimage.png";
 export const WORKSHOP_CONFIG = "workshopconfig.ini";
 export const BUILDING_INI = "building.ini";
+export const VEHICLE_INI = "script.ini";
 /** Префикс id зданий модов: workshop:<ITEM_ID>/<папка>. */
 export const WORKSHOP_PREFIX = "workshop:";
 
 /**
- * Причины пропуска: notBuilding — $ITEM_TYPE не здание (весь мод); noItemId — нет $ITEM_ID и не задан запасной id (весь мод);
+ * Причины пропуска: notSupportedType — неподдерживаемый $ITEM_TYPE (весь мод); noItemId — нет $ITEM_ID и не задан запасной id (весь мод);
  * noBuildingIni — в папке $OBJECT_BUILDING нет building.ini; parseError — ошибка разбора building.ini;
- * notChainBuilding — здание не того типа (не factory / mine / станция водоподготовки или без $PRODUCTION) — как в build-data.
+ * noVehicleIni — в папке $OBJECT_VEHICLE нет script.ini; notChainBuilding — здание не того типа (не factory / mine / станция водоподготовки
+ * или без $PRODUCTION) — как в build-data.
  */
-export type ModSkipReason = "notBuilding" | "noItemId" | "noBuildingIni" | "parseError" | "notChainBuilding";
+export type ModSkipReason = "notSupportedType" | "noItemId" | "noBuildingIni" | "noVehicleIni" | "parseError" | "notChainBuilding" | "vehicleExcluded" | "unresolvedVehiclePart";
 
 export interface ModSkip {
   reason: ModSkipReason;
-  /** Папка здания; у причин всего мода — нет. */
+  /** Папка объекта; у причин всего мода — нет. */
   folder?: string;
   /** Подробность: тип мода, текст ошибки, typeToken. */
   detail?: string;
@@ -40,6 +46,15 @@ export interface ModReport {
   unknownResources: { buildingId: string; resource: string }[];
   /** Файлы, прочитанные как windows-1250 (относительные пути внутри мода). */
   cp1250: string[];
+  /** Результат разбора $OBJECT_VEHICLE; отсутствует у модов зданий и неподдерживаемых типов. */
+  vehicles?: ModVehicleReport;
+}
+
+export interface ModVehicleReport {
+  /** Модели, прошедшие фильтр сборки (части составов и внеохватные типы сюда не входят). */
+  models: number;
+  excluded: VehicleBuildReport["excluded"];
+  unresolved: VehicleBuildReport["unresolved"];
 }
 
 export interface ModBuilding {
@@ -55,6 +70,10 @@ export interface ParsedMod {
   /** $ITEM_TYPE как в файле ("" — нет токена). */
   itemType: string;
   buildings: ModBuilding[];
+  /** Модели техники; записей нет у модов зданий и неподдерживаемых типов. */
+  vehicles?: VehicleRecord[];
+  /** Машины с навыком добычи для GameData.vehicles; отдельны от VehicleRecord каталога линий. */
+  miningVehicles?: Vehicle[];
   report: ModReport;
 }
 
@@ -73,6 +92,8 @@ export interface WorkshopContext {
   waste?: ReadonlySet<string>;
   /** id мода, если в workshopconfig.ini нет $ITEM_ID (имя папки мода). */
   fallbackItemId?: string;
+  /** Те же коэффициенты и списки токенов, что build-vehicles; обязательны при разборе WORKSHOP_ITEMTYPE_VEHICLE. */
+  vehicleBuild?: VehicleBuildOptions;
 }
 
 /** Словарь nameId → names по зданиям данных (для правила имени мода). */
@@ -107,9 +128,9 @@ export function workshopItemId(buildingId: string): string | undefined {
 }
 
 /**
- * Разбор одного мода: workshopconfig.ini → здания из папок $OBJECT_BUILDING.
- * Только $ITEM_TYPE WORKSHOP_ITEMTYPE_BUILDING; каждое $OBJECT_BUILDING → <папка>/building.ini (decodeIni: UTF-8, иначе windows-1250),
- * parseIni + buildBuilding; в данные идут здания того же типа, что берёт build-data (isProducingBuilding).
+ * Разбор одного мода: workshopconfig.ini → здания из $OBJECT_BUILDING либо техника из $OBJECT_VEHICLE.
+ * Для техники сначала читаются все script.ini пакета, затем единый buildVehicles разрешает составы целиком.
+ * decodeIni: UTF-8, иначе windows-1250.
  * Имя (решение автора 2026-12-06): $NAME_STR → числовой $NAME, совпавший с nameId здания данных (его names) →
  * $ITEM_NAME (зданий в моде больше одного — «$ITEM_NAME · <папка>»).
  * Иконка: <папка>/imagegui.png → previewimage.png → нет (запасная у сайта). Неизвестные токены и ресурсы — в отчёт, не ошибка.
@@ -122,8 +143,8 @@ export async function parseWorkshopMod(configText: string, files: ModFiles, ctx:
   const report: ModReport = { skipped: [], unknownTokens: [], unknownResources: [], cp1250: [] };
   const result: ParsedMod = { itemId, itemName, itemType, buildings: [], report };
 
-  if (itemType !== WORKSHOP_BUILDING_TYPE) {
-    report.skipped.push({ reason: "notBuilding", detail: itemType || "—" });
+  if (itemType !== WORKSHOP_BUILDING_TYPE && itemType !== WORKSHOP_VEHICLE_TYPE) {
+    report.skipped.push({ reason: "notSupportedType", detail: itemType || "—" });
     return result;
   }
   if (!itemId) {
@@ -131,9 +152,50 @@ export async function parseWorkshopMod(configText: string, files: ModFiles, ctx:
     return result;
   }
 
+  const unknown = new Map<string, number>();
+  if (itemType === WORKSHOP_VEHICLE_TYPE) {
+    if (!ctx.vehicleBuild) throw new Error("vehicleBuild options are required to parse WORKSHOP_ITEMTYPE_VEHICLE");
+    const folders = [...new Set(config.filter((t) => t.key === "OBJECT_VEHICLE").map((t) => arg0(t)?.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "")).filter((f): f is string => !!f))];
+    const vehicleFiles: VehicleIniFile[] = [];
+    for (const folder of folders) {
+      const iniPath = `${folder}/${VEHICLE_INI}`;
+      let bytes: Uint8Array | undefined;
+      try {
+        bytes = await files.read(iniPath);
+      } catch (e) {
+        report.skipped.push({ reason: "parseError", folder, detail: e instanceof Error ? e.message : String(e) });
+        continue;
+      }
+      if (!bytes) {
+        report.skipped.push({ reason: "noVehicleIni", folder });
+        continue;
+      }
+      if (isCp1250(bytes)) report.cp1250.push(iniPath);
+      try {
+        vehicleFiles.push({ src: "workshop", workshopId: itemId, folder, path: `${itemId}/${iniPath}`, tokens: parseIni(decodeIni(bytes)) });
+      } catch (e) {
+        report.skipped.push({ reason: "parseError", folder, detail: e instanceof Error ? e.message : String(e) });
+      }
+    }
+    const built = buildVehicles(vehicleFiles, ctx.vehicleBuild);
+    result.vehicles = built.vehicles.map((v) => ({
+      ...v,
+      nameRaw: v.nameRaw?.trim() || `${itemName} · ${v.id.slice(v.id.indexOf("/") + 1)}`,
+    }));
+    result.miningVehicles = vehicleFiles.flatMap((file) => {
+      const vehicle = buildVehicle(file.tokens, { kind: "workshop", path: file.path, workshopId: itemId, folder: file.folder, itemName });
+      if (!vehicle) return [];
+      vehicle.nameRaw = vehicle.nameRaw?.trim() || `${itemName} · ${file.folder}`;
+      return [vehicle];
+    });
+    report.vehicles = { models: result.vehicles.length, excluded: built.report.excluded, unresolved: built.report.unresolved };
+    for (const u of built.report.unknownTokens) unknown.set(u.key, (unknown.get(u.key) ?? 0) + u.files);
+    report.unknownTokens = [...unknown].map(([key, uses]) => ({ key, uses })).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+    return result;
+  }
+
   // Папка может быть вложенной и записанной по-виндовому: «Barriers\Concrete» → «Barriers/Concrete».
   const folders = [...new Set(config.filter((t) => t.key === "OBJECT_BUILDING").map((t) => arg0(t)?.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "")).filter((f): f is string => !!f))];
-  const unknown = new Map<string, number>();
   const hasPreview = await files.has(MOD_PREVIEW_IMAGE);
 
   for (const folder of folders) {

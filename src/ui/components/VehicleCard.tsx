@@ -64,6 +64,7 @@ export function VehicleCardView({ t, c, iconSize = 64, interactive = false, hide
             <SourceBadges t={t} dlc={c.dlc} />
           </span>
           {c.cat && <span class="muted veh-card-cat">{c.cat}</span>}
+          {c.source && <span class="muted veh-card-source">{c.source}</span>}
           <span class="muted veh-card-sub num">{c.sub}</span>
         </span>
       </div>

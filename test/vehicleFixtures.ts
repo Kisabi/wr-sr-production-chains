@@ -6,7 +6,7 @@ import { parseIni } from "../src/core/parseIni";
 import type { GameData } from "../src/core/types";
 import type { CostModel } from "../src/core/vehicleCost";
 import type { VehicleCatalog } from "../src/core/vehicleTarget";
-import { buildVehicles, type Locale, type VehicleIniFile, type VehicleSrc } from "../scripts/lib/vehicleBuild";
+import { buildVehicles, type Locale, type VehicleIniFile, type VehicleSrc } from "../src/core/vehicleBuild";
 
 const DIR = "test/fixtures/vehicles";
 
@@ -16,6 +16,14 @@ export const costModel = (() => {
 })();
 
 export const ignoredTokens = new Set((JSON.parse(readFileSync("scripts/config/vehicle-ignored-tokens.json", "utf8")) as { tokens: string[] }).tokens);
+const vehicleSkills = (JSON.parse(readFileSync("scripts/config/vehicle-skills.json", "utf8")) as { skills: Record<string, import("../src/core/vehicleBuild").SkillConfig> }).skills;
+
+export const vehicleBuildOptions = {
+  costModel,
+  locale: { en: new Map<number, string>(), ru: new Map<number, string>(), pl: new Map<number, string>() },
+  ignoredTokens,
+  skills: vehicleSkills,
+};
 
 export function fixtureFiles(): VehicleIniFile[] {
   const files: VehicleIniFile[] = [];

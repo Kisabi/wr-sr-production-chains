@@ -1,6 +1,6 @@
 // Файлы модов из браузера: перетаскивание папки (FileSystemEntry API) и <input type="file" webkitdirectory>.
 // Можно бросить один мод или всю папку 784150: каждый найденный workshopconfig.ini — один мод.
-// Читаются только workshopconfig.ini, building.ini нужных папок, imagegui.png и previewimage.png; у остальных файлов
+// Читаются только workshopconfig.ini, нужные building.ini / script.ini и изображения imagegui.png, previewimage.png, preview.dds; у остальных файлов
 // File не запрашивается вовсе (у перетаскивания — даже не перечисляются папки внутри мода).
 import { WORKSHOP_CONFIG, type ModFiles } from "../../core";
 

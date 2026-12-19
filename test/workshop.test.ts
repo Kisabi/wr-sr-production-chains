@@ -27,10 +27,11 @@ import { pruneOverrides } from "../src/ui/targets";
 import { pruneDepositsInput } from "../src/ui/deposits";
 import { buildingLabels } from "../src/ui/names";
 import { toViewModel } from "../src/ui/viewModel";
+import { vehicleBuildOptions } from "./vehicleFixtures";
 
 const data = JSON.parse(readFileSync(new URL("../public/data/data.json", import.meta.url), "utf8")) as GameData;
 const ROOT = "test/fixtures/workshop";
-const ctx = { names: nameIndex(data), resources: data.resources, waste: WASTE_RESOURCES };
+const ctx = { names: nameIndex(data), resources: data.resources, waste: WASTE_RESOURCES, vehicleBuild: vehicleBuildOptions };
 
 /** Файлы мода из папки фикстур. */
 function fixtureFiles(mod: string): ModFiles {
@@ -118,10 +119,35 @@ describe("разбор мода", () => {
     expect(m.report.skipped).toEqual([{ reason: "notChainBuilding", folder: "house", detail: "TYPE_LIVING" }]);
   });
 
-  it("не здание — пропуск с причиной", async () => {
-    const m = await parse("1000000002");
+  it("неподдерживаемый тип мода — пропуск с причиной", async () => {
+    const m = await parseWorkshopMod("$ITEM_ID 1000000002\n$ITEM_TYPE WORKSHOP_ITEMTYPE_UNKNOWN\n", { read: async () => undefined, has: () => false }, ctx);
     expect(m.buildings).toEqual([]);
-    expect(m.report.skipped).toEqual([{ reason: "notBuilding", detail: "WORKSHOP_ITEMTYPE_VEHICLE" }]);
+    expect(m.report.skipped).toEqual([{ reason: "notSupportedType", detail: "WORKSHOP_ITEMTYPE_UNKNOWN" }]);
+  });
+
+  it("разбирает $OBJECT_VEHICLE, обрезает $NAME_STR и даёт имя ITEM_NAME · папка при его отсутствии", async () => {
+    const jelcz = await parse("3833494437");
+    expect(jelcz.vehicles).toHaveLength(1);
+    expect(jelcz.vehicles![0]).toMatchObject({
+      id: "workshop:3833494437/c417_d18_kryta",
+      src: "workshop",
+      nameRaw: "Jelcz C417D + D18 covered semitrailer",
+      type: "ROAD",
+    });
+
+    const excavators = await parse("3774881015");
+    expect(excavators.vehicles?.map((v) => [v.id, v.nameRaw, v.units[0]?.P])).toEqual([
+      ["workshop:3774881015/d-0.25", "D-0.25 excavator 挖掘机", 29],
+      ["workshop:3774881015/tr-0.25", "TR-0.25 excavator 挖掘机", 44],
+    ]);
+  });
+
+  it("собирает полный Workshop-состав и не выводит $PURCHASE_EXCLUDE часть отдельно", async () => {
+    const m = await parse("2188103755");
+    expect(m.vehicles).toHaveLength(1);
+    expect(m.vehicles![0]).toMatchObject({ id: "workshop:2188103755/wm15", group: "track", src: "workshop" });
+    expect(m.vehicles![0]!.units.map((u) => [u.role, u.W])).toEqual([["head", 32], ["set", 0]]);
+    expect(m.report.vehicles).toMatchObject({ models: 1, excluded: { purchaseExclude: 1 }, unresolved: [] });
   });
 
   it("3723405070: люди 400 + 250 = 650 в работниках, воде, стоках и базовой мощности; выпуск 8.8 т/день — по 400", async () => {
@@ -140,10 +166,15 @@ describe("разбор мода", () => {
 describe("загрузка папки 784150 (плоский список, как <input webkitdirectory>)", () => {
   it("моды, здания, пропуски и замена с сохранением вкл./выкл.", async () => {
     const { mods, report } = await loadAll();
-    expect(report.found).toBe(5);
-    expect(mods.map((m) => m.itemId).sort()).toEqual(["1000000001", "2914240581", "3723405070", "3797725827"]);
+    expect(report.found).toBe(8);
+    expect(mods.map((m) => m.itemId).sort()).toEqual(["1000000001", "2188103755", "2914240581", "3723405070", "3774881015", "3797725827", "3833494437"]);
     expect(report.added.reduce((n, a) => n + a.buildings, 0)).toBe(5);
-    expect(report.skipped.map((s) => [s.itemId, s.reason])).toEqual([["1000000001", "noBuildingIni"], ["1000000002", "notBuilding"]]);
+    expect(report.added.reduce((n, a) => n + a.vehicles, 0)).toBe(4);
+    expect(report.skipped.map((s) => [s.itemId, s.reason])).toEqual([
+      ["1000000001", "noBuildingIni"],
+      ["1000000002", "notSupportedType"],
+      ["2188103755", "vehicleExcluded"],
+    ]);
     expect(report.replaced).toEqual([]);
     const coal = mods.find((m) => m.itemId === "2914240581")!;
     expect(coal).toMatchObject({ enabled: true, loadedAt: "2026-12-06T00:00:00.000Z" });
@@ -156,9 +187,12 @@ describe("загрузка папки 784150 (плоский список, ка�
     expect(again.mods.find((m) => m.itemId === "2914240581")!.enabled).toBe(false);
 
     const v = reportView(report, "ru");
-    expect(v.summary).toBe("Добавлено модов: 4, зданий: 5. Найдено workshopconfig.ini: 5, за 0 с.");
-    expect(v.skippedTitle).toBe("Пропущено: 1");
-    expect(v.skipped).toEqual(["Test vehicle (1000000002): не здание (WORKSHOP_ITEMTYPE_VEHICLE)"]);
+    expect(v.summary).toBe("Добавлено модов: 7, зданий: 5, моделей техники: 4. Найдено workshopconfig.ini: 8, за 0 с.");
+    expect(v.skippedTitle).toBe("Пропущено: 2");
+    expect(v.skipped).toEqual([
+      "Test vehicle (1000000002): неподдерживаемый тип мода (WORKSHOP_ITEMTYPE_UNKNOWN)",
+      "Polish State Railways part 6.0- Track Builder and Motor Dresine pack (2188103755): модели техники исключены сборкой (purchaseExclude: 1)",
+    ]);
     // «нет building.ini» — ошибка самого мода: одна строка со списком (мод, папка).
     expect(v.brokenTitle).toBe("Пропущено из-за ошибок в моде: 1");
     expect(v.broken).toEqual(["Test cp1250 (1000000001) · missing"]);
@@ -196,7 +230,7 @@ describe("загрузка папки 784150 (плоский список, ка�
       };
     };
     const sources = await sourcesFromEntries([dir("/784150")]);
-    expect(sources.map((s) => s.folder)).toEqual(["1000000001", "1000000002", "2914240581", "3723405070", "3797725827"]);
+    expect(sources.map((s) => s.folder)).toEqual(["1000000001", "1000000002", "2188103755", "2914240581", "3723405070", "3774881015", "3797725827", "3833494437"]);
     expect(listed.some((p) => p.includes("kopalnia_wegiel"))).toBe(false);
     const { mods } = await loadMods(sources, { data, previous: () => undefined, makeIcon: async () => "data:x" });
     expect(mods.flatMap((m) => m.buildings.map((b) => b.id))).toContain(NII);

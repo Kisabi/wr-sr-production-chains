@@ -1,6 +1,6 @@
 import { clampQuality, isWaterMine, restQuality, usesDepositQuality, type Deposits } from "./deposits";
 import type { DlcId } from "./dlc";
-import { resolveMachines, type MachineChoice } from "./machines";
+import { groupMachine, resolveMachines, type MachineChoice } from "./machines";
 import { outputWorkers } from "./staff";
 import type { Building, GameData } from "./types";
 import { CHEMICALS, DRINKING_WATER, isWaterTreatment, TECH_WATER, treatmentCapacity, TREATMENT_POLLUTION_LIMIT } from "./water";
@@ -97,10 +97,11 @@ export interface OutputOptions {
 
 /**
  * Выпуск resource одним зданием b, т/день, с техникой из opts.machines (или по умолчанию).
- * Богатство — restQuality: у типа шахты с deposits[b].rest — rest (выпуск одной дополнительной шахты), иначе quality.
+ * Богатство — restQuality: у типа шахты с deposits[b].rest — rest (выпуск одной дополнительной шахты), иначе quality;
+ * техника — deposits[b].restMachine (S-51), иначе из opts.machines.
  */
 export function buildingOutput(data: GameData, b: Building, resource: string, opts: OutputOptions): number {
   const m = resolveMachines(data, b.id, opts.machines?.[b.id]);
-  const flowOpts = { year: opts.year, quality: restQuality(b, opts.quality, opts.deposits), machineSkill: m?.skillTotal ?? 0, noWorkers: m?.noWorkers ?? false, wellQuality: opts.wellQuality };
+  const flowOpts = { year: opts.year, quality: restQuality(b, opts.quality, opts.deposits), machineSkill: groupMachine(data, b.id, m, opts.deposits?.[b.id]?.restMachine).skillTotal, noWorkers: m?.noWorkers ?? false, wellQuality: opts.wellQuality };
   return buildingFlows(b, flowOpts).outputs.get(resource) ?? 0;
 }

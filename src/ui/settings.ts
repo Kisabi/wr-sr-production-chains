@@ -23,7 +23,8 @@ import {
   type WaterOptions,
 } from "../core";
 import { dicts, fill, type Lang } from "../i18n";
-import { choiceStatus, isPendingMod } from "./mods/pending";
+import { choiceStatus, isPendingMiningVehicle, isPendingMod } from "./mods/pending";
+import type { StoredMod } from "./mods/store";
 import { buildingLabels, type Dlc, isSelectable, resourceName, vehicleName } from "./names";
 import { formatInt, formatTons } from "./format";
 import { buildingCard, machineOptions, pickSide, staffText, type BuildingCard, type CardFlowOptions, type MachineRow, type PickSide } from "./viewModel";
@@ -152,7 +153,7 @@ export function parseSettings(raw: string | null): Settings {
 /**
  * Сверка с данными игры: молча отбрасываются здания и машины, которых нет (или которые стали
  * obsolete/hidden), производители, которые больше не делают ресурс, и техника без нужного навыка.
- * Здания модов, которых нет в данных (мод не загружен или выключен), — «в ожидании»: записи остаются (mods/pending.ts).
+ * Здания и машины модов, которых нет в данных (мод не загружен или выключен), — «в ожидании» (mods/pending.ts).
  */
 export function sanitizeSettings(data: GameData, s: Settings): Settings {
   const machines: Record<string, MachineChoice> = {};
@@ -164,8 +165,8 @@ export function sanitizeSettings(data: GameData, s: Settings): Settings {
     const b = data.buildings[id];
     if (!b || !isSelectable(b) || !usesMachines(b)) continue;
     const known = vehiclesFor(data, b);
-    if (Array.isArray(c.slots)) machines[id] = { ...c, slots: c.slots.map((v) => (known.some((k) => k.id === v) ? v : "")) };
-    else if (known.some((v) => v.id === c.vehicleId)) machines[id] = c;
+    if (Array.isArray(c.slots)) machines[id] = { ...c, slots: c.slots.map((v) => (known.some((k) => k.id === v) || isPendingMiningVehicle(data, v) ? v : "")) };
+    else if (known.some((v) => v.id === c.vehicleId) || isPendingMiningVehicle(data, c.vehicleId)) machines[id] = c;
   }
   const recipe: Record<string, string> = {};
   for (const [r, id] of Object.entries(s.recipe)) {
@@ -231,7 +232,7 @@ export function setProducerMode(data: GameData, s: Settings, mode: ProducerMode,
 // Техника карьеров: все видимые здания с vehicles.miningSkill
 // ---------------------------------------------------------------------------
 
-export function machineSettingsRows(data: GameData, machines: Record<string, MachineChoice>, lang: Lang): MachineRow[] {
+export function machineSettingsRows(data: GameData, machines: Record<string, MachineChoice>, lang: Lang, mods: readonly StoredMod[] = []): MachineRow[] {
   const labels = buildingLabels(data, lang);
   return Object.values(data.buildings)
     .filter((b) => isSelectable(b) && usesMachines(b))
@@ -245,6 +246,23 @@ export function machineSettingsRows(data: GameData, machines: Record<string, Mac
         buildingId: b.id, buildingName: l.short, dlc: l.dlc, horse: l.horse, title: l.title, icon: b.icon, workers: formatInt(outputWorkers(b), lang),
         slots: m.slots, noWorkers: m.noWorkers, max: m.max, options,
       };
+      const selectedChoice = machines[b.id];
+      const selected = Array.isArray(selectedChoice?.slots) ? selectedChoice.slots! : (selectedChoice && selectedChoice.count > 0 ? [selectedChoice.vehicleId] : []);
+      const pending = [...new Set(selected.filter((vehicleId) => vehicleId && isPendingMiningVehicle(data, vehicleId)))];
+      if (pending.length > 0) {
+        const names = pending.map((vehicleId) => {
+          const itemId = workshopItemId(vehicleId)!;
+          const mod = mods.find((x) => x.itemId === itemId);
+          const vehicle = mod?.miningVehicles?.find((x) => x.id === vehicleId);
+          const slash = vehicleId.indexOf("/");
+          const folder = slash >= 0 ? vehicleId.slice(slash + 1) : vehicleId;
+          const rawName = vehicle?.nameRaw?.trim();
+          const fallbackName = `${mod?.itemName || itemId} · ${folder}`;
+          const modelName = rawName && rawName !== fallbackName ? rawName : folder;
+          return mod ? `${modelName} · ${mod.itemName || itemId} (${itemId})` : `${folder} (${itemId})`;
+        });
+        row.warning = fill(dicts[lang].machineModPending, { models: names.join(", ") });
+      }
       return [row];
     });
 }

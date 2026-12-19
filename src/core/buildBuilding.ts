@@ -65,6 +65,8 @@ const KNOWN_KEYS = new Set<string>([
   "TREATMENT_CONSUMPTION",
   "WASTE_DISABLE",
   "WASTE_WORKERS_DISABLE",
+  // dlc5: здание открывается после миссии кампании; в песочнице все здания доступны (S-56, замер 2026-12-17). Значение не используется, токен остаётся в raw.
+  "LOCKED_UNTIL_SUCCESS_MISSION",
   ...Object.keys(WORKER_FACTORS),
   ...Object.keys(LOADING_FIELDS),
 ]);

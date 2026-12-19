@@ -37,7 +37,7 @@ import {
   type PickerSort,
 } from "../src/ui/vehiclePicker";
 import type { VehiclesFile } from "../src/ui/vehiclesData";
-import { CAT_LINE, VEHICLE_CATS } from "../scripts/lib/vehicleBuild";
+import { CAT_LINE, VEHICLE_CATS } from "../src/core/vehicleBuild";
 import { nextScrollTop } from "../src/ui/wheel";
 
 // Портал рисуется на месте: окно проверяется по разметке.

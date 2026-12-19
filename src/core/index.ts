@@ -34,6 +34,7 @@ export {
   lineWasteOf,
   livestockCapacity,
   livestockWaste,
+  livestockMaxStock,
   NO_WASTE,
   splitWaste,
   WASTE_KIND_RESOURCE,
@@ -65,8 +66,8 @@ export type {
 } from "./wastePath";
 export { buildVehicle, vehicleId } from "./buildVehicle";
 export type { VehicleSource } from "./buildVehicle";
-export { clampCount, DEFAULT_NO_WORKERS, defaultMachines, resolveMachines, usesMachines, vehiclesFor } from "./machines";
-export type { MachineChoice, MachineWarningCode, ResolvedMachines } from "./machines";
+export { clampCount, DEFAULT_NO_WORKERS, defaultMachines, groupMachine, resolveMachines, restSkillTotal, usesMachines, vehiclesFor } from "./machines";
+export type { GroupMachine, MachineChoice, MachineWarningCode, ResolvedMachines } from "./machines";
 export { fCons, fProd } from "./yearFactors";
 export type { ConsumptionYearFactor, ProductionYearFactor } from "./yearFactors";
 export { buildingFlows, buildingOutput, clampQuality } from "./flows";
@@ -74,13 +75,13 @@ export type { BuildingFlows, FlowOptions } from "./flows";
 export { outputWorkers, professorsOf, staff, withoutStaff } from "./staff";
 export { buildingPower, BASE_MW_PER_WORKER, MWH_PER_MW_DAY, WATER_PER_WORKER_DAY } from "./power";
 export type { Accuracy, BuildingPower } from "./power";
-export { hasDepositGroups, isWaterMine, normalizeDeposits, restQuality, usesDepositQuality } from "./deposits";
+export { depositResource, hasDepositGroups, isWaterMine, normalizeDeposits, restQuality, usesDepositQuality, withoutDepositGroups } from "./deposits";
 export type { BuildingDeposits, DepositGroup, Deposits } from "./deposits";
 export { autoOf, isWorkshopBuilding, takenInAuto } from "./chain";
 export { buildingDlc, buildingDlcOn, DLC_IDS, dlcEnabled, vehicleSrcDlc, type DlcId } from "./dlc";
 export { applyHorseConfig, horseByPrefix, type HorseConfig } from "./horse";
 export type { AutoOptions } from "./chain";
-export { AUTO_PEOPLE_TOLERANCE, isDepositMine, isBaseGame, calculateChain, NO_PURIFIED_WATER, defaultProducer, depositProducer, emptyChainResult, mergeTargets, produces, producersOf, rankCandidates, WATER_MAX_ITERATIONS } from "./chain";
+export { AUTO_PEOPLE_TOLERANCE, isDepositMine, isBaseGame, calculateChain, NO_PURIFIED_WATER, defaultProducer, depositProducer, depositTypes, depositTypeCapacity, nodeDepositTypes, nodeUsesBuilding, emptyChainResult, mergeTargets, produces, producersOf, rankCandidates, WATER_MAX_ITERATIONS } from "./chain";
 export {
   addSewage,
   CHEMICALS,
@@ -138,11 +139,13 @@ export {
   nameIndex,
   parseWorkshopMod,
   WORKSHOP_BUILDING_TYPE,
+  WORKSHOP_VEHICLE_TYPE,
+  VEHICLE_INI,
   WORKSHOP_CONFIG,
   WORKSHOP_PREFIX,
   workshopItemId,
 } from "./workshop";
-export type { ModBuilding, ModFiles, ModReport, ModSkip, ModSkipReason, ParsedMod, WorkshopContext } from "./workshop";
+export type { ModBuilding, ModFiles, ModReport, ModSkip, ModSkipReason, ModVehicleReport, ParsedMod, WorkshopContext } from "./workshop";
 export type { OutputOptions } from "./output";
 export {
   emptyFlows,
@@ -157,3 +160,40 @@ export {
   summarizeStats,
 } from "./stats";
 export type { StatsDate, StatsFlows, StatsParse, StatsRecord, StatsSpend, StatsSummary } from "./stats";
+export { parseBbox, roundMeters, sizeOfUnits } from "./bbox";
+export type { Bbox, ModelSize } from "./bbox";
+export {
+  buildCatCatalog,
+  buildSkillCatalog,
+  buildVehicles,
+  CAT_LINE,
+  catsOf,
+  groupOf,
+  reasonsOf,
+  skillsOf,
+  unitOf,
+  VEHICLE_CATS,
+  REASON_CODES,
+  SKILL_GROUPS,
+  TRANSPORT_GROUPS,
+} from "./vehicleBuild";
+export { decodeDds, opaqueBox } from "./dds";
+export type { Rgba } from "./dds";
+export type {
+  CatCatalogEntry,
+  ExcludeReason,
+  Locale,
+  ReasonCode,
+  SkillCatalogEntry,
+  SkillConfig,
+  UnitRole,
+  VehicleBuildOptions,
+  VehicleBuildReport,
+  VehicleBuildResult,
+  VehicleCat,
+  VehicleIniFile,
+  VehicleRecord,
+  VehicleSrc,
+  VehicleStatus,
+  VehicleUnit,
+} from "./vehicleBuild";

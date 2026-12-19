@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeDds, opaqueBox } from "../scripts/lib/dds";
+import { decodeDds, opaqueBox } from "../src/core/dds";
 
 /** DDS 4×4 с одним блоком. */
 function dds(fourCC: string, block: number[]): Uint8Array {

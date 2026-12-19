@@ -2,7 +2,7 @@
 import type { Token } from "../../src/core/parseIni";
 import type { Building, WasteKind, WasteProfile } from "../../src/core/types";
 import { LINE_KINDS, lineResourceId, type LineKind, type LineKindInfo, type LineRecord, type LineWasteModel } from "../../src/core/vehicleLine";
-import type { VehicleSrc } from "./vehicleBuild";
+import type { VehicleSrc } from "../../src/core/vehicleBuild";
 
 export interface LineConfig {
   subtypes: Record<string, LineKind>;

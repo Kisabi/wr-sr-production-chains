@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { calculateChain, type ChainInput, type GameData } from "../src/core";
 import { dicts } from "../src/i18n";
 import { BuildingCardView } from "../src/ui/components/Cards";
-import { DepositsBlock } from "../src/ui/components/Deposits";
+import { DepositRow, DepositsBlock } from "../src/ui/components/Deposits";
 import { InputPanel } from "../src/ui/components/InputPanel";
 import { BuildingsTable } from "../src/ui/components/Results";
 import { filterOptions } from "../src/ui/components/Select";
@@ -176,6 +176,41 @@ describe("блок на панели", () => {
     expect(filterOptions(opts, "УГОЛЬН").map((o) => o.id)).toEqual(["vanilla:coal_mine"]);
     expect(filterOptions(opts, "oil").map((o) => o.id)).toEqual(["vanilla:oil_mine"]);
     expect(filterOptions(opts, "  ")).toBe(opts);
+  });
+});
+
+describe("S-51: выбор машины залежи", () => {
+  const CAT = "vanilla:service_caterpilar_big";
+  const input: DepositsInput = { [BAUXITE]: { groups: [{ count: "2", quality: "80", machine: CAT }, { count: "1", quality: "40" }], rest: "", restMachine: "vanilla:service_exvacator_e10011" }, [COAL]: { groups: [{ count: "1", quality: "50" }], rest: "" } };
+  const view = depositsView(data, input, [BAUXITE, COAL], "60", {}, {}, "ru");
+  const row = (id: string) => view.rows.find((r) => r.id === id)!;
+
+  it("машины есть только у шахт с техникой; в сводке — название только у своей машины", () => {
+    expect(row(BAUXITE).machines!.length).toBeGreaterThan(3);
+    expect(row(COAL).machines).toBeUndefined();
+    expect(row(BAUXITE).summary).toMatch(/^2 × 80 % · .+, 1 × 40 %, остальные 60 % · .+$/);
+    expect(row(COAL).summary).toBe("1 × 50 %, остальные 60 %");
+  });
+  it("разметка: «Как в настройках» первым пунктом у каждой залежи и у «остальных»; у угля выбора нет", () => {
+    const html = render(<DepositRow t={ru} row={row(BAUXITE)} general="60" expanded onToggle={noop} onChange={noop} />);
+    // Три выбора у бокситов: две залежи и «остальные»; в закрытом списке пункты не рисуются, виден выбранный.
+    expect(html.match(/dep-machine/g)!.length).toBeGreaterThanOrEqual(3);
+    expect(render(<DepositRow t={ru} row={row(COAL)} general="60" expanded onToggle={noop} onChange={noop} />)).not.toContain("dep-machine");
+    expect(html).toContain("Как в настройках");
+    expect(html).toContain(`${row(BAUXITE).name}, залежь 1: машина`);
+    expect(html).toContain(`${row(BAUXITE).name}, остальные шахты: машина`);
+  });
+  it("карточка здания: название машины только у группы со своей машиной", () => {
+    const r = calculateChain(data, {
+      targets: [{ resource: "rawbauxite", perDay: 500 }], year: 1960, quality: 0.6, recipe: {}, imports: [],
+      machines: { [BAUXITE]: { vehicleId: "vanilla:service_exvacator_e10011", count: 3, noWorkers: true } },
+      deposits: { [BAUXITE]: { groups: [{ count: 2, quality: 0.8, machine: CAT }, { count: 1, quality: 0.4 }] } },
+    });
+    const vm = toViewModel(r, data, "ru", { flow: { year: 1960, quality: 0.6 } });
+    const lines = vm.buildings.find((x) => x.id === BAUXITE)!.card!.deposits!;
+    expect(lines[0]!.machine).toBeTruthy();
+    expect(lines[1]!.machine).toBeUndefined();
+    expect(render(<BuildingCardView t={ru} c={vm.buildings.find((x) => x.id === BAUXITE)!.card!} />)).toContain(lines[0]!.machine!);
   });
 });
 

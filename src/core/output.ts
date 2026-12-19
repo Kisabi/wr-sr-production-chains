@@ -7,7 +7,7 @@ export type { OutputOptions } from "./flows";
 
 /**
  * Производитель ресурса так же, как его выбирает calculateChain: recipe[resource], если это здание
- * производит ресурс, иначе тип шахты с залежами (opts.deposits, depositProducer), иначе defaultProducer
+ * производит ресурс, иначе тип дополнительных шахт при залежах (opts.deposits, depositProducer; S-49), иначе defaultProducer
  * (с opts — пропуская здания с выпуском ≤ 0; у типа с rest выпуск по rest). undefined — производителя нет.
  * opts.deposits должны быть уже проверены (normalizeDeposits), как в расчёте.
  */
@@ -20,7 +20,7 @@ export function selectedProducer(
   const all = producersOf(data, resource, { includeObsolete: true });
   const wanted = recipe[resource];
   const outputOf = opts ? (b: Building) => buildingOutput(data, b, resource, opts) : undefined;
-  return (wanted !== undefined ? all.find((b) => b.id === wanted) : undefined) ?? depositProducer(all, resource, opts?.deposits) ?? defaultProducer(all, resource, outputOf, autoOf(opts ?? {}));
+  return (wanted !== undefined ? all.find((b) => b.id === wanted) : undefined) ?? depositProducer(all, resource, opts?.deposits, outputOf, autoOf(opts ?? {})) ?? defaultProducer(all, resource, outputOf, autoOf(opts ?? {}));
 }
 
 /**

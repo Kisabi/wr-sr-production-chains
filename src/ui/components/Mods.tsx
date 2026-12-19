@@ -62,18 +62,21 @@ export function ModItem({ t, m, onToggle, onRemove, initialConfirm = false }: { 
           <button type="button" class="btn" onClick={() => setConfirm(true)}>{t.modsRemove}</button>
         )}
       </div>
-      <details class="mod-buildings">
-        <summary aria-label={fill(t.modsShowBuildings, { name: m.name })}>{m.count}</summary>
-        <ul>
-          {m.buildings.map((b) => (
-            <li key={b.id} class="named" title={b.id}>
-              <Icon icon={b.icon} alt="" size={24} />
-              <span>{b.name}</span>
-              <span class="badge badge-muted">{b.type}</span>
-            </li>
-          ))}
-        </ul>
-      </details>
+      {m.buildings.length > 0 && (
+        <details class="mod-buildings">
+          <summary aria-label={fill(t.modsShowBuildings, { name: m.name })}>{m.count}</summary>
+          <ul>
+            {m.buildings.map((b) => (
+              <li key={b.id} class="named" title={b.id}>
+                <Icon icon={b.icon} alt="" size={24} />
+                <span>{b.name}</span>
+                <span class="badge badge-muted">{b.type}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {m.buildings.length === 0 && m.vehicleModels > 0 && <p class="mod-buildings-count">{m.count}</p>}
     </li>
   );
 }

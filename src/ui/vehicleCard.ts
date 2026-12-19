@@ -1,6 +1,6 @@
 // Карточка модели техники (этап «Техника», шаг 4, этап 4; план 2.2.0, п. 4.3): данные для VehicleCardView. Чистая функция без DOM и без
 // зависимости от цепочки: на входе модель, каталог (формулы, линии) и подписи ресурсов и линий — так её возьмёт и Вики.
-import type { LineKind } from "../core";
+import { workshopItemId, type LineKind } from "../core";
 import { cargoLines, cargoTons } from "../core/cargo";
 import { cardOf, unitWeight, vehicleCost, type CostResource } from "../core/vehicleCost";
 import { linePace, lineResourceId, linesOfKind } from "../core/vehicleLine";
@@ -87,6 +87,8 @@ export interface VehicleCard {
   name: string;
   icon?: string;
   dlc?: Dlc;
+  /** Для Workshop-модели: имя пакета и папка после двоеточия модели. */
+  source?: string;
   /** Первая группа фильтра игры («Личный автомобиль»); модель ни в одной группе — пустая строка. */
   cat: string;
   /** «1967–1983», «с 1967», «—». */
@@ -159,7 +161,7 @@ function plural(t: Dict, lang: Lang, n: number, keys: typeof PLURAL_UNITS | type
   return fill(t[key], { n: formatInt(n, lang) });
 }
 
-export function vehicleCard(m: VehicleModel, catalog: VehiclesFile, lookup: VehicleCardLookup, t: Dict, lang: Lang, notComputed?: readonly string[]): VehicleCard {
+export function vehicleCard(m: VehicleModel, catalog: VehiclesFile, lookup: VehicleCardLookup, t: Dict, lang: Lang, notComputed?: readonly string[], modNames: ReadonlyMap<string, string> = new Map()): VehicleCard {
   const kind = tabOf(catalog, m);
   const lines = linesOfKind(catalog, kind);
   const dlc = modelDlc(m.src);
@@ -262,12 +264,15 @@ export function vehicleCard(m: VehicleModel, catalog: VehiclesFile, lookup: Vehi
   // «Тип груза» (.btf № 1713): название типа по строке .btf из конфига груза — у любой техники; у пассажирских и у WASTE (в игре «нет груза») строки нет.
   const typeInfo = !pass && m.transport ? catalog.cargo?.types?.[m.transport] : undefined;
   const cargoType = typeInfo ? (typeInfo.names[lang] ?? typeInfo.names[lang === "ru" ? "en" : "ru"]) : undefined;
+  const modId = workshopItemId(m.id);
+  const source = modId ? fill(t.vehCardModSource, { name: modNames.get(modId) ?? modId, folder: m.id.slice(m.id.indexOf("/") + 1) }) : undefined;
 
   return {
     id: m.id,
     name: pickName(m, m.id, lang),
     ...(m.icon ? { icon: m.icon } : {}),
     ...(dlc ? { dlc } : {}),
+    ...(source ? { source } : {}),
     cat: m.cats?.[0] ? catLabel(t, lang, catalog.cats, m.cats[0]) : "",
     years,
     line,

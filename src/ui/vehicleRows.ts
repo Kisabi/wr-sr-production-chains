@@ -58,7 +58,7 @@ export interface FactoryView {
 }
 
 /** Метка источника модели: dlc3 — ES, dlc5 — SP; vanilla и cwc — без метки (как у зданий). */
-export const modelDlc = (src: string | undefined): Dlc | undefined => (src === "dlc3" ? "dlc3" : src === "dlc5" ? "dlc5" : undefined);
+export const modelDlc = (src: string | undefined): Dlc | undefined => (src === "dlc3" ? "dlc3" : src === "dlc5" ? "dlc5" : src === "workshop" ? "mod" : undefined);
 
 /** Модель по id; каталога нет или модели нет — undefined. */
 export const findModel = (catalog: Pick<VehiclesFile, "vehicles"> | null, id: string): VehicleModel | undefined => catalog?.vehicles.find((v) => v.id === id);
@@ -129,12 +129,13 @@ export function vehicleRows(
   t: Dict,
   lang: Lang,
   factoryOf?: (v: VehicleTargetInput & { key: number }) => FactoryCtx | undefined,
+  pendingModels: ReadonlySet<string> = new Set(),
 ): VehicleRowView[] {
   return list.map((v) => {
-    if (v.period === "buildings") return factoryRow(v, catalog, errors, t, lang, factoryOf?.(v));
+    if (v.period === "buildings") return factoryRow(v, catalog, errors, t, lang, factoryOf?.(v), pendingModels);
     const m = findModel(catalog, v.model);
     const err = errors.find((e) => e.model === v.model && e.reason === "notComputed");
-    const notComputed = err ? `${t.vehCostUnknown}: ${reasonText(t, err.codes)}` : undefined;
+    const notComputed = pendingModels.has(v.model) ? fill(t.warnVehiclePending, { model: pickName(m, v.model, lang) }) : err ? `${t.vehCostUnknown}: ${reasonText(t, err.codes)}` : undefined;
     const { hint, shared } = notComputed ? { hint: "", shared: false } : vehicleHint(v, result, labels, t, lang);
     const dlc = modelDlc(m?.src);
     return {
@@ -156,7 +157,7 @@ export function vehicleRows(
  * несколько — «<линия>: N, загрузка X %», а по строке на модель — в подсказке (hintShared), не в самой панели.
  * Загрузка — доля мощности, которую занимают модели, расход которых известен (остальные в расчёт не входят).
  */
-function factoryRow(v: VehicleTargetInput & { key: number }, catalog: VehiclesFile | null, errors: readonly VehicleTargetError[], t: Dict, lang: Lang, ctx: FactoryCtx | undefined): VehicleRowView {
+function factoryRow(v: VehicleTargetInput & { key: number }, catalog: VehiclesFile | null, errors: readonly VehicleTargetError[], t: Dict, lang: Lang, ctx: FactoryCtx | undefined, pendingModels: ReadonlySet<string>): VehicleRowView {
   const models = factoryModelsOf(v);
   const shares = displayShares(models.map((m) => m.weight));
   const failed = (id: string) => errors.find((e) => e.model === id && e.reason === "notComputed");
@@ -170,7 +171,8 @@ function factoryRow(v: VehicleTargetInput & { key: number }, catalog: VehiclesFi
       ...(info?.icon ? { icon: info.icon } : {}),
       ...(dlc ? { dlc } : {}),
       share: shares[i]!,
-      ...(err ? { notComputed: `${t.vehCostUnknown}: ${reasonText(t, err.codes)}` } : {}),
+      ...(pendingModels.has(m.model) ? { notComputed: fill(t.warnVehiclePending, { model: pickName(info, m.model, lang) }) } : {}),
+      ...(!pendingModels.has(m.model) && err ? { notComputed: `${t.vehCostUnknown}: ${reasonText(t, err.codes)}` } : {}),
     };
   });
   const first = slots[0]!;

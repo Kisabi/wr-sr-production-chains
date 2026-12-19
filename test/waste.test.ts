@@ -14,6 +14,8 @@ import {
   wasteForm,
   wasteVehicles,
   livestockCapacity,
+  livestockMaxStock,
+  livestockWaste,
   workerKgOf,
   inputShares,
   WASTE_UNKNOWN,
@@ -587,10 +589,20 @@ describe("хранение скота — отдельно от контейне
     const r = calculateChain(data, { targets: [{ resource: "meat", perDay: 0.1 }], year: 1990, quality: 1, recipe: {}, imports: ["plants"] });
     const farm = r.buildings["vanilla:animal_farm"]!;
     const slaughter = r.buildings["vanilla:slaughterhouse"]!;
-    expect(farm.waste!.livestock.bio).toBeCloseTo(farm.count * 35 * 0.003, 12);
-    expect(farm.waste!.livestock.fertiliser).toBeCloseTo(farm.count * 35 * 0.015, 12);
+    expect(farm.waste!.livestock.bio).toBeCloseTo(farm.count * 35 * 0.75 * 0.003, 12);
+    expect(farm.waste!.livestock.fertiliser).toBeCloseTo(farm.count * 35 * 0.75 * 0.015, 12);
     expect(slaughter.waste!.livestock.fertiliser / slaughter.waste!.livestock.bio).toBeCloseTo(5, 9);
     expect(r.waste!.livestock.bio).toBeCloseTo(farm.waste!.livestock.bio + slaughter.waste!.livestock.bio, 12);
+  });
+
+  it("M-52: максимум склада = 0.75 × ёмкость ini — замер карточек: 26.25 / 18.75 / 11.25 т", () => {
+    const stock = (id: string) => livestockMaxStock(livestockCapacity(data.buildings[id]!), data.wasteModel!);
+    expect(stock("vanilla:animal_farm")).toBeCloseTo(26.25, 9);
+    expect(stock("dlc3:livestock_farm")).toBeCloseTo(18.75, 9);
+    expect(stock("vanilla:slaughterhouse")).toBeCloseTo(11.25, 9);
+    const f = livestockWaste(livestockCapacity(data.buildings["vanilla:animal_farm"]!), data.wasteModel!);
+    expect(f.bio).toBeCloseTo(0.07875, 9);
+    expect(f.fertiliser).toBeCloseTo(0.39375, 9);
   });
 
   it("в итоги контейнеров не входит", () => {

@@ -1,8 +1,8 @@
 // Размеры моделей из bbox.bin (S-116): замеры автора 2026-12-12 против настоящего vehicles.json и разбор формата bbox.bin.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { parseBbox, roundMeters, sizeOfUnits, type Bbox } from "../scripts/lib/bbox";
-import { buildVehicles, type VehicleIniFile } from "../scripts/lib/vehicleBuild";
+import { parseBbox, roundMeters, sizeOfUnits, type Bbox } from "../src/core/bbox";
+import { buildVehicles, type VehicleIniFile } from "../src/core/vehicleBuild";
 import { parseIni } from "../src/core/parseIni";
 import { dicts } from "../src/i18n";
 import { vehicleCard, type VehicleCardLookup } from "../src/ui/vehicleCard";

@@ -1,14 +1,14 @@
 import { baselineInput, buildChainInput } from "../chainInput";
 import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
-import { calculateChain, factoryLineKind, factoryTargets, hasDepositGroups, lineResourceId, modelLineKind, modelLinePace, outputPerBuilding, resolveVehicleTargets, selectedProducer, type ChainInput, type DlcId, type ChainResult, type GameData, type MachineChoice, type LineKind, type VehicleDemand, type VehicleTargetError, type VehicleTargetMode } from "../../core";
+import { calculateChain, factoryLineKind, factoryTargets, hasDepositGroups, lineResourceId, modelLineKind, modelLinePace, outputPerBuilding, resolveVehicleTargets, selectedProducer, withoutDepositGroups, type ChainInput, type DlcId, type ChainResult, type GameData, type MachineChoice, type LineKind, type VehicleDemand, type VehicleTargetError, type VehicleTargetMode } from "../../core";
 import { dicts, fill, type Dict, type Lang } from "../../i18n";
 import { loadData, SCHEMA_VERSION, type LoadResult } from "../data";
-import { depositsFromSaved, depositsToSaved, depositsView, isDepositBuilding, pruneDepositsInput, resolveDeposits, withoutDepositResources, type DepositsInput } from "../deposits";
+import { buildingTargetResources, depositsFromSaved, depositsToSaved, depositsView, isDepositBuilding, pruneDepositsInput, resolveDeposits, withoutDepositResources, type DepositsInput } from "../deposits";
 import { indexFileList, nextFrame, sourcesFromEntries, sourcesFromIndex, type ModSource } from "../mods/files";
-import { makeModIcon } from "../mods/icon";
+import { makeModIcon, makeVehicleModIcon } from "../mods/icon";
 import { loadErrorReport, loadMods, type ModLoadReport } from "../mods/load";
-import { mergeMods, storedBuildingName } from "../mods/merge";
-import { activeChoices, pendingChoices } from "../mods/pending";
+import { mergeMods, mergeVehicleMods, storedBuildingName } from "../mods/merge";
+import { activeChoices, isPendingVehicleModel, pendingChoices } from "../mods/pending";
 import { ModStore, type StoredMod } from "../mods/store";
 import { modViews, neededModsNotice, reportView } from "../mods/view";
 import { statsLayer } from "../stats/fill";
@@ -256,6 +256,7 @@ export function App({ saved }: { saved: Saved }) {
   const [modsLoading, setModsLoading] = useState(false);
   const [modReport, setModReport] = useState<ModLoadReport | null>(null);
   const data = useMemo(() => (base ? mergeMods(base, mods) : null), [base, mods]);
+  const vehicleCatalog = useMemo(() => (vehCatalog ? mergeVehicleMods(vehCatalog, mods) : null), [vehCatalog, mods]);
   const [failure, setFailure] = useState<LoadFailure | null>(null);
   const t = dicts[lang];
 
@@ -341,8 +342,14 @@ export function App({ saved }: { saved: Saved }) {
     const notes: Record<number, { sig: string; texts: string[] }> = {};
     let changed = false;
     const out = list.map((v) => {
-      const r = dropForeignKinds(v, catalog);
-      if (r.dropped.length === 0) return v;
+      const all = factoryModelsOf(v);
+      const known = all.filter((m) => !isPendingVehicleModel(catalog, m.model));
+      if (known.length < 2) return v;
+      const checked = dropForeignKinds({ ...v, model: known[0]!.model, models: known }, catalog);
+      if (checked.dropped.length === 0) return v;
+      const dropped = new Set(checked.dropped);
+      const kept = all.filter((m) => !dropped.has(m.model));
+      const r = { v: { ...v, model: kept[0]!.model, models: kept }, dropped: checked.dropped };
       changed = true;
       notes[v.key] = { sig: rowSig(r.v), texts: r.dropped.map((id) => fill(t.vehForeignKindRemoved, { model: pickName(findModel(catalog, id), id, lang) })) };
       return r.v;
@@ -352,21 +359,21 @@ export function App({ saved }: { saved: Saved }) {
   // Сверка с каталогом: модели нет — строка удаляется с предупреждением; «не считается» — остаётся (пометка в строке).
   // Модель другого вида линии в ряду завода (сохранение) — убирается из ряда с подсказкой под строкой.
   useEffect(() => {
-    if (!vehCatalog) return;
-    const k = reconcileKinds(vehTargets, vehCatalog);
+    if (!vehicleCatalog) return;
+    const k = reconcileKinds(vehTargets, vehicleCatalog);
     if (k.list !== vehTargets) {
       setVehTargets(k.list);
       setVehNotes((n) => ({ ...n, ...k.notes }));
     }
-    const ids = new Set(vehCatalog.vehicles.map((v) => v.id));
-    const r = pruneUnknownVehicles(k.list, (id) => ids.has(id));
+    const ids = new Set(vehicleCatalog.vehicles.map((v) => v.id));
+    const r = pruneUnknownVehicles(k.list, (id) => ids.has(id) || isPendingVehicleModel(vehicleCatalog, id));
     if (r.unknown.length === 0) return;
     setVehRemoved((x) => [...x, ...r.unknown]);
     setVehTargets(r.list);
 
     // Не осталось ни одной цели — цель по умолчанию (как noTargets у снимка).
     if (r.list.length === 0 && targets.length === 0) setTargets([withKey(defaultTarget())]);
-  }, [vehCatalog]);
+  }, [vehicleCatalog]);
   // Пока данные не загружены, настройки не сверены — не перезаписываем ими хранилище.
   useEffect(() => {
     if (data) saveSettings(settings);
@@ -384,7 +391,10 @@ export function App({ saved }: { saved: Saved }) {
 
   // Залежи для расчёта: только здания из данных; неверные поля подсвечиваются, расчёт держит прошлый результат.
   const dep = useMemo(() => (data ? resolveDeposits(data, depositsInput) : { deposits: {}, errors: {}, invalid: false }), [data, depositsInput]);
-  const chainDeposits = dep.deposits;
+  // Цель «N зданий» у ресурса: залежи этого ресурса не используются во всей цепочке (S-50, вариант (г)); «остальные» и их техника остаются.
+  const buildingResKey = [...buildingTargetResources(targets.map((tg) => ({ resource: resourceOf(tg), targetMode: tg.targetMode })))].sort().join(",");
+  const buildingRes = useMemo(() => new Set(buildingResKey === "" ? [] : buildingResKey.split(",")), [buildingResKey]);
+  const chainDeposits = useMemo(() => (data ? withoutDepositGroups(data, dep.deposits, buildingRes) : dep.deposits), [data, dep.deposits, buildingRes]);
   /** Рецепт настроек для цепочки: тип шахты с заданными залежами важнее умолчания из настроек. */
   // Выбор на здании мода, которого нет в данных, — «в ожидании»: хранится, в расчёт не идёт (mods/pending.ts).
   const baseRecipe = useMemo(() => (data ? withoutDepositResources(data, activeChoices(data, settings.recipe), chainDeposits) : settings.recipe), [data, settings.recipe, chainDeposits]);
@@ -408,7 +418,7 @@ export function App({ saved }: { saved: Saved }) {
   const targetModesKey = JSON.stringify(targets.map((tg) => [resourceOf(tg), tg.targetMode]));
   // Завод (режим «зданий» цели-техники) считает мощность по штату выбранной линии, поэтому в режиме «меньше всего рабочих»
   // линия вида завода, как и здание цели «N зданий», закреплена за фиксированным умолчанием: автовыбор не подменит её (загрузка 100 %).
-  const factoryKinds = vehCatalog ? [...new Set(vehTargets.filter((v) => v.period === "buildings").map((v) => factoryLineKind(vehCatalog, factoryModelsOf(v))).filter((k): k is LineKind => k !== null))].sort() : [];
+  const factoryKinds = vehicleCatalog ? [...new Set(vehTargets.filter((v) => v.period === "buildings").map((v) => factoryLineKind(vehicleCatalog, factoryModelsOf(v))).filter((k): k is LineKind => k !== null))].sort() : [];
   const factoryKindsKey = factoryKinds.join(",");
   const recipe = useMemo(() => {
     const plain = { ...baseRecipe, ...activeOverrides };
@@ -474,33 +484,39 @@ export function App({ saved }: { saved: Saved }) {
   // Цели-техника: шт/сут по строкам (null — ввод неверен: расчёт держит прошлый результат); разбор по каталогу — спрос и ошибки.
   // Режим «зданий»: N линий на полную мощность → N × темп одной линии выбранного вида (штат — у производителя line:<вид> в цепочке).
   const lineBuilding = (kind: LineKind) => (data && outOpts ? selectedProducer(data, lineResourceId(kind), recipe, outOpts) : undefined);
-  const paceOf = (model: string): number | null => (vehCatalog ? modelLinePace(vehCatalog, model, (k) => lineBuilding(k)?.workers) : null);
+  const paceOf = (model: string): number | null => (vehicleCatalog ? modelLinePace(vehicleCatalog, model, (k) => lineBuilding(k)?.workers) : null);
   // Режим «зданий» — завод (итерация 3, п. 4): N линий выбранного в recipe здания (то же, что в расчёте цепочки: выбор не зависит от
   // результата, цикла нет), мощность W = N × штат линии делится по долям ряда; каждая модель — шт/сут = доля × W / трудодни на штуку.
-  const factoryKind = (v: VehicleState): LineKind | null => (vehCatalog ? factoryLineKind(vehCatalog, factoryModelsOf(v)) : null);
+  const factoryKind = (v: VehicleState): LineKind | null => (vehicleCatalog ? factoryLineKind(vehicleCatalog, factoryModelsOf(v)) : null);
   const factoryWorkers = (v: VehicleState): number => {
     const k = factoryKind(v);
     return k ? (lineBuilding(k)?.workers ?? 0) : 0;
   };
+  const pendingVehicleModels = useMemo(
+    () => new Set(vehicleCatalog ? vehTargets.flatMap((v) => factoryModelsOf(v).map((m) => m.model)).filter((id) => isPendingVehicleModel(vehicleCatalog, id)) : []),
+    [vehicleCatalog, vehTargets],
+  );
   const vehPerDay = vehTargets.flatMap((v): { model: string; unitsPerDay: number | null }[] => {
-    if (v.period !== "buildings") return [{ model: v.model, unitsPerDay: vehiclePerDay(v) }];
+    if (v.period !== "buildings") return pendingVehicleModels.has(v.model) ? [] : [{ model: v.model, unitsPerDay: vehiclePerDay(v) }];
     const n = vehicleAmount(v);
     const models = factoryModelsOf(v);
-    if (n === null) return models.map((m) => ({ model: m.model, unitsPerDay: null }));
-    if (!vehCatalog) return models.map((m) => ({ model: m.model, unitsPerDay: 0 }));
-    return factoryTargets(vehCatalog, { lines: n, workers: factoryWorkers(v), models });
+    if (n === null) return models.filter((m) => !pendingVehicleModels.has(m.model)).map((m) => ({ model: m.model, unitsPerDay: null }));
+    if (!vehicleCatalog) return models.map((m) => ({ model: m.model, unitsPerDay: 0 }));
+    return factoryTargets(vehicleCatalog, { lines: n, workers: factoryWorkers(v), models });
   });
   const vehInvalid = vehPerDay.some((v) => v.unitsPerDay === null);
   /** Каталог ещё грузится (или загрузка не началась): расчёт ждёт, чтобы цепочка без техники не мелькнула. */
   const vehWaiting = vehTargets.length > 0 && (vehStatus === "idle" || vehStatus === "loading");
   const vehKey = JSON.stringify(vehPerDay);
   const vehResolved = useMemo(() => {
-    if (!vehCatalog) return NO_VEHICLES;
-    const valid = vehPerDay.filter((v): v is { model: string; unitsPerDay: number } => v.unitsPerDay !== null);
+    if (!vehicleCatalog) return NO_VEHICLES;
+    const ids = new Set(vehicleCatalog.vehicles.map((v) => v.id));
+    const availableTargets = vehTargets.flatMap((v) => factoryModelsOf(v).map((m) => m.model)).filter((id) => ids.has(id) && !pendingVehicleModels.has(id)).map((model) => ({ model, unitsPerDay: 1 }));
+    const valid = vehPerDay.filter((v): v is { model: string; unitsPerDay: number } => v.unitsPerDay !== null && ids.has(v.model) && !pendingVehicleModels.has(v.model));
     // Пометка «не считается» не зависит от количества: ошибки — по всем моделям строк.
-    const errors = resolveVehicleTargets(vehCatalog, vehTargets.flatMap((v) => factoryModelsOf(v).map((m) => ({ model: m.model, unitsPerDay: 1 })))).errors;
-    return { demands: resolveVehicleTargets(vehCatalog, valid).demands, errors };
-  }, [vehCatalog, vehKey]);
+    const errors = resolveVehicleTargets(vehicleCatalog, availableTargets).errors;
+    return { demands: resolveVehicleTargets(vehicleCatalog, valid).demands, errors };
+  }, [vehicleCatalog, vehKey, pendingVehicleModels]);
   const vehDemands = vehStatus === "ok" ? vehResolved.demands : [];
   const vehDemandsKey = JSON.stringify(vehDemands);
 
@@ -573,7 +589,7 @@ export function App({ saved }: { saved: Saved }) {
     // Цепочка только из техники считается и тогда, когда техника не учтена (ошибка загрузки, «не считается»): видны предупреждения.
     if (resolved.length === 0 && vehTargets.length === 0) return null;
     const chainTargets = resolved.map(({ resource, perDay, coversChain }) => ({ resource, perDay, ...(coversChain ? { coversChain } : {}) }));
-    const vehicles = vehDemands.length > 0 ? { vehicles: vehDemands, ...(vehCatalog?.lineWaste ? { lineWaste: vehCatalog.lineWaste } : {}) } : {};
+    const vehicles = vehDemands.length > 0 ? { vehicles: vehDemands, ...(vehicleCatalog?.lineWaste ? { lineWaste: vehicleCatalog.lineWaste } : {}) } : {};
     const state = { targets: chainTargets, year, quality: quality / 100, settings, recipe, excludeRaw, exactLoad, exactLoadOverrides: exactOverrides, excludeTreatmentChemicals, deposits: chainDeposits, wastePath: checkWasteOptions(data, wasteOpts).options, utilities: checkUtilityOptions(data, utilOpts).options, ...vehicles };
     const input: ChainInput = buildChainInput({ ...state, modes, stats });
     const result = calculateChain(data, input);
@@ -581,7 +597,7 @@ export function App({ saved }: { saved: Saved }) {
     const anyMode = Object.keys(modes).length > 0 || Object.keys(stats).length > 0;
     const baseline = anyMode ? calculateChain(data, baselineInput(state, result)) : undefined;
     return { result, baseline, targets: resolved };
-  }, [data, resolvedKey, year, quality, settings, recipe, excludeRaw, exactLoad, exactOverrides, excludeTreatmentChemicals, wasteOpts, utilOpts, dep, modes, stats, vehInvalid, vehWaiting, vehDemandsKey, vehCatalog, vehTargets.length > 0]);
+  }, [data, resolvedKey, year, quality, settings, recipe, excludeRaw, exactLoad, exactOverrides, excludeTreatmentChemicals, wasteOpts, utilOpts, dep, modes, stats, vehInvalid, vehWaiting, vehDemandsKey, vehicleCatalog, vehTargets.length > 0]);
   if (calc) last.current = calc;
   const shownCalc = calc ?? last.current;
   const result = shownCalc?.result ?? null;
@@ -597,20 +613,20 @@ export function App({ saved }: { saved: Saved }) {
     if (nd?.isImport && nd.importReason === "dlc" && nd.importDlc) row.coversDlc = fill(t.targetCoversDlc, { dlc: dlcName(t, nd.importDlc) });
     if (rt?.chainNeed !== undefined && rt.chainNeed > rt.perDay * (1 + 1e-9) + 1e-9) row.needMore = fill(t.targetCoversMore, { value: formatTons(rt.chainNeed, lang), unit: row.unitPerDay });
   }
-  const vehRows = vehicleRows(vehTargets, vehCatalog, vehResolved.errors, result, labels, t, lang, (v) => {
+  const vehRows = vehicleRows(vehTargets, vehicleCatalog, vehResolved.errors, result, labels, t, lang, (v) => {
     const kind = factoryKind(v);
     const b = kind ? lineBuilding(kind) : undefined;
     const lineResource = kind ? lineResourceId(kind) : null;
     const producer = data && outOpts && b && lineResource ? targetProducerView(data, lineResource, b.id, lang, settings.machines, labels ?? undefined, { ...outOpts, wellQuality: settings.water.quality / 100 }, settings.dlcs) : undefined;
     return { workers: b?.workers ?? 0, lineName: b ? (labels?.[b.id]?.short ?? b.id) : "", kind, lineResource, ...(producer ? { producer } : {}), overridden: lineResource !== null && overrides[lineResource] !== undefined };
-  });
+  }, pendingVehicleModels);
   for (const v of vehRows) {
     const n = vehNotes[v.key];
     if (n && n.sig === rowSig(v.input)) v.notes = n.texts;
   }
   for (const v of vehRows) shortParts.push(`${v.name} ${v.input.amount} ${v.input.period === "buildings" ? t.modeBuildings : v.input.period === "month" ? t.vehPeriodMonth : t.vehPeriodYear}`);
   // Окно выбора модели: пункты (один раз на каталог и язык) и карточка модели по id (кэш на каталог, язык и данные).
-  const vehPickItems = useMemo(() => (vehCatalog ? pickerItems(vehCatalog, t, lang) : null), [vehCatalog, lang]);
+  const vehPickItems = useMemo(() => (vehicleCatalog ? pickerItems(vehicleCatalog, t, lang) : null), [vehicleCatalog, lang]);
   const vehCardOf = useMemo(() => {
     const cache = new Map<string, VehicleCard | null>();
     const reasons = new Map((vehPickItems ?? []).map((i) => [i.id, i.reasons]));
@@ -619,14 +635,14 @@ export function App({ saved }: { saved: Saved }) {
       building: (id) => ({ name: labels?.[id]?.short ?? id, ...(labels?.[id]?.dlc ? { dlc: labels[id]!.dlc } : {}) }),
     };
     return (id: string): VehicleCard | null => {
-      if (!vehCatalog) return null;
+      if (!vehicleCatalog) return null;
       if (!cache.has(id)) {
-        const m = vehCatalog.vehicles.find((v) => v.id === id);
-        cache.set(id, m ? vehicleCard(m, vehCatalog, lookup, t, lang, reasons.get(id)) : null);
+        const m = vehicleCatalog.vehicles.find((v) => v.id === id);
+        cache.set(id, m ? vehicleCard(m, vehicleCatalog, lookup, t, lang, reasons.get(id)) : null);
       }
       return cache.get(id)!;
     };
-  }, [vehCatalog, vehPickItems, data, labels, lang]);
+  }, [vehicleCatalog, vehPickItems, data, labels, lang]);
   const vehFailureText = vehFailure
     ? vehFailure.error === "fetch"
       ? fill(t.vehiclesErrFetch, { detail: vehFailure.detail })
@@ -641,7 +657,7 @@ export function App({ saved }: { saved: Saved }) {
   // Модели целей-техники для «Выпуска» линий и узлов схемы: название, иконка, период цели (этап 5).
   const vehShowTargets = vehTargets.flatMap((v) => factoryModelsOf(v).map((m) => ({ model: m.model, period: v.period })));
   const vehShowsKey = JSON.stringify(vehShowTargets);
-  const vehShows = useMemo(() => vehicleShows(vehCatalog, vehShowTargets, lang), [vehCatalog, vehShowsKey, lang]);
+  const vehShows = useMemo(() => vehicleShows(vehicleCatalog, vehShowTargets, lang), [vehicleCatalog, vehShowsKey, lang]);
   const vm0 = useMemo(
     () => (shown && data ? toViewModel(shown, data, lang, { overrides: activeOverrides, flow, modes, stats, ...(baseline ? { baseline } : {}), pending: { recipe: pending, name: (id) => storedBuildingName(mods, id, lang) }, vehicles: vehShows, dlcs: settings.dlcs }) : null),
     [shown, baseline, data, lang, activeOverrides, flow, modes, stats, pending, mods, vehShows],
@@ -650,11 +666,11 @@ export function App({ saved }: { saved: Saved }) {
   // Предупреждения целей-техника: модель «не считается» (vehicleNotComputed) и удалённые неизвестные модели (unknownVehicle).
   const vehErrorsKey = JSON.stringify(vehResolved.errors);
   const vm = useMemo(() => {
-    const extra = vehicleWarnings(vehCatalog, vehResolved.errors, vehRemoved, t, lang);
+    const extra = vehicleWarnings(vehicleCatalog, vehResolved.errors, vehRemoved, t, lang);
     if (!vm0 || extra.length === 0) return vm0;
     const warningItems = [...vm0.warningItems, ...extra];
     return { ...vm0, warningItems, warnings: warningItems.map((w) => w.text) };
-  }, [vm0, vehCatalog, vehErrorsKey, vehRemoved, lang]);
+  }, [vm0, vehicleCatalog, vehErrorsKey, vehRemoved, lang]);
   const onProducer = (r: string, id: string) => {
     if (data && outOpts) setOverrides((o) => setOverride(data, o, r, id, baseRecipe, outOpts, mode));
   };
@@ -703,7 +719,7 @@ export function App({ saved }: { saved: Saved }) {
     try {
       // «Читаю моды…» должно появиться до тяжёлой работы: один кадр интерфейсу.
       await nextFrame();
-      const { mods: loaded, report } = await loadMods(await find(), { data: base, previous: (id) => store.get(id), makeIcon: makeModIcon });
+      const { mods: loaded, report } = await loadMods(await find(), { data: base, previous: (id) => store.get(id), makeIcon: makeModIcon, makeVehicleIcon: makeVehicleModIcon });
       for (const m of loaded) await store.put(m);
       setModReport(report);
     } catch (e) {
@@ -785,7 +801,7 @@ export function App({ saved }: { saved: Saved }) {
   const chainSlotNow = chainSlot(currentChain, chainModified);
   /** Название модели на языке интерфейса; каталог не загружен или модели нет — id. */
   const vehNameIn = (catalog: VehiclesFile | null) => (id: string) => pickName(findModel(catalog, id), id, lang);
-  const chainDefaultName = defaultChainName(data, chainState.targets, lang, vehTargets.flatMap((v) => factoryModelsOf(v).map((m) => vehNameIn(vehCatalog)(m.model))));
+  const chainDefaultName = defaultChainName(data, chainState.targets, lang, vehTargets.flatMap((v) => factoryModelsOf(v).map((m) => vehNameIn(vehicleCatalog)(m.model))));
   // «Сохранено: …» для скринридера — до следующей правки.
   useEffect(() => {
     if (chainModified) setChainStatus("");
@@ -800,7 +816,7 @@ export function App({ saved }: { saved: Saved }) {
     return ok;
   };
   /** Строки предупреждений с заголовками: «отброшено» и (отдельно) «остаётся, но не считается» (vehicleNotComputed). */
-  const warnItems = (ws: ChainWarning[], catalog: VehiclesFile | null = vehCatalog) =>
+  const warnItems = (ws: ChainWarning[], catalog: VehiclesFile | null = vehicleCatalog) =>
     groupedWarningItems(ws, t, (w) => warningText(w, data, lang, { name: vehNameIn(catalog), reason: (codes) => reasonText(t, codes) }));
   const writeFailedMsg = (): DialogMessage => ({ tone: "error", text: t.chainsWriteFailed });
   /** Цепочке нужны моды, которых нет или они выключены: «нужны моды: …» и «Включить» у сохранённых. */
@@ -827,7 +843,7 @@ export function App({ saved }: { saved: Saved }) {
     // Цели-техника — из снимка («Новая цепочка» — пусто); повтор модели сливается в первую строку, как в панели.
     // Каталог не загружен — записи «в ожидании»: загрузка начнётся сама (needVehicles), сверка — эффектом каталога.
     const merged = mergeVehicleTargets(st.vehicleTargets).map(withKey);
-    const k = vehCatalog ? reconcileKinds(merged, vehCatalog) : { list: merged, notes: {} };
+    const k = vehicleCatalog ? reconcileKinds(merged, vehicleCatalog) : { list: merged, notes: {} };
     setVehTargets(k.list);
     setVehNotes(k.notes);
     setVehRemoved([]);
@@ -903,7 +919,7 @@ export function App({ saved }: { saved: Saved }) {
     if (!snap) return;
     const resolved = resolveSnapshot(data, snap);
     // Каталог техники уже есть — цели-техника сверяются сразу (предупреждения — в этом же сообщении).
-    const veh = vehCatalog ? resolveSnapshotVehicles(vehCatalog, resolved.snapshot) : { snapshot: resolved.snapshot, warnings: [] };
+    const veh = vehicleCatalog ? resolveSnapshotVehicles(vehicleCatalog, resolved.snapshot) : { snapshot: resolved.snapshot, warnings: [] };
     const snapshot = veh.snapshot;
     const warnings = [...resolved.warnings, ...veh.warnings];
     applyChainState(snapshot.state, snapshot.id);
@@ -949,7 +965,7 @@ export function App({ saved }: { saved: Saved }) {
       const catalog = incoming.some((c) => c.state.vehicleTargets.length > 0) ? await ensureVehicles() : null;
       if (catalog) {
         incoming = incoming.map((c) => {
-          const v = resolveSnapshotVehicles(catalog, c);
+          const v = resolveSnapshotVehicles(mergeVehicleMods(catalog, mods), c);
           warnings.push(...v.warnings);
           return v.snapshot;
         });
@@ -957,7 +973,7 @@ export function App({ saved }: { saved: Saved }) {
       const res = importChains(chains, incoming, newChainId, t.chainUntitled);
       chains = res.chains;
       added += res.added.length;
-      if (warnings.length > 0) msgs.push({ tone: "warn", text: `${f.name}:`, items: warnItems(warnings, catalog ?? vehCatalog) });
+      if (warnings.length > 0) msgs.push({ tone: "warn", text: `${f.name}:`, items: warnItems(warnings, catalog ? mergeVehicleMods(catalog, mods) : vehicleCatalog) });
     }
     if (added > 0) {
       msgs.unshift({ tone: "ok", text: fill(t.chainsImported, { n: added }) });
@@ -967,35 +983,44 @@ export function App({ saved }: { saved: Saved }) {
   };
   const chainListRows = useMemo(
     () => chainRows(data, savedChains.chains, currentChain?.id, chainModified, lang, (id) => {
-      const m = findModel(vehCatalog, id);
+      const m = findModel(vehicleCatalog, id);
       return { name: pickName(m, id, lang), ...(m?.icon ? { icon: m.icon } : {}) };
     }),
-    [data, savedChains, currentChain, chainModified, lang, vehCatalog],
+    [data, savedChains, currentChain, chainModified, lang, vehicleCatalog],
   );
 
   // «Залежи по шахтам»: шахты цепочки (производители узлов; у исключённого сырья — здание, которое строилось бы)
   // и типы с залежами, которые не используются (для их ресурса в цепочке выбрано другое здание).
   const depositChain = useMemo(() => {
-    if (!data || !result) return { chainIds: [] as string[], unused: {} as Record<string, string> };
+    if (!data || !result) return { chainIds: [] as string[], unused: {} as Record<string, string>, byTarget: new Set<string>() };
     const producerOf: Record<string, string> = {};
     for (const node of Object.values(result.nodes)) {
       const id = node.producerId ?? (node.isRaw && outOpts ? selectedProducer(data, node.resource, recipe, outOpts)?.id : undefined);
       if (id !== undefined) producerOf[node.resource] = id;
     }
-    const chainIds = [...new Set(Object.values(producerOf))].filter((id) => isDepositBuilding(data, id));
+    // Типы с залежами в узле (S-49) — тоже шахты цепочки, даже если узел посчитан другим типом (дополнительные шахты).
+    const groupTypesOf = (r: string) => result.nodes[r]?.deposits?.groups.map((g) => g.buildingId) ?? [];
+    const chainIds = [...new Set([...Object.values(producerOf), ...Object.keys(producerOf).flatMap(groupTypesOf)])].filter((id) => isDepositBuilding(data, id));
     const unused: Record<string, string> = {};
-    for (const id of Object.keys(chainDeposits)) {
+    const byTarget = new Set<string>();
+    for (const id of Object.keys(dep.deposits)) {
       const r = data.buildings[id]?.production[0]?.resource;
       const p = r !== undefined ? producerOf[r] : undefined;
-      if (hasDepositGroups(id, chainDeposits) && r !== undefined && p !== undefined && p !== id) unused[id] = r;
+      if (!hasDepositGroups(id, dep.deposits) || r === undefined) continue;
+      // Залежи типа не используются, если узел его не строит: выбрано другое здание (S-49: типы с залежами работают вместе).
+      if (p !== undefined && p !== id && !groupTypesOf(r).includes(id)) unused[id] = r;
+      else if (buildingRes.has(r)) {
+        unused[id] = r;
+        byTarget.add(id);
+      }
     }
-    return { chainIds, unused };
-  }, [data, result, recipe, outKey, chainDeposits]);
+    return { chainIds, unused, byTarget };
+  }, [data, result, recipe, outKey, dep.deposits, buildingRes]);
   // «Добавить шахту…»: справа работники и выпуск, рядом карточка здания — как в списке производителей (2.2c).
   const depositPick = (id: string) =>
     data ? { side: pickSide(data, id, undefined, flow, lang), ...(flow ? { card: buildingCard(data, id, undefined, flow, lang) } : {}) } : {};
   const depositsBlock = useMemo(
-    () => (data ? depositsView(data, depositsInput, depositChain.chainIds, inputs.quality, dep.errors, depositChain.unused, lang, settings.dlcs) : null),
+    () => (data ? depositsView(data, depositsInput, depositChain.chainIds, inputs.quality, dep.errors, depositChain.unused, lang, settings.dlcs, depositChain.byTarget) : null),
     [data, depositsInput, depositChain, inputs.quality, dep, lang, settings.dlcs],
   );
 
@@ -1039,7 +1064,7 @@ export function App({ saved }: { saved: Saved }) {
 
   const settingsYear = year ?? DEFAULT_YEAR;
   const settingsQuality = (quality ?? DEFAULT_QUALITY) / 100;
-  const machineRows = useMemo(() => (data ? machineSettingsRows(data, settings.machines, lang) : []), [data, settings, lang]);
+  const machineRows = useMemo(() => (data ? machineSettingsRows(data, settings.machines, lang, mods) : []), [data, settings, lang, mods]);
   const producers = useMemo(
     () => (data && section === "settings" ? producerChoices(data, settings, { year: settingsYear, quality: settingsQuality }, lang, (id) => storedBuildingName(mods, id, lang), true) : []),
     [data, settings, settingsYear, settingsQuality, lang, section, mods],
@@ -1205,7 +1230,7 @@ export function App({ saved }: { saved: Saved }) {
             onResetProducer={onResetProducer}
             vehicles={{
               rows: vehRows,
-              picker: { items: vehPickItems, empty: vehPickEmpty, lang, card: vehCardOf, catName: (id: string) => catLabel(t, lang, vehCatalog?.cats, id), costView: vehCostView, onCostView: setVehCostView, sort: vehSort, onSort: setVehSortState, dlcs: settings.dlcs },
+              picker: { items: vehPickItems, empty: vehPickEmpty, lang, card: vehCardOf, catName: (id: string) => catLabel(t, lang, vehicleCatalog?.cats, id), costView: vehCostView, onCostView: setVehCostView, sort: vehSort, onSort: setVehSortState, dlcs: settings.dlcs },
               onRequest: onRequestVehicles,
               onAmount: onVehAmount,
               onPeriod: onVehPeriod,

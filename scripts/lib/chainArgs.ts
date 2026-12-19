@@ -1,7 +1,7 @@
 // Разбор позиционных аргументов `npm run chain`. Чистая функция: без fs и process.
 //   новый формат: <res>:<значение>[b] [<res>:<значение>[b] ...] [год] [качество%]   (b — зданий, без суффикса — т/день)
 //   старый формат: <res> <т/день> [год] [качество%]
-//   залежи (в любом месте): dep:<buildingId>=<N>x<%>[,<N>x<%>...]  rest:<buildingId>=<%>
+//   залежи (в любом месте): dep:<buildingId>=<N>x<%>[@<vehicleId>][,<N>x<%>[@<vehicleId>]...]  rest:<buildingId>=<%>[@<vehicleId>]
 //   режим ресурса (в любом месте): have:<ресурс>=<N|all> — «Уже есть» (т/день, м³/сут.; all — весь спрос), import:<ресурс> — «Импорт»
 //   цель-техника (в любом месте): veh:<id модели>=<N>[m|y] — N штук в месяц (m, по умолчанию) или в год (y)
 import type { VehiclePeriod } from "../../src/core/vehicleTarget";
@@ -120,8 +120,8 @@ export function parseModeArgs(args: readonly string[]): { existing: Record<strin
 }
 
 /**
- * Аргументы залежей: «dep:vanilla:bauxite_mine=2x80,1x40» — группы (шахт — целое ≥ 1, богатство 0–100 %),
- * «rest:vanilla:bauxite_mine=60» — богатство остальных шахт. Повтор dep: для одного здания добавляет группы, rest: — заменяет.
+ * Аргументы залежей: «dep:vanilla:bauxite_mine=2x80@vanilla:truck,1x40» — группы (после «@» — модель машины группы, S-51; нет — как в Настройках) (шахт — целое ≥ 1, богатство 0–100 %),
+ * «rest:vanilla:bauxite_mine=60@vanilla:truck» — богатство остальных шахт (после «@» — модель машины «остальных», как у dep:; нет — как в Настройках). Повтор dep: для одного здания добавляет группы, rest: — заменяет.
  * Существование здания не проверяется (это делает scripts/chain.ts по data.json).
  */
 export function parseDepositArgs(args: readonly string[]): SavedDeposits | string {
@@ -132,21 +132,26 @@ export function parseDepositArgs(args: readonly string[]): SavedDeposits | strin
     const eq = body.indexOf("=");
     const id = body.slice(0, eq);
     const value = body.slice(eq + 1);
-    if (eq <= 0 || value === "") return `«${arg}»: ожидается ${isDep ? "dep:<здание>=<N>x<%>[,<N>x<%>...]" : "rest:<здание>=<%>"}`;
+    if (eq <= 0 || value === "") return `«${arg}»: ожидается ${isDep ? "dep:<здание>=<N>x<%>[@<машина>][,<N>x<%>...]" : "rest:<здание>=<%>[@<машина>]"}`;
     const entry = (out[id] ??= { groups: [] });
     if (!isDep) {
-      const rest = Number(value);
-      if (!(rest >= 0 && rest <= 100)) return `«${arg}»: богатство 0–100 %, получено «${value}»`;
+      const [pct, machine, ...extra] = value.split("@");
+      if (extra.length > 0 || machine === "") return `«${arg}»: ожидается rest:<здание>=<%>[@<машина>]`;
+      const rest = Number(pct);
+      if (pct === "" || !(rest >= 0 && rest <= 100)) return `«${arg}»: богатство 0–100 %, получено «${pct}»`;
       entry.rest = rest;
+      if (machine !== undefined) entry.restMachine = machine;
       continue;
     }
     for (const part of value.split(",")) {
-      const m = /^(\d+)x(\d+(?:\.\d+)?)%?$/i.exec(part.trim());
+      const [shape, machine, ...extra] = part.trim().split("@");
+      if (extra.length > 0 || machine === "") return `«${arg}»: залежь «${part}» — ожидается <шахт>x<%>[@<машина>]`;
+      const m = /^(\d+)x(\d+(?:\.\d+)?)%?$/i.exec(shape!);
       const count = m ? Number(m[1]) : NaN;
       const quality = m ? Number(m[2]) : NaN;
-      if (!m || !Number.isInteger(count) || count < 1) return `«${arg}»: залежь «${part}» — ожидается <шахт>x<%>, шахт — целое ≥ 1`;
+      if (!m || !Number.isInteger(count) || count < 1) return `«${arg}»: залежь «${part}» — ожидается <шахт>x<%>[@<машина>], шахт — целое ≥ 1`;
       if (!(quality <= 100)) return `«${arg}»: залежь «${part}» — богатство 0–100 %`;
-      entry.groups.push({ count, quality });
+      entry.groups.push({ count, quality, ...(machine !== undefined ? { machine } : {}) });
     }
   }
   return out;

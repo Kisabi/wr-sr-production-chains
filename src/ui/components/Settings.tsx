@@ -85,7 +85,7 @@ function MachineSlot({ t, row, index, onSlots }: { t: Dict; row: MachineRow; ind
   const n = fill(t.machineSlotN, { n: index + 1 });
   const options = [
     { id: "", name: t.machineSlotEmpty, title: n },
-    ...row.options.map((o) => ({ id: o.id, icon: o.icon, name: o.name, sub: o.years ? `${o.skill} · ${o.years}` : o.skill, title: o.label, detail: <MachineCardView t={t} c={o.card} /> })),
+    ...row.options.map((o) => ({ id: o.id, icon: o.icon, name: o.name, ...(o.mod ? { badges: <SourceBadges t={t} dlc="mod" compact /> } : {}), sub: o.years ? `${o.skill} · ${o.years}` : o.skill, title: o.label, detail: <MachineCardView t={t} c={o.card} /> })),
   ];
   return (
     <Select
@@ -99,7 +99,7 @@ function MachineSlot({ t, row, index, onSlots }: { t: Dict; row: MachineRow; ind
         <>
           <Icon icon={cur.icon} alt="" size={40} />
           <span class="slot-name" title={cur.name}>{cur.name}</span>
-          <span class="sel-sub">{cur.skill}</span>
+          <span class="sel-sub">{cur.mod && <SourceBadges t={t} dlc="mod" compact />} {cur.skill}</span>
         </>
       ) : (
         <>
@@ -146,6 +146,7 @@ function Machine({ t, row, onMachine }: { t: Dict; row: MachineRow; onMachine: P
         )}
       </div>
       <SettingSwitch label={t.machineNoWorkers} hint={t.machineNoWorkersHint} checked={row.noWorkers} onChange={(on) => set(row.slots, on)} />
+      {row.warning && <p class="producer-pending">{row.warning}</p>}
     </div>
   );
 }

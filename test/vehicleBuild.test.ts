@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { buildCatCatalog, buildSkillCatalog, buildVehicles, CAT_LINE, catsOf, groupOf, reasonsOf, SKILL_GROUPS, skillsOf, unitOf, VEHICLE_CATS, type SkillConfig } from "../scripts/lib/vehicleBuild";
+import { buildCatCatalog, buildSkillCatalog, buildVehicles, CAT_LINE, catsOf, groupOf, reasonsOf, SKILL_GROUPS, skillsOf, unitOf, VEHICLE_CATS, type SkillConfig } from "../src/core/vehicleBuild";
 import { parseIni } from "../src/core/parseIni";
 import { resolveGroup } from "../src/core/vehicleCost";
 import { costModel, fixtureBuild, fixtureFiles, fixtureLocale, ignoredTokens } from "./vehicleFixtures";
@@ -75,6 +75,44 @@ describe("buildVehicles: составы", () => {
       ["head", 1975],
       ["rev", null],
     ]);
+  });
+
+  it("Workshop: <ITEM_ID>/<папка> разрешает часть своего пакета; PURCHASE_EXCLUDE не выводит её отдельно", () => {
+    const files = [
+      {
+        src: "workshop" as const,
+        workshopId: "1234567890",
+        folder: "MainSet",
+        path: "1234567890/MainSet/script.ini",
+        tokens: parseIni("$TYPE VEHICLETYPE_ROAD\n$MOVEMENT_EMPTY_WEIGHT 10\n$TRAINSET 1234567890/pArT\n"),
+      },
+      {
+        src: "workshop" as const,
+        workshopId: "1234567890",
+        folder: "Part",
+        path: "1234567890/Part/script.ini",
+        tokens: parseIni("$TYPE VEHICLETYPE_RAIL_VAGON\n$PURCHASE_EXCLUDE\n$MOVEMENT_EMPTY_WEIGHT 20\n"),
+      },
+    ];
+    const r = buildVehicles(files, { costModel, locale: fixtureLocale(), ignoredTokens });
+    expect(r.vehicles).toHaveLength(1);
+    expect(r.vehicles[0]).toMatchObject({ id: "workshop:1234567890/mainset", src: "workshop" });
+    expect(r.vehicles[0]!.units.map((u) => [u.role, u.W])).toEqual([["head", 10], ["set", 20]]);
+    expect(r.report.excluded.purchaseExclude).toBe(1);
+    expect(r.report.unresolved).toEqual([]);
+  });
+
+  it("Workshop: ссылка на другой ITEM_ID остаётся неразрешённой", () => {
+    const files = [{
+      src: "workshop" as const,
+      workshopId: "1234567890",
+      folder: "MainSet",
+      path: "1234567890/MainSet/script.ini",
+      tokens: parseIni("$TYPE VEHICLETYPE_ROAD\n$MOVEMENT_EMPTY_WEIGHT 10\n$TRAINSET 9999999999/Part\n"),
+    }];
+    const r = buildVehicles(files, { costModel, locale: fixtureLocale(), ignoredTokens });
+    expect(r.vehicles[0]!.reasons).toContain("unresolvedUnit");
+    expect(r.report.unresolved).toEqual([{ model: "workshop:1234567890/mainset", ref: "9999999999/Part" }]);
   });
 });
 

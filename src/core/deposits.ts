@@ -8,6 +8,8 @@ export interface DepositGroup {
   count: number;
   /** 0–1. */
   quality: number;
+  /** Модель машины для всех слотов группы (S-51, V1); нет — «как в Настройках». Только здания с vehicles.miningSkill. */
+  machine?: string;
 }
 
 /** Залежи одного типа шахты. */
@@ -15,6 +17,8 @@ export interface BuildingDeposits {
   groups: DepositGroup[];
   /** Богатство остальных (дополнительных) шахт этого типа, 0–1; нет — общее quality расчёта. */
   rest?: number;
+  /** Модель машины для «остальных» (дополнительных) шахт; нет — «как в Настройках». */
+  restMachine?: string;
 }
 
 /** id здания → залежи. */
@@ -34,6 +38,9 @@ export const isWaterMine = (b: Pick<Building, "typeToken">): boolean => b.typeTo
  */
 export const usesDepositQuality = (b: Pick<Building, "kind" | "typeToken">): boolean => b.kind === "mine" && !isWaterMine(b);
 
+/** Непустой id машины для здания, считающего технику (vehicles.miningSkill); иначе undefined. */
+const machineId = (b: Building, v: unknown): string | undefined => (typeof v === "string" && v !== "" && b.vehicles?.miningSkill !== undefined ? v : undefined);
+
 /**
  * Залежи для расчёта: только здания из data с usesDepositQuality; группы с нецелым, < 1 или нечисловым count
  * и с нечисловым богатством отбрасываются, богатство ограничивается clampQuality; тип без групп и без rest удаляется.
@@ -45,10 +52,11 @@ export function normalizeDeposits(data: GameData, deposits: Deposits | undefined
     if (!b || !usesDepositQuality(b) || typeof d !== "object" || d === null) continue;
     const groups = (Array.isArray(d.groups) ? d.groups : [])
       .filter((g) => Number.isInteger(g?.count) && g.count >= 1 && typeof g.quality === "number" && Number.isFinite(g.quality))
-      .map((g) => ({ count: g.count, quality: clampQuality(g.quality) }));
+      .map((g) => ({ count: g.count, quality: clampQuality(g.quality), ...(machineId(b, g.machine) ? { machine: g.machine } : {}) }));
     const rest = typeof d.rest === "number" && Number.isFinite(d.rest) ? clampQuality(d.rest) : undefined;
-    if (groups.length === 0 && rest === undefined) continue;
-    out[id] = rest === undefined ? { groups } : { groups, rest };
+    const restMachine = machineId(b, d.restMachine);
+    if (groups.length === 0 && rest === undefined && restMachine === undefined) continue;
+    out[id] = { groups, ...(rest === undefined ? {} : { rest }), ...(restMachine ? { restMachine } : {}) };
   }
   return out;
 }
@@ -61,3 +69,28 @@ export function restQuality(b: Pick<Building, "id" | "kind" | "typeToken">, qual
 
 /** Заданы ли у здания залежи (группы). */
 export const hasDepositGroups = (id: string, deposits?: Deposits): boolean => (deposits?.[id]?.groups.length ?? 0) > 0;
+
+/** Основной ресурс типа шахты с залежами (первая строка $PRODUCTION): к нему относятся его залежи. */
+export const depositResource = (b: Pick<Building, "production">): string | undefined => b.production[0]?.resource;
+
+/**
+ * Залежи, которые не используются для ресурсов resources (S-50, вариант (г): цель «N зданий» — N шахт без заданных залежей).
+ * Группы типов, чей основной ресурс среди resources, убираются; «остальные» (rest) и их машина (restMachine) остаются —
+ * N шахт считаются с ними. Тип, у которого после этого ничего не осталось, удаляется. Ничего не менялось → тот же объект.
+ */
+export function withoutDepositGroups(data: GameData, deposits: Deposits, resources: ReadonlySet<string>): Deposits {
+  if (resources.size === 0) return deposits;
+  let changed = false;
+  const out: Deposits = {};
+  for (const [id, d] of Object.entries(deposits)) {
+    const b = data.buildings[id];
+    const r = b ? depositResource(b) : undefined;
+    if (d.groups.length === 0 || r === undefined || !resources.has(r)) {
+      out[id] = d;
+      continue;
+    }
+    changed = true;
+    if (d.rest !== undefined || d.restMachine !== undefined) out[id] = { groups: [], ...(d.rest !== undefined ? { rest: d.rest } : {}), ...(d.restMachine !== undefined ? { restMachine: d.restMachine } : {}) };
+  }
+  return changed ? out : deposits;
+}

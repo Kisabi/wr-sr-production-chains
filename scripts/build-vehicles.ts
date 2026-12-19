@@ -8,14 +8,14 @@ import { gzipSync } from "node:zlib";
 import { decodeIni } from "../src/core/decodeIni";
 import { parseIni } from "../src/core/parseIni";
 import type { CostModel } from "../src/core/vehicleCost";
-import { parseBbox } from "./lib/bbox";
+import { parseBbox } from "../src/core/bbox";
 import { readBtf } from "./lib/btf";
 import { gameBuild } from "./lib/gameBuild";
 import { findVehicleImage, ICON_SIZE, iconKey, syncIcons, type IconJob } from "./lib/icons";
 import { buildCargoRules, cargoTypeNameIds, type CargoConfig } from "./lib/cargoRules";
 import { checkSpecial, specialPairs } from "./lib/specialTokens";
 import { buildLines, type LineConfig, type LineIniFile, type LineWasteConfig } from "./lib/lineBuild";
-import { buildCatCatalog, buildSkillCatalog, buildVehicles, CAT_LINE, type SkillConfig, REASON_CODES, VEHICLE_CATS, type VehicleIniFile, type VehicleRecord, type VehicleSrc } from "./lib/vehicleBuild";
+import { buildCatCatalog, buildSkillCatalog, buildVehicles, CAT_LINE, type SkillConfig, REASON_CODES, VEHICLE_CATS, type VehicleIniFile, type VehicleRecord, type VehicleSrc } from "../src/core/vehicleBuild";
 import { lineKindOfGroup, LINE_KINDS } from "../src/core/vehicleLine";
 
 const OUT_JSON = "public/data/vehicles.json";
@@ -261,7 +261,7 @@ const RULES: Record<string, string> = {
   shipPass: "группа формул shipPassenger", shipCargo: "группа формул ship",
 };
 const tabOfModel = (v: VehicleRecord) => lineKindOfGroup(lineBuild.lineKinds, v.group);
-md.push("## Группы фильтра игры (поле cats)", "", "Группы — фильтр игры «Фильтр по типам» (.btf № 1928), названия — строки .btf (`" + CATS_CONFIG + "`), правила — `catsOf` (`scripts/lib/vehicleBuild.ts`), SPEC «Группы техники». Модель — во всех группах, чьё правило совпало; порядок строк — приоритет (первая группа — в шапке карточки). Числа — моделей по вкладке модели.", "");
+md.push("## Группы фильтра игры (поле cats)", "", "Группы — фильтр игры «Фильтр по типам» (.btf № 1928), названия — строки .btf (`" + CATS_CONFIG + "`), правила — `catsOf` (`src/core/vehicleBuild.ts`), SPEC «Группы техники». Модель — во всех группах, чьё правило совпало; порядок строк — приоритет (первая группа — в шапке карточки). Числа — моделей по вкладке модели.", "");
 md.push(row(["Группа", "строка", "ru", "правило", ...LINE_KINDS, "всего"]), row(["---", "---:", "---", "---", ...LINE_KINDS.map(() => "---:"), "---:"]));
 for (const c of VEHICLE_CATS) {
   const inCat = vehicles.filter((v) => v.cats.includes(c));

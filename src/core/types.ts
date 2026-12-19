@@ -129,8 +129,8 @@ export interface WasteModel {
   profiles: Record<string, WasteProfile>;
   /** Здания без производственного мусора, у которых нет $WASTE_PRODUCTION_DISABLE (скважины, водозабор, лесопункты). */
   noProduction: string[];
-  /** Хранение скота: доля запаса в сутки → био и удобрения (максимум при полном складе). */
-  livestockStorage: { bioPerDay: number; fertiliserPerDay: number };
+  /** Хранение скота: полный склад = fullStockShare × ёмкость ini (M-52); доля запаса в сутки → био и удобрения. */
+  livestockStorage: { fullStockShare: number; bioPerDay: number; fertiliserPerDay: number };
   /** Мусор шахт-залежей: $TYPE_* → состав. Других шахт (скважины, водозаборы, лесопункты, вышки) нет — без производственного мусора. */
   mines: Record<string, WasteProfile>;
 }
@@ -140,7 +140,9 @@ export type VehicleSkill = "gravelMining";
 
 export interface Vehicle {
   id: string;
-  source: { kind: "vanilla" | "dlc"; path: string; dlc?: "dlc3" | "cwc" };
+  source:
+    | { kind: "vanilla" | "dlc"; path: string; dlc?: "dlc3" | "cwc" }
+    | { kind: "workshop"; path: string; workshopId: string; folder: string; itemName?: string };
   nameRaw?: string;             // $NAME_STR
   names: { en?: string; ru?: string };   // по $NAME через .btf
   skills: Record<VehicleSkill, number>;  // $SKILL_GRAVELMINING

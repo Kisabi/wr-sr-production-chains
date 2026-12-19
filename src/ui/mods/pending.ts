@@ -3,12 +3,20 @@
 // действует, когда мод загрузят или включат; id vanilla / dlc3 / cwc — здание пропало после патча, выбор удаляется.
 // Единственное место правила: переопределения цепочки (targets.v2), производитель по умолчанию (settings.v1), техника,
 // залежи и состояние сохранённых цепочек.
-import { WORKSHOP_PREFIX, workshopItemId, type GameData } from "../../core";
+import { WORKSHOP_PREFIX, workshopItemId, type GameData, type VehicleCatalog } from "../../core";
 
 export const isWorkshopId = (id: string): boolean => id.startsWith(WORKSHOP_PREFIX);
 
 /** Здание мода, которого сейчас нет в данных: выбор на нём «в ожидании». */
 export const isPendingMod = (data: Pick<GameData, "buildings">, id: string): boolean => isWorkshopId(id) && !(id in data.buildings);
+
+/** Workshop vehicle model absent from the currently merged catalog (item not loaded or disabled). */
+export const isPendingVehicleModel = (catalog: Pick<VehicleCatalog, "vehicles">, id: string): boolean =>
+  isWorkshopId(id) && !catalog.vehicles.some((v) => v.id === id);
+
+/** Workshop-машина для карьеров, которой сейчас нет в объединённых данных. */
+export const isPendingMiningVehicle = (data: Pick<GameData, "vehicles">, id: string): boolean =>
+  isWorkshopId(id) && data.vehicles?.[id] === undefined;
 
 /**
  * Что делать с записью, которая указывает на здание id: "keep" — здание есть и запись верна (valid),
@@ -34,7 +42,24 @@ export function pendingChoices(data: Pick<GameData, "buildings">, recipe: Record
  * Нужные моды цепочки: ITEM_ID модов из зданий переопределений (значения recipe) и залежей (ключи deposits).
  * По алфавиту, без повторов. Одна функция (SPEC, «Сохранение цепочек»: этап 4 меняет правило здесь).
  */
-export function requiredMods(state: { recipe: Record<string, string>; deposits: Record<string, unknown> }): string[] {
+export function requiredMods(state: {
+  recipe: Record<string, string>;
+  deposits: Record<string, unknown>;
+  vehicleTargets?: readonly { model: string; models?: readonly { model: string }[] }[];
+}): string[] {
   const ids = [...Object.values(state.recipe), ...Object.keys(state.deposits)];
+  for (const target of state.vehicleTargets ?? []) {
+    ids.push(target.model, ...(target.models ?? []).map((m) => m.model));
+  }
+  for (const deposit of Object.values(state.deposits)) {
+    if (typeof deposit !== "object" || deposit === null) continue;
+    const d = deposit as { groups?: unknown; restMachine?: unknown };
+    if (Array.isArray(d.groups)) {
+      for (const group of d.groups) {
+        if (typeof group === "object" && group !== null && typeof (group as { machine?: unknown }).machine === "string") ids.push((group as { machine: string }).machine);
+      }
+    }
+    if (typeof d.restMachine === "string") ids.push(d.restMachine);
+  }
   return [...new Set(ids.map(workshopItemId).filter((x): x is string => x !== undefined && x !== ""))].sort();
 }

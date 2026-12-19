@@ -20,7 +20,7 @@ export interface WasteModelConfig {
   /** Профили, выведенные из смешанных баков (не подтверждены напрямую). */
   derivedProfiles: string[];
   noProduction: string[];
-  livestockStorage: { bioPerDay: number; fertiliserPerDay: number };
+  livestockStorage: { fullStockShare: number; bioPerDay: number; fertiliserPerDay: number };
   mines: Record<string, WasteProfile>;
 }
 

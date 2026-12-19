@@ -1,5 +1,5 @@
 // Уровни зданий для иерархии таблицы. Без DOM.
-import { isWaterTreatment, type ChainResult, type GameData } from "../core";
+import { isWaterTreatment, nodeDepositTypes, type ChainResult, type GameData } from "../core";
 
 export interface BuildingLevel {
   level: number;
@@ -25,8 +25,9 @@ export function buildingLevels(result: ChainResult, data: GameData): Record<stri
     for (const e of node.inputs) {
       if (e.cycle) continue;
       const q = result.nodes[e.resource];
-      if (!q || q.producerId === null || q.isImport || q.isRaw || q.producerId === p || !suppliers.has(q.producerId)) continue;
-      suppliers.get(p)!.add(q.producerId);
+      if (!q || q.producerId === null || q.isImport || q.isRaw) continue;
+      // Узел с залежами нескольких типов (S-49): поставщики — все его типы.
+      for (const sid of nodeDepositTypes(q)) if (sid !== p && suppliers.has(sid)) suppliers.get(p)!.add(sid);
     }
   }
   const common = new Set(ids.filter((id) => data.buildings[id] && isWaterTreatment(data.buildings[id]!)));
@@ -50,7 +51,10 @@ export function buildingLevels(result: ChainResult, data: GameData): Record<stri
   };
 
   const level = new Map<string, number>();
-  for (const t of result.targets) if (t.producerId !== null && suppliers.has(t.producerId)) level.set(t.producerId, 0);
+  for (const t of result.targets) {
+    if (t.producerId === null) continue;
+    for (const sid of nodeDepositTypes(result.nodes[t.resource] ?? { producerId: t.producerId })) if (suppliers.has(sid)) level.set(sid, 0);
+  }
   relax(level, (id) => !common.has(id));
   for (const id of common) level.delete(id);
 

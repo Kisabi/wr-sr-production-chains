@@ -12,7 +12,7 @@ export type FormulaStatus = "confirmed" | "hypothesis" | "unknown";
 /** [a, b]: a × P (кВт) + b × W (т). */
 export type Linear = [number, number];
 
-/** Вид тяги ж/д локомотива (по звуку и частице, scripts/lib/vehicleBuild.ts). */
+/** Вид тяги ж/д локомотива (по звуку и частице, vehicleBuild.ts). */
 export type Traction = "E" | "D" | "S";
 
 export interface GroupCost {

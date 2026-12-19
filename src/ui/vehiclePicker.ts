@@ -1,6 +1,6 @@
 // Окно выбора модели техники (этап «Техника», шаг 4, этап 4; план 2.2.0, п. 4.2): пункты списка, поиск, вкладки по линии, «вид»,
 // «только модели <год> г.», сортировка, клавиатура. Чистые функции без DOM: компонент VehiclePicker только рисует их результат.
-import { dlcEnabled, resolveVehicleTargets, type DlcId, type LineKind } from "../core";
+import { dlcEnabled, resolveVehicleTargets, workshopItemId, type DlcId, type LineKind } from "../core";
 import { unitWeight, vehicleCost } from "../core/vehicleCost";
 import { linePace, lineKindOfGroup, linesOfKind } from "../core/vehicleLine";
 import { type Dict, type Lang } from "../i18n";
@@ -81,12 +81,10 @@ export function catLabel(t: Dict, lang: Lang, cats: VehiclesFile["cats"], id: st
 }
 
 /**
- * Суффикс у одинаковых названий моделей (S-84, Q13; правка автора 2026-12-12): только у дублей (одинаковое название на языке интерфейса)
- * и только если дубли лежат в разных группах фильтра игры («Вид», первая по приоритету) — суффикс «Группа». Дубли одной группы остаются
- * без подписи: тип груза, DLC и id только повторяли бы строку («СГ-192 (Автобус, PASSANGER, vanilla:bus_mn_sg192)»), различать их
- * можно по годам и иконке. id модели → подпись группы; у модели без дубля или с дублем в той же группе записи нет.
+ * Суффикс у одинаковых названий моделей: модели игры сохраняют правило группы «Вида»; Workshop-модели различаются именем мода,
+ * папкой при дублях внутри пакета. Для пакетов с одинаковым именем workshopModLabels добавляет ITEM_ID.
  */
-export function duplicateSuffixes(catalog: VehiclesFile, t: Dict, lang: Lang): Map<string, string> {
+export function duplicateSuffixes(catalog: VehiclesFile, t: Dict, lang: Lang, modNames: ReadonlyMap<string, string> = new Map()): Map<string, string> {
   const byName = new Map<string, VehicleModel[]>();
   for (const v of catalog.vehicles) {
     const n = pickName(v, v.id, lang);
@@ -97,9 +95,20 @@ export function duplicateSuffixes(catalog: VehiclesFile, t: Dict, lang: Lang): M
   const out = new Map<string, string>();
   for (const set of byName.values()) {
     if (set.length < 2) continue;
+    const workshop = set.filter((v) => workshopItemId(v.id) !== undefined);
+    for (const v of workshop) {
+      const itemId = workshopItemId(v.id)!;
+      const sameMod = workshop.filter((other) => workshopItemId(other.id) === itemId);
+      const rest = v.id.slice("workshop:".length);
+      const folder = rest.slice(rest.indexOf("/") + 1);
+      const mod = modNames.get(itemId) ?? itemId;
+      out.set(v.id, sameMod.length > 1 ? `${mod} · ${folder}` : mod);
+    }
+    const nonWorkshop = set.filter((v) => workshopItemId(v.id) === undefined);
+    if (nonWorkshop.length < 2) continue;
     const label = (v: VehicleModel) => (v.cats[0] === undefined ? "" : catLabel(t, lang, catalog.cats, v.cats[0]));
-    if (new Set(set.map(label)).size < 2) continue;
-    for (const v of set) if (label(v) !== "") out.set(v.id, label(v));
+    if (new Set(nonWorkshop.map(label)).size < 2) continue;
+    for (const v of nonWorkshop) if (label(v) !== "") out.set(v.id, label(v));
   }
   return out;
 }
@@ -108,8 +117,8 @@ export function duplicateSuffixes(catalog: VehiclesFile, t: Dict, lang: Lang): M
  * Пункты окна по каталогу. Модель «не считается», если её цель дала бы ошибку разбора (resolveVehicleTargets → notComputed):
  * то же правило, что у строки цели, поэтому окно и расчёт не расходятся.
  */
-export function pickerItems(catalog: VehiclesFile, t: Dict, lang: Lang): PickerItem[] {
-  const suffixes = duplicateSuffixes(catalog, t, lang);
+export function pickerItems(catalog: VehiclesFile, t: Dict, lang: Lang, modNames: ReadonlyMap<string, string> = new Map()): PickerItem[] {
+  const suffixes = duplicateSuffixes(catalog, t, lang, modNames);
   const { errors } = resolveVehicleTargets(catalog, catalog.vehicles.map((v) => ({ model: v.id, unitsPerDay: 1 })));
   const bad = new Map(errors.map((e) => [e.model, e]));
   return catalog.vehicles.map((v) => {
@@ -117,7 +126,7 @@ export function pickerItems(catalog: VehiclesFile, t: Dict, lang: Lang): PickerI
     const sortVals = sortValuesOf(v, catalog);
     const dlc = modelDlc(v.src);
     const base = pickName(v, v.id, lang);
-    const name = suffixes.has(v.id) ? `${base} (${suffixes.get(v.id)})` : base;
+    const name = suffixes.has(v.id) ? (workshopItemId(v.id) ? `${base} · ${suffixes.get(v.id)}` : `${base} (${suffixes.get(v.id)})`) : base;
     return {
       id: v.id,
       name,
@@ -128,8 +137,8 @@ export function pickerItems(catalog: VehiclesFile, t: Dict, lang: Lang): PickerI
       yearsText: yearsText(t, v.years),
       years: v.years,
       ...(Object.keys(sortVals).length > 0 ? { sortVals } : {}),
-      // Поиск — по названиям игры без суффикса (суффикс наш, в игре его нет).
-      search: searchKey([v.names.ru ?? "", v.names.en ?? "", v.nameRaw ?? "", v.id].join("\n")),
+      // Поиск — по исходным названиям, id и имени мода; локальный различитель в name в ключ не входит.
+      search: searchKey([v.names.ru ?? "", v.names.en ?? "", v.nameRaw ?? "", v.id, ...(workshopItemId(v.id) ? [modNames.get(workshopItemId(v.id)!) ?? ""] : [])].join("\n")),
       ...(err ? { notComputed: `${t.vehCostUnknown}: ${reasonText(t, err.codes)}`, reasons: err.codes ?? [] } : {}),
     };
   });

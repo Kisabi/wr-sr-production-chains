@@ -358,24 +358,24 @@ describe("wastePath: нужды зданий переработки (B2)", () =>
 describe("Мусор от скота (B12, C6): в смешанном контейнере и пути", () => {
   it("ферма 26.25 т → +0.0788 био / +0.3938 удобрения в сутки", () => {
     const f = m13.livestock;
-    const l = livestockWaste(f.stockT, model);
+    const l = livestockWaste(f.stockT / model.livestockStorage.fullStockShare, model); // ёмкость ini 35 т → полный склад 26.25 т (M-52)
     near(l.bio, 0.0788, 0.0001);
     near(l.fertiliser, 0.3938, 0.0001);
     near(l.bio, f.bioPerDay, 0.001);
     near(l.fertiliser, f.fertiliserPerDay, 0.001);
   });
 
-  it("входит в смешанный контейнер и его состав (максимум при полном складе, ёмкость ini 35 т)", () => {
+  it("входит в смешанный контейнер и его состав (максимум при полном складе = 0.75 × ёмкость ini 35 т = 26.25 т)", () => {
     const farm = buildingWaste(data.buildings["vanilla:animal_farm"]!, model);
     const w = splitWaste(farm.production, farm.shares, farm.workers, model, farm.livestockCapacity, farm.workerShares);
     const bare = splitWaste(farm.production, farm.shares, farm.workers, model, 0, farm.workerShares);
-    near(w.mixed - bare.mixed, 35 * 0.018);
-    near((w.mixedComposition.bio ?? 0) - (bare.mixedComposition.bio ?? 0), 0.105);
-    near((w.mixedComposition.fertiliser ?? 0) - (bare.mixedComposition.fertiliser ?? 0), 0.525);
+    near(w.mixed - bare.mixed, 26.25 * 0.018);
+    near((w.mixedComposition.bio ?? 0) - (bare.mixedComposition.bio ?? 0), 0.07875);
+    near((w.mixedComposition.fertiliser ?? 0) - (bare.mixedComposition.fertiliser ?? 0), 0.39375);
     near(sum(w.mixedComposition), w.mixed);
-    expect(w.livestock).toEqual({ bio: 35 * 0.003, fertiliser: 35 * 0.015 });
+    expect(w.livestock).toEqual({ bio: 26.25 * 0.003, fertiliser: 26.25 * 0.015 });
     // Путь: удобрения сгорают на 30 %, остаток — зола.
-    near(wastePath(w, infra, model).ash.fromIncinerator - wastePath(bare, infra, model).ash.fromIncinerator, 0.105 * 0.3 + 0.525 * 0.7);
+    near(wastePath(w, infra, model).ash.fromIncinerator - wastePath(bare, infra, model).ash.fromIncinerator, 0.07875 * 0.3 + 0.39375 * 0.7);
   });
 });
 

@@ -1,13 +1,13 @@
 // Хранилище модов: IndexedDB (БД wrsr-chains, хранилище mods), запись «насквозь» поверх списка в памяти.
 // Любая ошибка IndexedDB (нет API, приватный режим, квота) — моды работают в памяти до перезагрузки страницы, failed = true:
 // интерфейс показывает одно сообщение «моды не сохранятся в этом браузере».
-import type { Building, ModReport } from "../../core";
+import type { Building, ModReport, Vehicle, VehicleRecord } from "../../core";
 
 export const MODS_DB = "wrsr-chains";
 export const MODS_STORE = "mods";
 const DB_VERSION = 1;
 
-/** Мод в хранилище: разобранные здания, уменьшенные иконки и отчёт разбора. */
+/** Мод в хранилище: разобранные здания и техника, уменьшенные иконки и отчёт разбора. */
 export interface StoredMod {
   itemId: string;
   itemName: string;
@@ -15,6 +15,12 @@ export interface StoredMod {
   /** ISO 8601. */
   loadedAt: string;
   buildings: Building[];
+  /** Модели производственной техники; отсутствует у старых записей IndexedDB. */
+  vehicles?: VehicleRecord[];
+  /** Машины с навыком добычи для Настроек → «Техника карьеров»; отсутствует у старых записей. */
+  miningVehicles?: Vehicle[];
+  /** Уменьшенные иконки preview.dds: id модели → data:-URL; отсутствует у старых записей. */
+  vehicleIcons?: Record<string, string>;
   /** id здания → data:-URL иконки (уменьшена до размера иконок сайта); нет — запасная. */
   icons: Record<string, string>;
   report: ModReport;
@@ -73,7 +79,7 @@ export class ModStore {
     const store = new ModStore(db);
     try {
       const all = await req(db.transaction(MODS_STORE, "readonly").objectStore(MODS_STORE).getAll());
-      for (const m of all) if (isStoredMod(m)) store.mem.set(m.itemId, { ...m, icons: m.icons ?? {} });
+      for (const m of all) if (isStoredMod(m)) store.mem.set(m.itemId, { ...m, vehicles: m.vehicles ?? [], miningVehicles: m.miningVehicles ?? [], icons: m.icons ?? {}, vehicleIcons: m.vehicleIcons ?? {} });
     } catch {
       store.fail();
     }
