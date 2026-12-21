@@ -1,6 +1,6 @@
 // Карточка модели техники (этап «Техника», шаг 4, этап 4; план 2.2.0, п. 4.3): данные для VehicleCardView. Чистая функция без DOM и без
 // зависимости от цепочки: на входе модель, каталог (формулы, линии) и подписи ресурсов и линий — так её возьмёт и Вики.
-import { workshopItemId, type LineKind } from "../core";
+import { workshopItemId } from "../core";
 import { cargoLines, cargoTons } from "../core/cargo";
 import { cardOf, unitWeight, vehicleCost, type CostResource } from "../core/vehicleCost";
 import { linePace, lineResourceId, linesOfKind } from "../core/vehicleLine";

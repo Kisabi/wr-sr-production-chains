@@ -25,7 +25,7 @@ import {
 import { dicts, fill, type Lang } from "../i18n";
 import { choiceStatus, isPendingMiningVehicle, isPendingMod } from "./mods/pending";
 import type { StoredMod } from "./mods/store";
-import { buildingLabels, type Dlc, isSelectable, resourceName, vehicleName } from "./names";
+import { buildingLabels, type Dlc, isSelectable, resourceName } from "./names";
 import { formatInt, formatTons } from "./format";
 import { buildingCard, machineOptions, pickSide, staffText, type BuildingCard, type CardFlowOptions, type MachineRow, type PickSide } from "./viewModel";
 
@@ -385,7 +385,7 @@ export function producerChoices(
         mod: isWorkshopBuilding(b),
         ...(!dlcEnabled(buildingDlc(b), s.dlcs) ? { needsDlc: buildingDlc(b)! } : {}),
         ...(b.source.kind === "workshop" ? { modLine: fill(t.cardMod, { name: b.source.itemName ?? "", id: b.source.workshopId ?? "" }) } : {}),
-        card: buildingCard(data, b.id, undefined, flow, lang),
+        card: buildingCard(data, b.id, undefined, flow, lang, labels),
         side: pickSide(data, b.id, resource, flow, lang),
       };
     });

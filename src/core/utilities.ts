@@ -4,7 +4,7 @@
 // химикаты очистных идут в спрос только при выключенной кнопке «Не учитывать химикаты…» (calculateChain, итерация химикатов).
 import { BASE_MW_PER_WORKER, MWH_PER_MW_DAY } from "./power";
 import type { GameData, UtilityBuilding, UtilityRole } from "./types";
-import { CHEMICALS, TECH_WATER } from "./water";
+import { CHEMICALS } from "./water";
 
 /** Выбор зданий раздела «Коммуникации»: id из data.utilityInfra. */
 export interface UtilityParams {

@@ -3,6 +3,7 @@
 // после ошибки «Повторить» сбрасывает кэш. Ошибка возвращается значением, исключений нет — как у data.json (data.ts).
 import type { LineWasteModel, VehicleCatalog, VehicleCatalogModel } from "../core";
 import type { CargoRules } from "../core/cargo";
+import { isRecord } from "./data";
 
 export const VEHICLES_SCHEMA_VERSION = 1;
 
@@ -71,6 +72,7 @@ export interface VehiclesFile extends VehicleCatalog {
 }
 
 export type VehiclesLoadResult =
+  | { ok: false; error: "structure" }
   | { ok: true; data: VehiclesFile }
   | { ok: false; error: "fetch"; detail: string }
   | { ok: false; error: "schema"; got: string };
@@ -80,7 +82,25 @@ export const VEHICLES_URL = () => import.meta.env.BASE_URL + "data/vehicles.json
 export function checkVehiclesSchema(json: unknown): VehiclesLoadResult {
   const v = typeof json === "object" && json !== null ? (json as { schemaVersion?: unknown }).schemaVersion : undefined;
   if (v !== VEHICLES_SCHEMA_VERSION) return { ok: false, error: "schema", got: String(v) };
-  return { ok: true, data: json as VehiclesFile };
+  if (!isRecord(json) || !isRecord(json.game) || !(json.game.build === null || Number.isFinite(json.game.build))
+    || !isRecord(json.costModel) || !isRecord(json.costModel.groups) || !Object.keys(json.costModel.groups).length
+    || !isRecord(json.lineKinds) || !validLineKinds(json.lineKinds)
+    || !Array.isArray(json.lines) || !json.lines.length
+    || !json.lines.every(line => isRecord(line) && typeof line.id === "string" && typeof line.kind === "string" && Number.isFinite(line.workers))
+    || !Array.isArray(json.vehicles) || !json.vehicles.length
+    || !json.vehicles.every(m => isRecord(m) && typeof m.id === "string" && isRecord(m.names)
+      && typeof m.group === "string" && (m.status === "ok" || m.status === "unverified")
+      && Array.isArray(m.units) && m.units.length && m.units.every(isRecord))) {
+    return { ok: false, error: "structure" };
+  }
+  return { ok: true, data: json as unknown as VehiclesFile };
+}
+
+function validLineKinds(kinds: Record<string, unknown>): boolean {
+  return ["vehicle", "rail", "air", "dock"].every(id => {
+    const kind = kinds[id];
+    return isRecord(kind) && Array.isArray(kind.groups) && Array.isArray(kind.outOfScope);
+  });
 }
 
 /** Один запрос без кэша. */

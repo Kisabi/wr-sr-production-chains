@@ -4,28 +4,17 @@ import { dlcEnabled, resolveVehicleTargets, workshopItemId, type DlcId, type Lin
 import { unitWeight, vehicleCost } from "../core/vehicleCost";
 import { linePace, lineKindOfGroup, linesOfKind } from "../core/vehicleLine";
 import { type Dict, type Lang } from "../i18n";
-import { dlcName, pickName, type Dlc } from "./names";
+import { pickName, type Dlc } from "./names";
 import { modelDlc, reasonText, yearsText } from "./vehicleRows";
 import type { VehicleModel, VehiclesFile } from "./vehiclesData";
+import type { PickerSort, SortDir } from "./vehicleSort";
+export * from "./vehicleSort";
 
 /** Вкладки окна — виды линий, в порядке «Дорожная / Ж/д / Авиация / Суда». */
 export const PICKER_TABS: readonly LineKind[] = ["vehicle", "rail", "air", "dock"];
 
 /** Пункт «Все» списка «Вид». Группы «Вида» — группы фильтра игры из каталога (vehicles.json → cats, итерация 6, п. 4). */
 export const CAT_ALL = "";
-
-/**
- * Поля сортировки окна (итерация 7, п. 2), в порядке списка «Сортировка». cat — группа «Вида», затем название; from / to — первый и
- * последний год выпуска; capacity — ΣC (т или места); power — ΣP; weight — как на карточке; speed — $MOVEMENT_SPEED головы; length — длина по bbox.bin (сумма по единицам состава, м);
- * workDays — трудодни на штуку; perDay — шт/сут на одной линии первого вида (vanilla). Нет bbox.bin — нет длины, модель в конце.
- */
-export const SORT_FIELDS = ["name", "cat", "from", "to", "capacity", "power", "weight", "speed", "length", "workDays", "perDay"] as const;
-export type PickerSort = (typeof SORT_FIELDS)[number];
-export type SortDir = "asc" | "desc";
-export const DEFAULT_SORT: PickerSort = "name";
-export const DEFAULT_SORT_DIR: SortDir = "asc";
-export const isPickerSort = (v: unknown): v is PickerSort => SORT_FIELDS.includes(v as PickerSort);
-export const isSortDir = (v: unknown): v is SortDir => v === "asc" || v === "desc";
 
 /** Кнопки быстрой сортировки окна (как в игре: название, вместимость, скорость). */
 export const QUICK_SORTS: readonly PickerSort[] = ["name", "capacity", "speed"];

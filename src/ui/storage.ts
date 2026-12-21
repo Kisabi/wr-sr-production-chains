@@ -4,7 +4,7 @@ import { isLang, type Lang } from "../i18n";
 import { isTheme, type Theme } from "./theme";
 import { parseUtilityOptions, type UtilityOptions } from "./utilityOptions";
 import { parseWasteOptions, type WasteOptions } from "./wasteOptions";
-import { isPickerSort, isSortDir, type PickerSort, type SortDir } from "./vehiclePicker";
+import { isPickerSort, isSortDir, type PickerSort, type SortDir } from "./vehicleSort";
 
 export const STORAGE_KEY = "wrsr-chains:v1";
 

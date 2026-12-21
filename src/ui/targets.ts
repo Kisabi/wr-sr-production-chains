@@ -1,6 +1,6 @@
 // Список целей панели ввода: хранение (targets.v2 — цели, переопределения производителя и «без излишков»), миграция с targets.v1
 // и со старой одной цели, новая цель, смена режима. Чистые функции, без DOM (кроме load/save — обёрток над localStorage).
-import { MAX_FACTORY_MODELS, buildingDlcOn, isLineResource, producersOf, selectedProducer, unitsPerDay, type ChainResult, type ChainTarget, type DlcId, type GameData, type OutputOptions, type ProducerMode, type VehiclePeriod, type VehicleTargetMode } from "../core";
+import { MAX_FACTORY_MODELS, buildingDlcOn, isLineResource, producersOf, selectedProducer, unitsPerDay, type ChainResult, type ChainTarget, type DlcId, type GameData, type OutputOptions, type ProducerMode, type VehicleTargetMode } from "../core";
 import type { Lang } from "../i18n";
 import { formatBuildings, formatTons } from "./format";
 import { perDayUnit, resourceName } from "./names";

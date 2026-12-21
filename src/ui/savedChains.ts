@@ -445,7 +445,7 @@ export function parseSavedChains(raw: string | null, ctx: ParseContext): { chain
 export const serializeSavedChains = (chains: readonly ChainSnapshot[]): string => JSON.stringify({ chains });
 
 /**
- * Файл импорта: одна цепочка (сам снимок) или пачка `{ format: "wrsr-chains/bundle", version: 1, chains }`.
+ * Файл импорта: один снимок или пакет wrsr-chains/bundle. Оба формата читаем с версии 1 до CHAIN_VERSION.
  * Каждая цепочка сверяется с данными игры; не прочитанная цепочка пачки пропускается с предупреждением.
  */
 export function parseImportText(text: string, data: GameData, ctx: ParseContext): ParseResult<ChainSnapshot[]> {

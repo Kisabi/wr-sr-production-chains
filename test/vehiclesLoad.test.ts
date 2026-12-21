@@ -3,10 +3,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildMismatch, checkVehiclesSchema, loadVehicles, retryVehicles } from "../src/ui/vehiclesData";
 
-const okFile = { schemaVersion: 1, game: { build: 27009475 }, vehicles: [], lineKinds: {}, costModel: {} };
+import { readFileSync } from "node:fs";
+
+const okFile = JSON.parse(readFileSync("public/data/vehicles.json", "utf8"));
 const response = (body: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body }) as Response;
 
 describe("loadVehicles", () => {
+  it("неполный каталог не попадает в выбор техники, повтор работает", async () => {
+    const brokenKinds = { ...okFile.lineKinds, vehicle: { groups: ["road"] } };
+    for (const patch of [{ game: null }, { lines: [] }, { lines: [{}] }, { lineKinds: brokenKinds }, { costModel: {} }, { vehicles: [null] }]) {
+      expect(checkVehiclesSchema({ ...okFile, ...patch })).toEqual({ ok: false, error: "structure" });
+    }
+    expect(await retryVehicles("u", async () => response({ schemaVersion: 1 }))).toEqual({ ok: false, error: "structure" });
+    expect((await retryVehicles("u", async () => response(okFile))).ok).toBe(true);
+  });
   // Кэш модуля сбрасывается тем же путём, что и кнопка «Повторить».
   beforeEach(async () => {
     await retryVehicles("x", (async () => response(okFile)) as typeof fetch);

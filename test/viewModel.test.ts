@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { calculateChain, type ChainBuildingTotals, type ChainInput, type ChainResult, type GameData } from "../src/core";
 import { dicts } from "../src/i18n";
 import { DASH, formatWater } from "../src/ui/format";
+import * as names from "../src/ui/names";
 import { toViewModel } from "../src/ui/viewModel";
 
 const totals = (p: Partial<ChainBuildingTotals>): ChainBuildingTotals => ({
@@ -147,6 +148,24 @@ const real = JSON.parse(readFileSync(new URL("../public/data/data.json", import.
 const chain = (p: Partial<ChainInput>) =>
   calculateChain(real, { targets: [{ resource: "steel", perDay: 10 }], year: 1960, quality: 1, recipe: {}, imports: [], water: { treat: true, quality: 0.7 }, excludeRaw: true, ...p });
 const rowOf = (vm: ReturnType<typeof toViewModel>, id: string) => vm.buildings.find((b) => b.id === id)!;
+
+it("карточки и автовыбор используют один справочник на представление, язык меняется сразу", () => {
+  const r = chain({ producerMode: "minWorkers", excludeRaw: false });
+  const labels = vi.spyOn(names, "buildingLabels");
+  try {
+    for (const lang of ["ru", "en"] as const) {
+      labels.mockClear();
+      const vm = toViewModel(r, real, lang, { flow: { year: 1960, quality: 1 } });
+      expect(labels).toHaveBeenCalledTimes(1);
+      const id = r.nodes.steel!.producerId!;
+      expect(rowOf(vm, id).card?.name).toBe(real.buildings[id]!.names[lang]);
+      expect(vm.buildings.some(b => b.producers?.some(p => p.card))).toBe(true);
+      expect(vm.buildings.some(b => b.auto)).toBe(true);
+    }
+  } finally {
+    labels.mockRestore();
+  }
+});
 
 describe("toViewModel: колонки воды", () => {
   it("питьевая — вода рабочим, техническая — вход water; ноль — «—»", () => {

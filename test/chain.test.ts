@@ -229,6 +229,25 @@ describe("несколько производителей", () => {
     expect(producersOf(data, "M", { includeObsolete: true }).map((b) => b.id)).toEqual(["dlc3:m1", "vanilla:m0", "vanilla:m2"]);
   });
 
+  it("повторные проходы переиспользуют списки только в пределах расчёта и различают obsolete", () => {
+    const d = game({
+      "vanilla:old": { out: { M: 100 }, obsolete: true },
+      "vanilla:a": { out: { M: 1 } },
+      "vanilla:b": { out: { M: 10 } },
+    });
+    let scans = 0;
+    d.buildings = new Proxy(d.buildings, {
+      ownKeys(target) { scans++; return Reflect.ownKeys(target); },
+    });
+    const auto = () => run(d, "M", 20, { producerMode: "minWorkers" }).nodes.M!.producerId;
+    expect(auto()).toBe("vanilla:b");
+    // Повторный проход после смены производителя не сканирует каталог заново.
+    expect(scans).toBeLessThanOrEqual(2);
+    delete d.buildings["vanilla:b"];
+    expect(auto()).toBe("vanilla:a");
+    expect(run(d, "M", 20, { recipe: { M: "vanilla:old" } }).nodes.M!.producerId).toBe("vanilla:old");
+  });
+
   it("по умолчанию — первое vanilla без obsolete", () => {
     expect(run(data, "M", 1).nodes.M!.producerId).toBe("vanilla:m2");
   });

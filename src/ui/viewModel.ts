@@ -19,7 +19,6 @@ import {
   restQuality,
   SEWAGE,
   TECH_WATER,
-  vehiclesFor,
   WASTE_KIND_RESOURCE,
   WASTE_KINDS,
   WASTE_MIXED,
@@ -48,12 +47,14 @@ import { connectView, type ConnectView } from "./connectView";
 import { utilitiesView, type UtilitiesView } from "./utilityView";
 import { wastePathView, type WastePathView } from "./wastePathView";
 import { wasteSchemeModel, type WasteSchemeModel } from "./wasteScheme";
+import { machineGroups, machineOptions, type MachineCard, type MachineOption } from "./machineCards";
 import { DASH, formatBuildings, formatInt, formatMW, formatMWh, formatNumber, formatPercent, formatTons, formatTonsCompact, formatWasteTons, formatWastePercent, formatWater, formatWaterOrDash } from "./format";
-import { buildingLabels, dlcName, type Dlc, isSelectable, perDayUnit, resourceName, shortUnit, vehicleName } from "./names";
+import { buildingLabels, dlcName, type Dlc, isSelectable, perDayUnit, resourceName, shortUnit } from "./names";
 import type { ResourceModes } from "./targets";
 import { buildingLevels } from "./levels";
 import { depositBreakdown, depositLines, type DepositLine } from "./deposits";
 import { lineOutput, type LineOutputItem, type LineTipRow, type VehicleShow } from "./vehicleOutput";
+export { machineCard, machineGroups, machineOptions, type MachineCard, type MachineOption } from "./machineCards";
 
 export interface Cell {
   text: string;
@@ -266,21 +267,6 @@ export interface BuildingCard {
   skipped?: SkipInfo;
   /** Залежи шахты в цепочке: группы и дополнительные шахты с выпуском в день; нет — залежи не заданы. */
   deposits?: DepositLine[];
-}
-
-/** Карточка машины. */
-export interface MachineCard {
-  id: string;
-  name: string;
-  icon?: string;
-  /** Навык добычи, число. */
-  skill: string;
-  /** «1959–1982» / «с 1992»; нет $AVAILABLE — нет поля. */
-  years?: string;
-  /** Страна на языке интерфейса; нет — нет поля. */
-  country?: string;
-  /** Строка источника Workshop-машины: «Мод: <ITEM_NAME> (<ITEM_ID>)». */
-  mod?: string;
 }
 
 /** Один ресурс в колонке «Выпуск»: «210,00 т» или «200,00 из 210,00 т» (без излишков). */
@@ -610,39 +596,6 @@ export interface CardFlowOptions {
   deposits?: Deposits;
 }
 
-/** Карточка машины: название, навык (по навыку здания или gravelMining), годы, страна. */
-export function machineCard(data: GameData, vehicleId: string, lang: Lang): MachineCard {
-  const t = dicts[lang];
-  const v = data.vehicles?.[vehicleId];
-  const years = v?.available
-    ? v.available.to !== undefined
-      ? fill(t.machineYears, { from: v.available.from, to: v.available.to })
-      : fill(t.machineYearsOpen, { from: v.available.from })
-    : undefined;
-  const country = v?.country ? (v.country[lang] ?? v.country[lang === "ru" ? "en" : "ru"]) : undefined;
-  return {
-    id: vehicleId,
-    name: vehicleName(data, vehicleId, lang),
-    ...(v?.icon ? { icon: v.icon } : {}),
-    ...(v?.source.kind === "workshop" ? { mod: fill(t.cardMod, { name: v.source.itemName ?? v.source.workshopId, id: v.source.workshopId }) } : {}),
-    skill: formatInt(v?.skills.gravelMining ?? 0, lang),
-    ...(years ? { years } : {}),
-    ...(country ? { country } : {}),
-  };
-}
-
-/** Слоты техники → группы по моделям в порядке слотов: [Э-10011Д × 2, Т-815 УДС × 1]. Пустые слоты пропускаются. */
-export function machineGroups(data: GameData, slots: string[], lang: Lang): { card: MachineCard; count: number }[] {
-  const groups: { card: MachineCard; count: number }[] = [];
-  for (const id of slots) {
-    if (id === "") continue;
-    const g = groups.find((x) => x.card.id === id);
-    if (g) g.count++;
-    else groups.push({ card: machineCard(data, id, lang), count: 1 });
-  }
-  return groups;
-}
-
 /** Люди одного здания: «400» или «400 + 250 с высшим образованием» ($PROFESORS_NEEDED, core/staff.ts). */
 export function staffText(b: Pick<Building, "workers" | "professors">, lang: Lang): string {
   const prof = professorsOf(b);
@@ -655,10 +608,10 @@ export function modLine(b: Pick<Building, "source">, lang: Lang): string | undef
 }
 
 /** Карточка здания: выпуск и входы одного здания в день при опциях расчёта. */
-export function buildingCard(data: GameData, id: string, _result: ChainResult | undefined, opts: CardFlowOptions, lang: Lang): BuildingCard | undefined {
+export function buildingCard(data: GameData, id: string, _result: ChainResult | undefined, opts: CardFlowOptions, lang: Lang, labels?: ReturnType<typeof buildingLabels>): BuildingCard | undefined {
   const b = data.buildings[id];
   if (!b) return undefined;
-  const l = buildingLabels(data, lang)[id];
+  const l = (labels ?? buildingLabels(data, lang))[id];
   const m = resolveMachines(data, id, opts.machines?.[id]);
   const flows = buildingFlows(b, { year: opts.year, quality: restQuality(b, opts.quality, opts.deposits), machineSkill: groupMachine(data, id, m, opts.deposits?.[id]?.restMachine).skillTotal, noWorkers: m?.noWorkers ?? false, wellQuality: opts.wellQuality });
   const flow = ([resource, perDay]: [string, number]): CardFlow => ({
@@ -761,10 +714,10 @@ function outputCell(id: string, b: ChainBuildingRow, result: ChainResult, data: 
  * Шахта-залежь — «основная шахта по умолчанию»; иначе первый различающий признак: люди (вне окна допуска ε), машины, здания,
  * или «равенство». Люди — вместе с теми, у кого высшее образование («в т. ч.», как в таблице).
  */
-export function autoReason(pick: AutoPick, data: GameData, lang: Lang, resource?: string): string {
+export function autoReason(pick: AutoPick, data: GameData, lang: Lang, resource?: string, labels?: ReturnType<typeof buildingLabels>): string {
   const t = dicts[lang];
   const [best, next] = pick.candidates;
-  const other = buildingLabels(data, lang)[next!.buildingId]?.name ?? next!.buildingId;
+  const other = (labels ?? buildingLabels(data, lang))[next!.buildingId]?.name ?? next!.buildingId;
   const people = (c: AutoCandidate) =>
     c.professors > 0 ? `${formatInt(c.workers, lang)} (${fill(t.totalProfessors, { n: formatInt(c.professors, lang) })})` : formatInt(c.workers, lang);
   const vs = (key: "autoWorkers" | "autoWorkersMine" | "autoWorkersWindow" | "autoMachines" | "autoBuildings", a: string, b: string) => fill(t[key], { a, b, other });
@@ -816,7 +769,7 @@ function producerPicks(
         id: b.id, name: l.short, dlc: l.dlc, horse: l.horse, recycling: b.recycling === true, title: l.title, icon: b.icon, workers: staffText(b, lang),
         ...(!dlcEnabled(buildingDlc(b), dlcs) ? { needsDlc: buildingDlc(b)! } : {}),
         ...(m?.noWorkers ? { machines: { count: m.count, name: groups.map((g) => (groups.length > 1 ? `${g.card.name} ×${g.count}` : g.card.name)).join(", "), ...(icon ? { icon } : {}) } } : {}),
-        ...(flow ? { card: buildingCard(data, b.id, undefined, flow, lang) } : {}),
+        ...(flow ? { card: buildingCard(data, b.id, undefined, flow, lang, labels) } : {}),
         side: pickSide(data, b.id, resource, flow, lang),
       };
     })
@@ -873,14 +826,14 @@ export function toViewModel(result: ChainResult, data: GameData, lang: Lang, opt
     const node = resource !== undefined ? result.nodes[resource] : undefined;
     const b = data.buildings[id];
     const skipped = skippedInfo(totals.skipped, data, lang);
-    const card0 = opts.flow ? buildingCard(data, id, result, opts.flow, lang) : undefined;
+    const card0 = opts.flow ? buildingCard(data, id, result, opts.flow, lang, labels) : undefined;
     // Залежи: разбивка узла, который это здание покрывает (тип шахты с заданными залежами).
     const dep = nodeUsesBuilding(node, id) ? node?.deposits : undefined;
     const card = card0 && dep && resource !== undefined ? { ...card0, deposits: depositLines(dep, data, resource, lang, id) } : card0;
     return {
       ...r,
       output: outputCell(id, totals, result, data, lang, opts.vehicles),
-      ...(pick ? { auto: autoReason(pick, data, lang, resource) } : lineSkipped ? { auto: fill(t.autoDlcSkipped, { dlc: dlcName(t, lineSkipped) }) } : {}),
+      ...(pick ? { auto: autoReason(pick, data, lang, resource, labels) } : lineSkipped ? { auto: fill(t.autoDlcSkipped, { dlc: dlcName(t, lineSkipped) }) } : {}),
       // «Без излишков» нет у водоочистной и у линии: обе всегда по загрузке.
       ...(node && b && !isWaterTreatment(b) && b.kind !== "productionLine" ? { exactLoad: node.exactLoad } : {}),
       ...(data.buildings[id]?.recycling ? { recycling: true } : {}),
@@ -1328,23 +1281,6 @@ function waterLines(result: ChainResult, data: GameData, lang: Lang): WaterLine[
 // Техника в карьерах
 // ---------------------------------------------------------------------------
 
-export interface MachineOption {
-  id: string;
-  /** «Э-10011Д — навык 33»: для скринридера и подсказки. */
-  label: string;
-  /** Название по правилу локализации (нет числового $NAME — nameRaw, S-07). */
-  name: string;
-  icon?: string;
-  /** Workshop-модель: короткая метка «мод» в списке и выбранном слоте. */
-  mod?: true;
-  /** «навык 33». */
-  skill: string;
-  /** Характеристики машины для карточки рядом со списком. */
-  card: MachineCard;
-  /** Годы выпуска: «1959–1982», «с 1992»; показываются под списком для выбранной машины. */
-  years?: string;
-}
-
 export interface MachineRow {
   buildingId: string;
   buildingName: string;
@@ -1364,22 +1300,6 @@ export interface MachineRow {
   /** Мест для техники ($WORKING_VEHICLES_NEEDED): количество 0…max. */
   max: number;
   options: MachineOption[];
-}
-
-/** Варианты машин для здания: «Э-10011Д — навык 33» и отдельно годы. */
-export function machineOptions(data: GameData, b: Building, lang: Lang): MachineOption[] {
-  const t = dicts[lang];
-  return vehiclesFor(data, b).map((v): MachineOption => {
-    const name = vehicleName(data, v.id, lang);
-    const skill = fill(t.machineSkill, { skill: v.skills[b.vehicles!.miningSkill!] });
-    const base = { id: v.id, label: `${name} — ${skill}`, name, skill, card: machineCard(data, v.id, lang), ...(v.icon ? { icon: v.icon } : {}), ...(v.source.kind === "workshop" ? { mod: true as const } : {}) };
-    if (!v.available) return base;
-    const years =
-      v.available.to !== undefined
-        ? fill(t.machineYears, { from: v.available.from, to: v.available.to })
-        : fill(t.machineYearsOpen, { from: v.available.from });
-    return { ...base, years };
-  });
 }
 
 /** Строки блока «Техника»: здания цепочки с vehicles.miningSkill и техника, с которой они посчитаны. */

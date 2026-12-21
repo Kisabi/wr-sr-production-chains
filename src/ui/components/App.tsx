@@ -1,27 +1,28 @@
 import { baselineInput, buildChainInput } from "../chainInput";
 import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
-import { calculateChain, factoryLineKind, factoryTargets, hasDepositGroups, lineResourceId, modelLineKind, modelLinePace, outputPerBuilding, resolveVehicleTargets, selectedProducer, withoutDepositGroups, type ChainInput, type DlcId, type ChainResult, type GameData, type MachineChoice, type LineKind, type VehicleDemand, type VehicleTargetError, type VehicleTargetMode } from "../../core";
+import { calculateChain, factoryLineKind, factoryTargets, hasDepositGroups, lineResourceId, modelLinePace, outputPerBuilding, resolveVehicleTargets, selectedProducer, withoutDepositGroups, type ChainInput, type DlcId, type ChainResult, type GameData, type MachineChoice, type LineKind, type VehicleDemand, type VehicleTargetError, type VehicleTargetMode } from "../../core";
 import { dicts, fill, type Dict, type Lang } from "../../i18n";
 import { loadData, SCHEMA_VERSION, type LoadResult } from "../data";
 import { buildingTargetResources, depositsFromSaved, depositsToSaved, depositsView, isDepositBuilding, pruneDepositsInput, resolveDeposits, withoutDepositResources, type DepositsInput } from "../deposits";
 import { indexFileList, nextFrame, sourcesFromEntries, sourcesFromIndex, type ModSource } from "../mods/files";
 import { makeModIcon, makeVehicleModIcon } from "../mods/icon";
 import { loadErrorReport, loadMods, type ModLoadReport } from "../mods/load";
-import { mergeMods, mergeVehicleMods, storedBuildingName } from "../mods/merge";
+import { mergeMods, storedBuildingName } from "../mods/merge";
+import { useChainLibrary } from "../useChainLibrary";
 import { activeChoices, isPendingVehicleModel, pendingChoices } from "../mods/pending";
 import { ModStore, type StoredMod } from "../mods/store";
-import { modViews, neededModsNotice, reportView } from "../mods/view";
+import { modViews, reportView } from "../mods/view";
 import { statsLayer } from "../stats/fill";
 import { readStatsBlob, statsResources } from "../stats/load";
 import { loadStatsState, saveStatsState, type StatsState } from "../stats/store";
 import { statsDateText, statsView } from "../stats/view";
 import { formatBuildings, formatTons } from "../format";
 import { buildingLabels, dlcName, defaultLang, perDayUnit, pickName, resourceName, shortUnit } from "../names";
-import { buildMismatch, loadVehicles, retryVehicles, VEHICLES_SCHEMA_VERSION, type VehiclesFile, type VehiclesLoadResult } from "../vehiclesData";
-import { findModel, reasonText, vehicleRows, vehicleWarnings } from "../vehicleRows";
+import type { VehiclesFile } from "../vehiclesData";
+import { findModel, vehicleRows, vehicleWarnings } from "../vehicleRows";
 import { vehicleOutputs, vehicleShows } from "../vehicleOutput";
-import { vehicleCard, type VehicleCard, type VehicleCardLookup } from "../vehicleCard";
-import { catLabel, DEFAULT_SORT, DEFAULT_SORT_DIR, pickerItems, type PickerSort, type SortDir } from "../vehiclePicker";
+import { useVehicleCatalog } from "../useVehicleCatalog";
+import { catLabel, DEFAULT_SORT, DEFAULT_SORT_DIR, type PickerSort, type SortDir } from "../vehiclePicker";
 import { RESOURCE_GROUPS, resourceGroups, type ResourceGroup } from "../resourceGroups";
 import {
   emptySettings,
@@ -34,7 +35,6 @@ import {
   setProducerMode,
   setRecipe,
   settingsChanged,
-  waterOptions,
   type Settings as SettingsState,
 } from "../settings";
 import {
@@ -52,35 +52,7 @@ import {
   type TargetMode,
   type VehicleCostView,
 } from "../storage";
-import { chainRows, chainSlot, newChainOutcome } from "../chainsView";
-import { downloadText } from "../download";
-import {
-  bundleFileName,
-  chainFileName,
-  chainStateOf,
-  defaultChainName,
-  exportBundleText,
-  exportChainText,
-  emptyChainState,
-  importChains,
-  isChainModified,
-  newChainId,
-  overwriteChain,
-  parseErrorText,
-  parseImportText,
-  readSavedChains,
-  removeChain,
-  renameChain,
-  resolveSnapshot,
-  resolveSnapshotVehicles,
-  saveAsNew,
-  groupedWarningItems,
-  warningText,
-  writeSavedChains,
-  type ChainSnapshot,
-  type ChainSnapshotState,
-  type ChainWarning,
-} from "../savedChains";
+import { chainStateOf, type ChainSnapshotState } from "../savedChains";
 import {
   chainRecipe,
   changeResource,
@@ -116,7 +88,7 @@ import {
 import { applyTheme, type Theme } from "../theme";
 import { buildingCard, pickSide, targetProducerView, toViewModel } from "../viewModel";
 import { Header, type Section } from "./Header";
-import { ChainsDialog, type DialogMessage } from "./Chains";
+import { ChainsDialog } from "./Chains";
 import { InputPanel, PanelRail, type Inputs, type Invalid, type TargetRowView } from "./InputPanel";
 import type { ResourceGroupView } from "./ResourcePicker";
 import { ModelCardContext } from "./ModelIcon";
@@ -176,9 +148,6 @@ let nextKey = 1;
 const rowSig = (v: VehicleTargetInput): string => `${v.period}:${factoryModelsOf(v).map((m) => m.model).join("|")}`;
 const withKey = <T extends object>(t: T): T & { key: number } => ({ ...t, key: nextKey++ });
 
-type VehiclesFailure = Exclude<VehiclesLoadResult, { ok: true }>;
-/** Каталог техники: не нужен (idle), грузится, загружен, ошибка. */
-type VehiclesStatus = "idle" | "loading" | "ok" | "error";
 const NO_VEHICLES: { demands: VehicleDemand[]; errors: VehicleTargetError[] } = { demands: [], errors: [] };
 
 export function App({ saved }: { saved: Saved }) {
@@ -199,11 +168,6 @@ export function App({ saved }: { saved: Saved }) {
   const [modes, setModes] = useState<ResourceModes>(initialChain.modes);
   // Цели-техника (этап «Техника», шаг 4, этап 3): каталог vehicles.json грузится лениво — по «+ Техника» и при старте с целями-техникой.
   const [vehTargets, setVehTargets] = useState<VehicleState[]>(() => (initialChain.vehicles ?? []).map(withKey));
-  const [vehCatalog, setVehCatalog] = useState<VehiclesFile | null>(null);
-  const [vehStatus, setVehStatus] = useState<VehiclesStatus>("idle");
-  const [vehFailure, setVehFailure] = useState<VehiclesFailure | null>(null);
-  /** Открыт выбор модели: каталог нужен и без целей-техники. */
-  const [vehWanted, setVehWanted] = useState(false);
   /** Модели, удалённые из целей при сверке с каталогом (нет в данных): предупреждение unknownVehicle до сброса цепочки. */
   const [vehRemoved, setVehRemoved] = useState<string[]>([]);
   /** Одноразовые подсказки под строками завода: модель другого вида линии убрана при загрузке (S-91). sig — ряд на момент подсказки: ряд изменили — подсказка пропадает. */
@@ -236,18 +200,6 @@ export function App({ saved }: { saved: Saved }) {
   const [settings, setSettings] = useState<SettingsState>(() => initialSettings(saved));
   // Залежи по шахтам: поля как ввёл пользователь; в хранилище — только верные значения (wrsr-chains:v1, deposits).
   const [depositsInput, setDepositsInput] = useState<DepositsInput>(() => depositsFromSaved(saved.deposits));
-  // Сохранённые цепочки (v2, этап 2): список (wrsr-chains:saved.v1) пишется только по действию пользователя.
-  const [savedChains, setSavedChains] = useState(() => readSavedChains());
-  const [currentChainId, setCurrentChainId] = useState<string | undefined>(saved.currentChainId);
-  const [chainsDialog, setChainsDialog] = useState<{ focus?: "saveAs"; opener: { current: HTMLElement | null } } | null>(null);
-  const [chainMessages, setChainMessages] = useState<DialogMessage[]>([]);
-  const [chainStatus, setChainStatus] = useState("");
-  /** «Сохранить и продолжить» у «Новой цепочки» открыл «Сохранить как…»: после сохранения — сброс. */
-  const [newAfterSave, setNewAfterSave] = useState(false);
-  const [chainError, setChainError] = useState("");
-  const chainsBtnRef = useRef<HTMLButtonElement>(null);
-  const chainSaveRef = useRef<HTMLButtonElement>(null);
-  const railChainsRef = useRef<HTMLButtonElement>(null);
   // Данные data.json без модов; data — с включёнными модами (в памяти, SPEC «Моды в браузере»).
   const [base, setBase] = useState<GameData | null>(null);
   const storeRef = useRef<ModStore | null>(null);
@@ -256,7 +208,10 @@ export function App({ saved }: { saved: Saved }) {
   const [modsLoading, setModsLoading] = useState(false);
   const [modReport, setModReport] = useState<ModLoadReport | null>(null);
   const data = useMemo(() => (base ? mergeMods(base, mods) : null), [base, mods]);
-  const vehicleCatalog = useMemo(() => (vehCatalog ? mergeVehicleMods(vehCatalog, mods) : null), [vehCatalog, mods]);
+  const labels = useMemo(() => (data ? buildingLabels(data, lang) : null), [data, lang]);
+  const {
+    vehicleCatalog, vehStatus, ensureVehicles, onRequestVehicles, vehPickItems, vehCardOf, vehPickEmpty, vehFailureText,
+  } = useVehicleCatalog(data, mods, lang, labels);
   const [failure, setFailure] = useState<LoadFailure | null>(null);
   const t = dicts[lang];
 
@@ -295,48 +250,7 @@ export function App({ saved }: { saved: Saved }) {
     document.title = t.title;
   }, [lang]);
   useEffect(() => applyTheme(theme), [theme]);
-  useEffect(
-    () => save({ lang, theme, tab, ...inputs, excludeRaw, exactLoad, excludeTreatmentChemicals, wastePath: wasteOpts, utilities: utilOpts, showWater, schemePanelCollapsed, warningsOpen, utilitiesSection: utilSection, deposits: depositsToSaved(depositsInput), currentChainId, vehCostView, vehSort: vehSort.field, vehSortDir: vehSort.dir }),
-    [lang, theme, tab, inputs, excludeRaw, exactLoad, excludeTreatmentChemicals, wasteOpts, utilOpts, showWater, schemePanelCollapsed, warningsOpen, utilSection, depositsInput, currentChainId, vehCostView, vehSort],
-  );
-  // Пока данные не загружены, переопределения не сверены — цели пишем, а переопределения берём как прочитали.
-  useEffect(() => saveChain(targets, overrides, exactOverrides, modes, vehTargets), [targets, overrides, exactOverrides, modes, vehTargets]);
 
-  // ---- Каталог техники ----
-  /** Загрузка каталога; промис — каталог или null (ошибка — в состоянии). */
-  const startVehicles = (load: () => Promise<VehiclesLoadResult>): Promise<VehiclesFile | null> => {
-    setVehStatus("loading");
-    return load().then((r) => {
-      if (r.ok) {
-        setVehCatalog(r.data);
-        setVehFailure(null);
-        setVehStatus("ok");
-        return r.data;
-      }
-      setVehFailure(r);
-      setVehStatus("error");
-      return null;
-    });
-  };
-  // Каталог нужен и списку «Цепочки», если в сохранённых цепочках есть техника (названия и иконки моделей).
-  const listNeedsVehicles = chainsDialog !== null && savedChains.chains.some((c) => c.state.vehicleTargets.length > 0);
-  const needVehicles = vehWanted || vehTargets.length > 0 || listNeedsVehicles;
-  useEffect(() => {
-    if (needVehicles && vehStatus === "idle") void startVehicles(() => loadVehicles());
-  }, [needVehicles, vehStatus]);
-  const onRetryVehicles = () => void startVehicles(() => retryVehicles());
-  /** Каталог для сверки импортированных цепочек: уже загружен — он; иначе загрузка (после ошибки — новая попытка). */
-  const ensureVehicles = (): Promise<VehiclesFile | null> =>
-    vehCatalog ? Promise.resolve(vehCatalog) : startVehicles(() => (vehStatus === "error" ? retryVehicles() : loadVehicles()));
-  /** Выбор модели открыт: каталог нужен; после ошибки — новая попытка. */
-  const onRequestVehicles = () => {
-    setVehWanted(true);
-    if (vehStatus === "error") onRetryVehicles();
-  };
-  // Сборки data.json и vehicles.json должны совпадать (коммитятся вместе): расхождение — только в консоль браузера.
-  useEffect(() => {
-    if (vehCatalog && data && buildMismatch(vehCatalog, data.gameBuild)) console.warn(`vehicles.json: game.build ${vehCatalog.game.build} ≠ data.json gameBuild ${data.gameBuild}`);
-  }, [vehCatalog, data?.gameBuild]);
   /** Модели другого вида линии убираются из рядов завода (S-91); подсказки — по ключу строки. */
   const reconcileKinds = (list: VehicleState[], catalog: VehiclesFile) => {
     const notes: Record<number, { sig: string; texts: string[] }> = {};
@@ -380,7 +294,6 @@ export function App({ saved }: { saved: Saved }) {
   }, [data, settings]);
 
   const groups = useMemo(() => (data ? groupViews(data, lang, t) : []), [data, lang]);
-  const labels = useMemo(() => (data ? buildingLabels(data, lang) : null), [data, lang]);
   const allResources = useMemo(() => groups.flatMap((g) => g.options), [groups]);
   // Сохранённого ресурса может не оказаться в новых данных — берём первый из списка (только для показа и расчёта).
   const known = (r: string) => allResources.length === 0 || allResources.some((o) => o.id === r);
@@ -625,30 +538,6 @@ export function App({ saved }: { saved: Saved }) {
     if (n && n.sig === rowSig(v.input)) v.notes = n.texts;
   }
   for (const v of vehRows) shortParts.push(`${v.name} ${v.input.amount} ${v.input.period === "buildings" ? t.modeBuildings : v.input.period === "month" ? t.vehPeriodMonth : t.vehPeriodYear}`);
-  // Окно выбора модели: пункты (один раз на каталог и язык) и карточка модели по id (кэш на каталог, язык и данные).
-  const vehPickItems = useMemo(() => (vehicleCatalog ? pickerItems(vehicleCatalog, t, lang) : null), [vehicleCatalog, lang]);
-  const vehCardOf = useMemo(() => {
-    const cache = new Map<string, VehicleCard | null>();
-    const reasons = new Map((vehPickItems ?? []).map((i) => [i.id, i.reasons]));
-    const lookup: VehicleCardLookup = {
-      resource: (id) => ({ name: data ? resourceName(data, id, lang) : id, ...(data?.resources[id]?.icon ? { icon: data.resources[id]!.icon } : {}) }),
-      building: (id) => ({ name: labels?.[id]?.short ?? id, ...(labels?.[id]?.dlc ? { dlc: labels[id]!.dlc } : {}) }),
-    };
-    return (id: string): VehicleCard | null => {
-      if (!vehicleCatalog) return null;
-      if (!cache.has(id)) {
-        const m = vehicleCatalog.vehicles.find((v) => v.id === id);
-        cache.set(id, m ? vehicleCard(m, vehicleCatalog, lookup, t, lang, reasons.get(id)) : null);
-      }
-      return cache.get(id)!;
-    };
-  }, [vehicleCatalog, vehPickItems, data, labels, lang]);
-  const vehFailureText = vehFailure
-    ? vehFailure.error === "fetch"
-      ? fill(t.vehiclesErrFetch, { detail: vehFailure.detail })
-      : fill(t.vehiclesErrSchema, { got: vehFailure.got, expected: VEHICLES_SCHEMA_VERSION })
-    : "";
-  const vehPickEmpty = vehStatus === "error" ? fill(t.vehiclesLoadFailed, { reason: vehFailureText }) : vehStatus === "ok" ? t.vehNothing : t.vehiclesLoading;
   const flow = useMemo(
     () => (year !== null && quality !== null ? { year, quality: quality / 100, machines: settings.machines, wellQuality: settings.water.quality / 100, deposits: chainDeposits } : undefined),
     [year, quality, settings.machines, settings.water, chainDeposits],
@@ -793,52 +682,10 @@ export function App({ saved }: { saved: Saved }) {
     { ...inputs, excludeRaw, exactLoad, excludeTreatmentChemicals, wastePath: wasteOpts, utilities: utilOpts, deposits: depositsToSaved(depositsInput) },
     { targets, recipe: overrides, exactLoad: exactOverrides, modes, vehicles: vehTargets },
   );
-  const currentChain = currentChainId !== undefined ? savedChains.chains.find((c) => c.id === currentChainId) : undefined;
   /** Переопределение, совпавшее с умолчанием при текущих настройках, не делает цепочку изменённой. */
   const pruneRecipe = data && outOpts ? (r: Record<string, string>) => pruneOverrides(data, r, baseRecipe, outOpts, mode) : undefined;
-  // Без текущей цепочки состояние сравнивается с пустым («Новая цепочка»): точка «изменено» горит, только если есть что терять.
-  const chainModified = isChainModified(chainState, currentChain ? currentChain.state : emptyChainState(), pruneRecipe);
-  const chainSlotNow = chainSlot(currentChain, chainModified);
-  /** Название модели на языке интерфейса; каталог не загружен или модели нет — id. */
-  const vehNameIn = (catalog: VehiclesFile | null) => (id: string) => pickName(findModel(catalog, id), id, lang);
-  const chainDefaultName = defaultChainName(data, chainState.targets, lang, vehTargets.flatMap((v) => factoryModelsOf(v).map((m) => vehNameIn(vehicleCatalog)(m.model))));
-  // «Сохранено: …» для скринридера — до следующей правки.
-  useEffect(() => {
-    if (chainModified) setChainStatus("");
-  }, [chainModified]);
-  const saveCtx = () => ({ now: new Date(), newId: newChainId, ...(data?.gameBuild ? { dataBuild: data.gameBuild } : {}) });
-
-  /** Запись списка по действию пользователя; ошибка — сообщение, список в памяти остаётся. */
-  const persistChains = (chains: ChainSnapshot[]): boolean => {
-    setSavedChains({ chains, unreadable: false });
-    const ok = writeSavedChains(chains);
-    setChainError(ok ? "" : t.chainsWriteFailed);
-    return ok;
-  };
-  /** Строки предупреждений с заголовками: «отброшено» и (отдельно) «остаётся, но не считается» (vehicleNotComputed). */
-  const warnItems = (ws: ChainWarning[], catalog: VehiclesFile | null = vehicleCatalog) =>
-    groupedWarningItems(ws, t, (w) => warningText(w, data, lang, { name: vehNameIn(catalog), reason: (codes) => reasonText(t, codes) }));
-  const writeFailedMsg = (): DialogMessage => ({ tone: "error", text: t.chainsWriteFailed });
-  /** Цепочке нужны моды, которых нет или они выключены: «нужны моды: …» и «Включить» у сохранённых. */
-  const neededMods = (st: ChainSnapshotState): DialogMessage | undefined => {
-    const n = neededModsNotice(st, mods, lang);
-    if (!n) return undefined;
-    return {
-      tone: "warn",
-      text: n.text,
-      actions: n.enable.map(({ itemId, label }) => ({
-        label,
-        onClick: () => {
-          void onToggleMod(itemId, true);
-          // Мод включён — его кнопка больше не нужна.
-          setChainMessages((ms) => ms.map((x) => (x.actions ? { ...x, actions: x.actions.filter((a) => a.label !== label) } : x)));
-        },
-      })),
-    };
-  };
-
   /** Состояние цепочки целиком из снимка; остальные поля wrsr-chains:v1 не трогаются (их пишет тот же эффект из своих состояний). */
-  const applyChainState = (st: ChainSnapshotState, id: string | undefined) => {
+  const applySnapshot = (st: ChainSnapshotState) => {
     setTargets(mergeDuplicateTargets(st.targets.map(withKey), outOf));
     // Цели-техника — из снимка («Новая цепочка» — пусто); повтор модели сливается в первую строку, как в панели.
     // Каталог не загружен — записи «в ожидании»: загрузка начнётся сама (needVehicles), сверка — эффектом каталога.
@@ -857,137 +704,22 @@ export function App({ saved }: { saved: Saved }) {
     setUtilOpts(st.utilities);
     setInputs({ year: st.year, quality: st.quality });
     setDepositsInput(depositsFromSaved(st.deposits));
-    setCurrentChainId(id);
   };
-
-  const openChains = (opener: { current: HTMLElement | null }, focus?: "saveAs") => {
-    setChainMessages([]);
-    setChainsDialog({ opener, ...(focus ? { focus } : {}) });
-  };
-  /** «Новая цепочка»: состояние как при первом запуске; настройки, моды и сохранённые цепочки не трогаются. */
-  const resetChain = () => {
-    applyChainState(emptyChainState(), undefined);
-    setChainStatus("");
-  };
-  const onSaveAsChain = (name: string): ChainSnapshot[] => {
-    const { chains, snapshot } = saveAsNew(savedChains.chains, chainState, name, saveCtx(), t.chainUntitled);
-    const ok = persistChains(chains);
-    if (ok && newAfterSave) {
-      // «Сохранить и продолжить» у «Новой цепочки» без текущей: после сохранения — пустой лист.
-      setNewAfterSave(false);
-      resetChain();
-      setChainsDialog(null);
-    } else {
-      setCurrentChainId(snapshot.id);
-      setChainMessages([ok ? { tone: "ok", text: fill(t.chainSaved, { name: snapshot.name || t.chainUntitled }) } : writeFailedMsg()]);
-    }
-    return chains;
-  };
-  /** Перезапись текущей цепочки без вопроса: снимок меняется только явным действием («Обновить», «Сохранить и продолжить»). Возвращает, записано ли. */
-  const overwriteCurrent = (): boolean => {
-    if (!currentChain) return false;
-    const ok = persistChains(overwriteChain(savedChains.chains, currentChain.id, chainState, saveCtx()));
-    setChainStatus(ok ? fill(t.chainSaved, { name: currentChain.name || t.chainUntitled }) : "");
-    return ok;
-  };
-  /** «Обновить»; текущей цепочки нет («Сохранить») — открыть «Сохранить как…». */
-  const onBarUpdate = () => {
-    if (currentChain) overwriteCurrent();
-    else openChains(chainSaveRef, "saveAs");
-  };
-  /** «Сохранить и продолжить» у «Новой цепочки»: перезапись текущей и сброс; текущей нет — «Сохранить как…», сброс после сохранения. */
-  const onSaveAndNew = () => {
-    const r = newChainOutcome("saveContinue", { currentId: currentChain?.id, chains: savedChains.chains, state: chainState, ctx: saveCtx() });
-    if (r.saveAsFirst) {
-      setNewAfterSave(true);
-      openChains(chainSaveRef, "saveAs");
-    } else if (persistChains([...r.chains])) {
-      setChainStatus("");
-      resetChain();
-    }
-  };
-  const onLoadChain = (id: string, { saveFirst }: { saveFirst: boolean }) => {
-    if (!data) return;
-    let chains = savedChains.chains;
-    const msgs: DialogMessage[] = [];
-    if (saveFirst) {
-      // «Сохранить и продолжить» — перезаписывает текущую (подтверждение бывает только при текущей цепочке).
-      chains = currentChain ? overwriteChain(chains, currentChain.id, chainState, saveCtx()) : saveAsNew(chains, chainState, chainDefaultName, saveCtx(), t.chainUntitled).chains;
-      if (!persistChains(chains)) msgs.push(writeFailedMsg());
-    }
-    const snap = chains.find((c) => c.id === id);
-    if (!snap) return;
-    const resolved = resolveSnapshot(data, snap);
-    // Каталог техники уже есть — цели-техника сверяются сразу (предупреждения — в этом же сообщении).
-    const veh = vehicleCatalog ? resolveSnapshotVehicles(vehicleCatalog, resolved.snapshot) : { snapshot: resolved.snapshot, warnings: [] };
-    const snapshot = veh.snapshot;
-    const warnings = [...resolved.warnings, ...veh.warnings];
-    applyChainState(snapshot.state, snapshot.id);
-    msgs.push({ tone: warnings.length > 0 ? "warn" : "ok", text: fill(t.chainsLoaded, { name: snapshot.name || t.chainUntitled }), ...(warnings.length > 0 ? { items: warnItems(warnings) } : {}) });
-    const need = neededMods(snapshot.state);
-    if (need) msgs.push(need);
-    setChainMessages(msgs);
-  };
-  const onRenameChain = (id: string, name: string) => {
-    if (!persistChains(renameChain(savedChains.chains, id, name))) setChainMessages([writeFailedMsg()]);
-  };
-  const onDeleteChain = (id: string) => {
-    if (!persistChains(removeChain(savedChains.chains, id))) setChainMessages([writeFailedMsg()]);
-    if (id === currentChainId) setCurrentChainId(undefined);
-  };
-  const onExportChain = (id: string) => {
-    const c = savedChains.chains.find((x) => x.id === id);
-    if (c) downloadText(chainFileName(c.name || t.chainUntitled), exportChainText(c));
-  };
-  const onExportAll = () => downloadText(bundleFileName(new Date()), exportBundleText(savedChains.chains));
-  const onImportChains = async (files: File[]) => {
-    if (!data) return;
-    const msgs: DialogMessage[] = [];
-    let chains = savedChains.chains;
-    let added = 0;
-    for (const f of files) {
-      let text: string;
-      try {
-        text = await f.text();
-      } catch {
-        msgs.push({ tone: "error", text: fill(t.chainsFileError, { file: f.name, reason: t.chainsErrNotJson }) });
-        continue;
-      }
-      const r = parseImportText(text, data, { newId: newChainId, now: new Date() });
-      if (!r.ok) {
-        msgs.push({ tone: "error", text: fill(t.chainsFileError, { file: f.name, reason: parseErrorText(r.error, lang) }) });
-        continue;
-      }
-      // Цели-техника сверяются с каталогом (он грузится, если ещё не загружен); не загрузился — записи «в ожидании»,
-      // сверка — при загрузке цепочки.
-      let incoming = r.value;
-      const warnings = [...r.warnings];
-      const catalog = incoming.some((c) => c.state.vehicleTargets.length > 0) ? await ensureVehicles() : null;
-      if (catalog) {
-        incoming = incoming.map((c) => {
-          const v = resolveSnapshotVehicles(mergeVehicleMods(catalog, mods), c);
-          warnings.push(...v.warnings);
-          return v.snapshot;
-        });
-      }
-      const res = importChains(chains, incoming, newChainId, t.chainUntitled);
-      chains = res.chains;
-      added += res.added.length;
-      if (warnings.length > 0) msgs.push({ tone: "warn", text: `${f.name}:`, items: warnItems(warnings, catalog ? mergeVehicleMods(catalog, mods) : vehicleCatalog) });
-    }
-    if (added > 0) {
-      msgs.unshift({ tone: "ok", text: fill(t.chainsImported, { n: added }) });
-      if (!persistChains(chains)) msgs.unshift(writeFailedMsg());
-    }
-    setChainMessages(msgs);
-  };
-  const chainListRows = useMemo(
-    () => chainRows(data, savedChains.chains, currentChain?.id, chainModified, lang, (id) => {
-      const m = findModel(vehicleCatalog, id);
-      return { name: pickName(m, id, lang), ...(m?.icon ? { icon: m.icon } : {}) };
-    }),
-    [data, savedChains, currentChain, chainModified, lang, vehicleCatalog],
+  const library = useChainLibrary({
+    data, lang, mods, onToggleMod, vehicleCatalog, ensureVehicles, initialId: saved.currentChainId,
+    chainState, pruneRecipe, applySnapshot,
+  });
+  const { currentChainId, listNeedsVehicles } = library;
+  const needVehicles = vehTargets.length > 0 || listNeedsVehicles;
+  useEffect(() => {
+    if (needVehicles && vehStatus === "idle") onRequestVehicles();
+  }, [needVehicles, vehStatus]);
+  useEffect(
+    () => save({ lang, theme, tab, ...inputs, excludeRaw, exactLoad, excludeTreatmentChemicals, wastePath: wasteOpts, utilities: utilOpts, showWater, schemePanelCollapsed, warningsOpen, utilitiesSection: utilSection, deposits: depositsToSaved(depositsInput), currentChainId, vehCostView, vehSort: vehSort.field, vehSortDir: vehSort.dir }),
+    [lang, theme, tab, inputs, excludeRaw, exactLoad, excludeTreatmentChemicals, wasteOpts, utilOpts, showWater, schemePanelCollapsed, warningsOpen, utilSection, depositsInput, currentChainId, vehCostView, vehSort],
   );
+  // Пока данные не загружены, переопределения не сверены — цели пишем, а переопределения берём как прочитали.
+  useEffect(() => saveChain(targets, overrides, exactOverrides, modes, vehTargets), [targets, overrides, exactOverrides, modes, vehTargets]);
 
   // «Залежи по шахтам»: шахты цепочки (производители узлов; у исключённого сырья — здание, которое строилось бы)
   // и типы с залежами, которые не используются (для их ресурса в цепочке выбрано другое здание).
@@ -1018,7 +750,7 @@ export function App({ saved }: { saved: Saved }) {
   }, [data, result, recipe, outKey, dep.deposits, buildingRes]);
   // «Добавить шахту…»: справа работники и выпуск, рядом карточка здания — как в списке производителей (2.2c).
   const depositPick = (id: string) =>
-    data ? { side: pickSide(data, id, undefined, flow, lang), ...(flow ? { card: buildingCard(data, id, undefined, flow, lang) } : {}) } : {};
+    data ? { side: pickSide(data, id, undefined, flow, lang), ...(flow ? { card: buildingCard(data, id, undefined, flow, lang, labels ?? undefined) } : {}) } : {};
   const depositsBlock = useMemo(
     () => (data ? depositsView(data, depositsInput, depositChain.chainIds, inputs.quality, dep.errors, depositChain.unused, lang, settings.dlcs, depositChain.byTarget) : null),
     [data, depositsInput, depositChain, inputs.quality, dep, lang, settings.dlcs],
@@ -1077,7 +809,9 @@ export function App({ saved }: { saved: Saved }) {
 
   let notReady;
   if (failure) {
-    const text = failure.error === "fetch" ? fill(t.loadFailed, { detail: failure.detail }) : fill(t.badSchema, { got: failure.got, expected: SCHEMA_VERSION });
+    const text = failure.error === "fetch" ? fill(t.loadFailed, { detail: failure.detail })
+      : failure.error === "structure" ? t.dataErrStructure
+      : fill(t.badSchema, { got: failure.got, expected: SCHEMA_VERSION });
     notReady = <p class="error" role="alert">{text}</p>;
   } else if (!data) {
     notReady = <p class="muted" role="status">{t.loading}</p>;
@@ -1136,7 +870,7 @@ export function App({ saved }: { saved: Saved }) {
         {vehStatus === "error" && vehTargets.length > 0 && (
           <div class="veh-error" role="alert">
             <p class="error">{fill(t.vehiclesLoadFailed, { reason: vehFailureText })}</p>
-            <button type="button" class="btn btn-sm" onClick={onRetryVehicles}>{t.retry}</button>
+            <button type="button" class="btn btn-sm" onClick={onRequestVehicles}>{t.retry}</button>
           </div>
         )}
         {vehWaiting && vm && <p class="muted" role="status">{t.vehiclesLoading}</p>}
@@ -1206,7 +940,7 @@ export function App({ saved }: { saved: Saved }) {
         <div class="side" ref={sideRef}>
           {rail && (
             <PanelRail t={t} rows={rows} labels={shortParts} vehicles={vehRows.map((v, i) => ({ key: v.key, icon: v.icon, label: shortParts[rows.length + i] ?? v.name }))} open={overlay} controls={panelId} openRef={railOpenRef} onOpen={() => setPanelOverlay((o) => !o)}
-              chains={data ? { slot: chainSlotNow, onOpen: () => openChains(railChainsRef), openRef: railChainsRef } : undefined} />
+              chains={data ? library.rail : undefined} />
           )}
           <InputPanel
             id={panelId}
@@ -1242,14 +976,7 @@ export function App({ saved }: { saved: Saved }) {
               onRemove: onVehRemove,
               onAdd: onVehAdd,
             }}
-            chain={
-              data
-                ? {
-                    slot: chainSlotNow, status: chainStatus, error: chainError,
-                    onSaveAs: () => openChains(chainSaveRef, "saveAs"), onUpdate: onBarUpdate, onNew: resetChain, onSaveAndNew, onOpen: () => openChains(chainsBtnRef), openRef: chainsBtnRef, saveRef: chainSaveRef,
-                  }
-                : undefined
-            }
+            chain={data ? library.bar : undefined}
             deposits={
               depositsBlock
                 ? { view: depositsBlock, general: inputs.quality, rawExcluded: excludeRaw && depositsBlock.setCount > 0, onChange: setDepositsInput, pick: depositPick }
@@ -1268,27 +995,7 @@ export function App({ saved }: { saved: Saved }) {
     <>
       <Header t={t} section={section} theme={theme} onToggleLang={() => setLang((l) => (l === "ru" ? "en" : "ru"))} onTheme={setTheme} />
       {main}
-      {chainsDialog && (
-        <ChainsDialog
-          t={t}
-          rows={chainListRows}
-          currentId={currentChain?.id}
-          modified={chainModified}
-          unreadable={savedChains.unreadable}
-          messages={chainMessages}
-          defaultName={chainDefaultName}
-          initialFocus={chainsDialog.focus}
-          returnFocusTo={chainsDialog.opener}
-          onClose={() => { setNewAfterSave(false); setChainsDialog(null); }}
-          onLoad={onLoadChain}
-          onRename={onRenameChain}
-          onDelete={onDeleteChain}
-          onExport={onExportChain}
-          onExportAll={onExportAll}
-          onSaveAs={onSaveAsChain}
-          onImport={(files) => void onImportChains(files)}
-        />
-      )}
+      {library.dialog && <ChainsDialog {...library.dialog} />}
       <footer class="app-footer">
         <p>
           {t.footer} <a href={STEAM_URL} target="_blank" rel="noopener">{t.steam}</a>

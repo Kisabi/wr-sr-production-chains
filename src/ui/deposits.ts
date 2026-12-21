@@ -4,7 +4,7 @@ import { buildingDlc, depositTypes, dlcEnabled, outputWorkers, producersOf, prof
 import { dicts, fill, type Lang } from "../i18n";
 import { formatInt, formatNumber, formatPercent, formatTons } from "./format";
 import { buildingLabels, type Dlc, isSelectable, resourceName, shortUnit, vehicleName } from "./names";
-import { machineOptions, type MachineOption } from "./viewModel";
+import { machineOptions, type MachineOption } from "./machineCards";
 import { choiceStatus } from "./mods/pending";
 import type { SavedDeposits } from "./storage";
 

@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Русская версия — [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 2.5.1 — 2026-12-21 — Saved chains and performance
+
+### Changed
+- Production chains update faster when editing targets, especially with large building catalogs.
+
+### Fixed
+- Overlapping imports no longer replace earlier changes to the chain library. When another tab edits the same chain, both versions are kept. An edit takes precedence over a concurrent deletion.
+- If “Save and continue” fails, the current chain stays open for retry or export.
+- Workshop vehicle names and cards now show the source pack. Search accepts pack names, and duplicate packs are distinguished by item ID.
+- Incomplete building and vehicle catalogs now produce an error message during loading.
+
 ## 2.5.0 — 2026-12-19 — Deposits and mods
 
 ### Added

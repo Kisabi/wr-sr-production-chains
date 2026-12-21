@@ -199,7 +199,6 @@ describe("тест-моды W2–W41, W72–W77 (карточки автора 2
   const cloth = "vanilla:clothing_factory"; // fabric 0.03 → clothes 0.015, штат 80
   const conv = "vanilla:uranium_conversion"; // yellowcake 0.025 + chemicals 0.0026 → uf6 0.012 + vehicles 1, штат 80 (+40), 48 МВт·ч
   const fuel = "vanilla:nuclear_fuel_plant"; // uf6 0.008 + chemicals 0.015 + vehicles 1 → nuclearfuel 0.0019 + vehicles 1, штат 50 (+70), 42 МВт·ч
-  const convIn: [string, number][] = [["yellowcake", 0.025], ["chemicals", 0.0026]];
   const cases: [string, Building, "A" | "B" | "mineRule", number][] = [
     // серия 1: штат и порог
     ["W2 мех. детали", variant(mech, {}), "A", 0.38],

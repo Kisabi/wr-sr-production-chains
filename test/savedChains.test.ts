@@ -404,6 +404,17 @@ describe("экспорт", () => {
     expect(bundleFileName(new Date(2026, 11, 5, 23, 59))).toBe("wrsr-chains-2026-12-05.json");
   });
 
+  it.each([1, 2, 3])("S-127: импорт снимка и пакета версии %i, повторная запись в версии 3", version => {
+    const snapshot = { ...makeSnapshot(state(), "A", ctx()), version };
+    for (const payload of [snapshot, { format: BUNDLE_FORMAT, version, chains: [snapshot] }]) {
+      const parsed = parseImportText(JSON.stringify(payload), data, ctx());
+      if (!parsed.ok) throw new Error(parsed.error.kind);
+      expect(parsed.value).toHaveLength(1);
+      expect(JSON.parse(exportChainText(parsed.value[0]!)).version).toBe(3);
+      expect(JSON.parse(exportBundleText(parsed.value)).version).toBe(3);
+    }
+  });
+
   it("одна цепочка — сам снимок; все — пачка; импорт принимает оба вида", () => {
     const a = makeSnapshot(state(), "A", ctx());
     const b = makeSnapshot(state({ year: "2000" }), "B", ctx());

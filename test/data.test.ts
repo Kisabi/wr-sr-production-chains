@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { checkSchema } from "../src/ui/data";
+import { readFileSync } from "node:fs";
 
 describe("checkSchema", () => {
-  it("schemaVersion 1 — ок", () => expect(checkSchema({ schemaVersion: 1, resources: {}, buildings: {} }).ok).toBe(true));
+  const data = JSON.parse(readFileSync("public/data/data.json", "utf8"));
+  it("открывает текущий каталог", () => expect(checkSchema(data).ok).toBe(true));
+  it("отклоняет неполный каталог с верным номером схемы", () => {
+    for (const patch of [{ resources: {} }, { buildings: [] }, { buildings: { a: null } }, { resources: { a: {} } }]) {
+      expect(checkSchema({ ...data, ...patch })).toEqual({ ok: false, error: "structure" });
+    }
+    expect(checkSchema({ schemaVersion: 1 })).toEqual({ ok: false, error: "structure" });
+  });
   it("другая версия или мусор — ошибка", () => {
     expect(checkSchema({ schemaVersion: 2 })).toEqual({ ok: false, error: "schema", got: "2" });
     expect(checkSchema(null)).toEqual({ ok: false, error: "schema", got: "undefined" });

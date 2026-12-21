@@ -1,7 +1,6 @@
 // Здания пути переработки мусора по ini (этап 2.4.0, шаг 1). Чистая функция: без DOM и fs.
 // Роль здания задаёт конфиг (scripts/config/waste-infra.json); числа — только из файлов игры.
 import { buildingDlc } from "./dlc";
-import { MWH_PER_MW_DAY } from "./power";
 import type { Building, WasteInfraBuilding, WasteInfraRole } from "./types";
 
 /** Числа не из ini (scripts/config/waste-infra.json): выветривание золы (замер C2). */

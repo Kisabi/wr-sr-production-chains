@@ -554,6 +554,29 @@ export function producersOf(
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
+// Один контекст на подготовленный каталог (включая линии техники). Между проходами
+// меняются спрос и выбор зданий, поэтому сохраняем только исходные списки по ID.
+interface CalculationContext {
+  data: GameData;
+  all: (resource: string) => readonly Building[];
+  visible: (resource: string) => readonly Building[];
+}
+
+function calculationContext(data: GameData): CalculationContext {
+  const lookup = (includeObsolete: boolean) => {
+    const cache = new Map<string, readonly Building[]>();
+    return (resource: string) => {
+      let list = cache.get(resource);
+      if (!list) {
+        list = producersOf(data, resource, { includeObsolete });
+        cache.set(resource, list);
+      }
+      return list;
+    };
+  };
+  return { data, all: lookup(true), visible: lookup(false) };
+}
+
 /**
  * Поверхностный водозабор (TYPE_MINE_WATER_SURFACE, сейчас только vanilla:water_to_water) требует водоёма рядом:
  * ни выбор по умолчанию, ни автовыбор его не берут — только явный выбор пользователя (recipe).
@@ -576,7 +599,7 @@ export const isSurfaceWater = (b: Pick<Building, "typeToken">): boolean => b.typ
 export const isBaseGame = (b: Pick<Building, "source">): boolean => b.source.kind === "vanilla" || b.source.dlc === "cwc";
 
 export function defaultProducer(
-  producers: Building[],
+  producers: readonly Building[],
   resource: string,
   outputOf?: (b: Building) => number,
   auto: AutoOptions = {},
@@ -599,7 +622,7 @@ const isDepositType = (b: Building, resource: string, deposits?: Deposits): bool
   usesDepositQuality(b) && hasDepositGroups(b.id, deposits) && b.production[0]?.resource === resource;
 
 /** Все типы шахт с заданными залежами для resource (S-49: заданные шахты всех типов построены); по id. */
-export function depositTypes(producers: Building[], resource: string, deposits?: Deposits): Building[] {
+export function depositTypes(producers: readonly Building[], resource: string, deposits?: Deposits): Building[] {
   return deposits ? producers.filter((b) => isDepositType(b, resource, deposits)) : [];
 }
 
@@ -609,7 +632,7 @@ export function depositTypes(producers: Building[], resource: string, deposits?:
  * defaultProducer среди всех производителей ресурса (outputOf, auto — как в расчёте), а не нашёлся шахтой — первый из типов с группами.
  * Применяется, только если recipe не выбирает для ресурса другое здание.
  */
-export function depositProducer(producers: Building[], resource: string, deposits?: Deposits, outputOf?: (b: Building) => number, auto?: AutoOptions): Building | undefined {
+export function depositProducer(producers: readonly Building[], resource: string, deposits?: Deposits, outputOf?: (b: Building) => number, auto?: AutoOptions): Building | undefined {
   const types = depositTypes(producers, resource, deposits);
   if (types.length <= 1) return types[0];
   const byDefault = defaultProducer(producers, resource, outputOf, auto);
@@ -698,11 +721,12 @@ function withVehicles(data: GameData, input: ChainInput, demands: VehicleDemand[
 }
 
 function calculateMerged(data: GameData, input: ChainInput): ChainResult {
+  const ctx = calculationContext(data);
   const targets = mergeTargets(input.targets);
   if (targets.length === 0) return emptyChainResult();
   input = { ...input, targets, deposits: normalizeDeposits(data, input.deposits) };
   if (input.water?.skipTreatmentConsumables !== false) {
-    const r = withUtilities(data, input, calculateWater(data, input));
+    const r = withUtilities(data, input, calculateWater(ctx, input));
     // Явное «не учитывать»: химикаты завода опасных и очистных стоков показаны, но в спрос не входят (значок «!» у кнопки).
     if (input.water?.skipTreatmentConsumables === true && r.wastePath) r.wastePath.processing.consumablesSkipped = true;
     if (input.water?.skipTreatmentConsumables === true && r.utilities?.sewage) r.utilities.sewage.chemicalsSkipped = true;
@@ -713,7 +737,7 @@ function calculateMerged(data: GameData, input: ChainInput): ChainResult {
   // (химзавод сам даёт опасный мусор и стоки).
   let chemicals = 0;
   for (let i = 1; ; i++) {
-    const r = withUtilities(data, input, calculateWater(data, chemicals > 0 ? { ...input, extraDemand: { [CHEMICALS]: chemicals } } : input));
+    const r = withUtilities(data, input, calculateWater(ctx, chemicals > 0 ? { ...input, extraDemand: { [CHEMICALS]: chemicals } } : input));
     const proc = r.wastePath?.processing;
     const next = (proc?.consumables.find((c) => c.resource === CHEMICALS)?.perDay ?? 0) + (r.utilities?.sewage?.chemicalsPerDay ?? 0);
     const stable = Math.abs(next - chemicals) < EPS;
@@ -750,15 +774,16 @@ function withUtilities(data: GameData, input: ChainInput, r: ChainResult): Chain
 }
 
 /** Расчёт с водой работникам (итерация «вода ↔ станции водоподготовки»). */
-function calculateWater(data: GameData, input: ChainInput): ChainResult {
+function calculateWater(ctx: CalculationContext, input: ChainInput): ChainResult {
+  const { data } = ctx;
   const water = input.water;
-  if (!water?.treat) return solveAuto(data, input, 0);
+  if (!water?.treat) return solveAuto(ctx, input, 0);
 
   // ΔQ ≤ 0: скважины уже дают воду не хуже станции — очистка не нужна, станции не строятся.
-  const plant = treatmentPlant(data, input);
+  const plant = selectTreatmentPlant(ctx.all(DRINKING_WATER), input);
   const outQuality = treatmentOutQuality(plant);
   if (water.quality >= outQuality - EPS) {
-    const r = solveAuto(data, { ...input, water: { treat: false, quality: water.quality } }, 0);
+    const r = solveAuto(ctx, { ...input, water: { treat: false, quality: water.quality } }, 0);
     r.warnings.push({
       code: "treatmentNotNeeded",
       resource: DRINKING_WATER,
@@ -771,7 +796,7 @@ function calculateWater(data: GameData, input: ChainInput): ChainResult {
 
   let workersWater = 0;
   for (let i = 1; ; i++) {
-    const r = solveAuto(data, input, workersWater);
+    const r = solveAuto(ctx, input, workersWater);
     // Работники станции водоподготовки пьют свою воду: их вода в спрос на drinking_water не добавляется.
     let next = 0;
     for (const [id, t] of Object.entries(r.buildings)) if (!isWaterTreatment(data.buildings[id]!)) next += t.waterPerDay;
@@ -808,7 +833,10 @@ export function mergeTargets(targets: readonly ChainTarget[]): ChainTarget[] {
 
 /** Станция водоподготовки, которую выберет расчёт: recipe[drinking_water] или по умолчанию. */
 export function treatmentPlant(data: GameData, input: ChainInput): Building | undefined {
-  const all = producersOf(data, DRINKING_WATER, { includeObsolete: true });
+  return selectTreatmentPlant(producersOf(data, DRINKING_WATER, { includeObsolete: true }), input);
+}
+
+function selectTreatmentPlant(all: readonly Building[], input: ChainInput): Building | undefined {
   const wanted = input.recipe[DRINKING_WATER];
   return (wanted !== undefined ? all.find((b) => b.id === wanted) : undefined) ?? defaultProducer(all, DRINKING_WATER, undefined, autoOf(input));
 }
@@ -853,9 +881,10 @@ function rankWithRule(
   outputOf: (b: Building) => number,
   machines: Record<string, MachineChoice> | undefined,
   auto: AutoOptions,
+  visible: readonly Building[] = producersOf(data, resource),
 ): { candidates: AutoCandidate[]; rule: AutoPick["rule"] } {
   const out: (AutoCandidate & { vanilla: boolean; b: Building })[] = [];
-  for (const b of producersOf(data, resource)) {
+  for (const b of visible) {
     if (b.recycling || isSurfaceWater(b) || !takenInAuto(b, auto)) continue;
     const perBuilding = outputOf(b);
     if (!(perBuilding > 0)) continue;
@@ -898,17 +927,18 @@ function rankWithRule(
  * если выбор отличается от посчитанного — новый проход с этим выбором. Решённый ресурс больше не пересматривается,
  * поэтому проходов не больше, чем ресурсов в цепочке. Импорт, сырьё (excludeRaw) и ресурсы без спроса не выбираются.
  */
-function solveAuto(data: GameData, input: ChainInput, workersWater: number): ChainResult {
-  if (input.producerMode !== "minWorkers") return solveStocked(data, input, workersWater).result;
+function solveAuto(ctx: CalculationContext, input: ChainInput, workersWater: number): ChainResult {
+  const { data } = ctx;
+  if (input.producerMode !== "minWorkers") return solveStocked(ctx, input, workersWater).result;
   const picks: Record<string, string> = {};
   const auto: Record<string, AutoPick> = {};
   const decided = new Set<string>();
   const importSet = new Set(input.imports);
   const outOpts = { year: input.year, quality: input.quality, machines: input.machines, wellQuality: input.water?.quality, deposits: input.deposits };
   // Тип шахты с заданными залежами — производитель своего ресурса: автовыбор его не заменяет.
-  const byDeposits = (resource: string) => depositTypes(producersOf(data, resource, { includeObsolete: true }), resource, input.deposits).length > 0;
+  const byDeposits = (resource: string) => depositTypes(ctx.all(resource), resource, input.deposits).length > 0;
   for (;;) {
-    const { result, order } = solveStocked(data, { ...input, recipe: { ...input.recipe, ...picks } }, workersWater);
+    const { result, order } = solveStocked(ctx, { ...input, recipe: { ...input.recipe, ...picks } }, workersWater);
     let again = false;
     for (const resource of order) {
       if (decided.has(resource) || input.recipe[resource] !== undefined || importSet.has(resource) || byDeposits(resource)) continue;
@@ -917,7 +947,7 @@ function solveAuto(data: GameData, input: ChainInput, workersWater: number): Cha
       // Выбор — по тому, что строится: спрос за вычетом «Уже есть» (запас покрывает всё — выбирать нечего).
       const net = node.demand - node.existing;
       if (node.isRaw || node.isStock || !(net > 0)) continue;
-      const { candidates: ranked, rule } = rankWithRule(data, resource, net, (b) => buildingOutput(data, b, resource, outOpts), input.machines, autoOf(input));
+      const { candidates: ranked, rule } = rankWithRule(data, resource, net, (b) => buildingOutput(data, b, resource, outOpts), input.machines, autoOf(input), ctx.visible(resource));
       const best = ranked[0];
       if (!best) continue;
       if (ranked.length >= 2) auto[resource] = { demand: net, candidates: ranked, rule };
@@ -950,13 +980,13 @@ function stockOf(existing: ChainInput["existing"], resource: string): number {
  * цикл конечен (не больше числа ресурсов).
  * stock в solve — ресурсы, целиком покрытые «Уже есть» (не раскрываются).
  */
-function solveStocked(data: GameData, input: ChainInput, workersWater: number): { result: ChainResult; order: string[] } {
+function solveStocked(ctx: CalculationContext, input: ChainInput, workersWater: number): { result: ChainResult; order: string[] } {
   const stock = new Set<string>();
-  if (!input.existing) return solve(data, input, workersWater, stock);
+  if (!input.existing) return solve(ctx, input, workersWater, stock);
   const targetSet = new Set(input.targets.map((t) => t.resource));
   for (const r of Object.keys(input.existing)) if (input.existing[r] === "all" && !targetSet.has(r)) stock.add(r);
   for (;;) {
-    const out = solve(data, input, workersWater, stock);
+    const out = solve(ctx, input, workersWater, stock);
     let grown = false;
     for (const n of Object.values(out.result.nodes)) {
       if (n.isStock || n.isImport || stock.has(n.resource) || !(n.existing > 0)) continue;
@@ -972,7 +1002,8 @@ function solveStocked(data: GameData, input: ChainInput, workersWater: number): 
 }
 
 /** Один проход (цели уже слиты): цели + workersWater м³/день drinking_water на вод работникам (только при water.treat). */
-function solve(data: GameData, input: ChainInput, workersWater: number, stock: ReadonlySet<string>): { result: ChainResult; order: string[] } {
+function solve(ctx: CalculationContext, input: ChainInput, workersWater: number, stock: ReadonlySet<string>): { result: ChainResult; order: string[] } {
+  const { data } = ctx;
   const treat = input.water?.treat === true;
   const wellQuality = input.water?.quality;
   const skipConsumables = input.water?.skipTreatmentConsumables === true;
@@ -1026,7 +1057,7 @@ function solve(data: GameData, input: ChainInput, workersWater: number, stock: R
     let exp: Expanded = { producer: null, outputs: new Map(), inputs: new Map(), techWater: 0, skipped: new Map() };
 
     if (!importSet.has(resource)) {
-      const all = producersOf(data, resource, { includeObsolete: true });
+      const all = ctx.all(resource);
       const wanted = input.recipe[resource];
       let producer = wanted !== undefined ? all.find((b) => b.id === wanted) : undefined;
       if (wanted !== undefined && !producer && all.length > 0) {

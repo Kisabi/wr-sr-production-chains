@@ -6,6 +6,12 @@ const topVersion = (md: string) => /^## (\d+\.\d+\.\d+) /m.exec(md)?.[1];
 
 describe("релиз: версия из одного источника — package.json", () => {
   const { version } = JSON.parse(read("package.json")) as { version: string };
+  it("локальные проверки и оба задания Pages используют согласованную версию Node", () => {
+    const node = read(".nvmrc").trim();
+    expect(JSON.parse(read("package.json")).engines.node).toBe(`>=${node}`);
+    expect(JSON.parse(read("package-lock.json")).packages[""].engines.node).toBe(`>=${node}`);
+    expect(read(".github/workflows/pages.yml").match(/node-version-file: \.nvmrc/g)).toHaveLength(2);
+  });
   it("package-lock.json совпадает с package.json", () => {
     const lock = JSON.parse(read("package-lock.json")) as { version: string; packages: Record<string, { version: string }> };
     expect(lock.version).toBe(version);

@@ -4,7 +4,7 @@
 import { BASE_MW_PER_WORKER, WASTE_KIND_RESOURCE, type GameData, type WasteInfraBuilding, type WastePathResult, type WastePathStage } from "../core";
 import { dicts, fill, type Lang } from "../i18n";
 import { formatDumps, formatInt, formatMW, formatMWh, formatNumber, formatPercent, formatTonsCompact, formatWasteTons, DASH } from "./format";
-import { dlcName, pickName, resourceName } from "./names";
+import { pickName, resourceName } from "./names";
 import { dumpsOf, incineratorsOf } from "./wasteOptions";
 
 /** Строка карточки: доля по виду отходов («Горючие отходы — 90 %»). */

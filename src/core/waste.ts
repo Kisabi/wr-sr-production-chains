@@ -14,7 +14,7 @@
 import { buildingFlows } from "./flows";
 import { MWH_PER_MW_DAY } from "./power";
 import { staff } from "./staff";
-import type { Building, WasteKind, WasteModel, WasteProfile } from "./types";
+import type { Building, WasteKind, WasteModel } from "./types";
 import type { LineWasteModel } from "./vehicleLine";
 import { TECH_WATER } from "./water";
 
