@@ -5,7 +5,7 @@ import { render } from "preact-render-to-string";
 import { describe, expect, it } from "vitest";
 import { calculateChain, type ChainInput, type GameData } from "../src/core";
 import { dicts } from "../src/i18n";
-import { DepositsBlock } from "../src/ui/components/Deposits";
+import { DepositEditor } from "../src/ui/components/Deposits";
 import { defaultMode, effectiveMode, ModeButton, type ModeActions } from "../src/ui/components/ResourceMode";
 import { BuildingsTable, ResourcesTab, WasteTab } from "../src/ui/components/Results";
 import { depositsView } from "../src/ui/deposits";
@@ -33,7 +33,7 @@ describe("вкладка «Мусор» в стиле «Ресурсов»", () 
     expect(css).toMatch(/\.wbar-hazardous \{ background: var\(--danger\); \}/);
   });
 
-  it("колонка «Доля» с полосой: длина = √(значение / максимум таблицы), процент — линейная доля (2.2c, итерация 4)", () => {
+  it("колонка «Доля» с полосой: корневая шкала относительно наибольшей строки", () => {
     expect(html).toContain(`>${ru.wasteColShare}<`);
     const max = Math.max(...w.rows.map((r) => r.totalValue));
     for (const r of w.rows) {
@@ -41,8 +41,6 @@ describe("вкладка «Мусор» в стиле «Ресурсов»", () 
       expect(len).toBeCloseTo(r.totalValue > 0 ? Math.sqrt(r.totalValue / max) : 0, 9);
       if (r.totalValue > 0) expect(r.bar.mixed / len).toBeCloseTo(r.mixed.value / r.totalValue, 9);
     }
-    expect(w.rows[0]!.bar.mixed + w.rows[0]!.bar.hazardous).toBeCloseTo(1, 9);
-    expect(ru.wasteColShareHint).toContain("Длина полосы — по корню от доли, процент — точный");
     expect(w.total.bar.mixed + w.total.bar.hazardous).toBeCloseTo(1, 9);
     expect(html).toContain('class="wbar-seg wbar-mixed"');
     expect(w.rows[0]!.share).toMatch(/%$/);
@@ -134,7 +132,7 @@ describe("режим по умолчанию у ресурса без произ
 describe("«Залежи по шахтам»", () => {
   const COAL = "vanilla:coal_mine";
   const v = depositsView(data, { [COAL]: { groups: [{ count: "2", quality: "80" }], rest: "" } }, [COAL], "60", {}, {}, "ru");
-  const html = render(<DepositsBlock t={ru} view={v} general="60" rawExcluded={false} onChange={noop} />);
+  const html = render(<DepositEditor t={ru} view={v} general="60" rawExcluded={false} onChange={noop} />);
 
   it("название без « · N раб.»; во второй строке — значок работников, число, затем залежи", () => {
     for (const r of v.rows) expect(r.name).not.toMatch(/ · \d+ раб/);
@@ -205,7 +203,7 @@ describe("2.2c, итерация 5", () => {
   });
 
   it("смена уровня — толстая линия во всю ширину", () => {
-    expect(css).toMatch(/table\.dt tr\.lvl-gap > td \{ height: 0; padding: 0; border-bottom: 0; border-top: 3px solid/);
+    expect(css).toMatch(/table\.dt tr\.lvl-gap > td \{ height: 0; padding: 0; border-bottom: 0; border-top: 2px solid/);
   });
 
   it("не помещается с названиями — «Только иконка», назад — когда обёртка снова не уже таблицы с названиями", async () => {

@@ -3,6 +3,7 @@
 // Клавиатура: стрелки по сетке (moveGrid), Enter / пробел — выбрать и закрыть, Esc — закрыть (фокус на кнопку «Вид»), Tab — закрыть.
 // На узком экране колонка одна (CSS); число колонок для стрелок читается по раскладке (offsetTop двух первых групп).
 import { useEffect, useId, useRef, useState } from "preact/hooks";
+import { HintButton } from "./HoverCard";
 import { moveGrid } from "../vehiclePicker";
 import { ChevronIcon } from "./Icon";
 
@@ -100,8 +101,10 @@ export function KindGrid({ label, options, value, onPick }: KindGridProps) {
         <div ref={pop} id={`${uid}-pop`} class="kg-pop" role="group" aria-label={label} onKeyDown={onKey}>
           <div class="kg-grid">
             {options.map((o, i) => (
-              <button
+              <HintButton
                 key={o.id}
+                hint={o.name}
+                clippedLabel=".kg-name"
                 type="button"
                 class={i === 0 ? "kg-btn kg-all" : "kg-btn"}
                 aria-pressed={o.id === value}
@@ -113,7 +116,7 @@ export function KindGrid({ label, options, value, onPick }: KindGridProps) {
               >
                 <span class="kg-name">{o.name}</span>
                 <span class="kg-count num">{o.count}</span>
-              </button>
+              </HintButton>
             ))}
           </div>
         </div>

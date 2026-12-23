@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { calculateChain, isLineResource, outputPerBuilding, producersOf, selectedProducer, type GameData } from "../src/core";
-import { resourceGroups } from "../src/ui/resourceGroups";
+import { pickerGroups, resourceGroups } from "../src/ui/resourceGroups";
 import { emptySettings, machineSettingsRows, parseSettings, producerChoices, sanitizeSettings, setRecipe, settingsChanged } from "../src/ui/settings";
 import { parseSaved } from "../src/ui/storage";
 import { perDayFieldValue, resolveTarget } from "../src/ui/target";
@@ -54,6 +54,11 @@ describe("outputPerBuilding", () => {
 
 describe("resourceGroups", () => {
   const g = resourceGroups(data);
+  it("темы выбора сохраняют каждый доступный ресурс ровно один раз", () => {
+    const groups = pickerGroups(data);
+    expect(groups.flatMap(g => g.ids).sort()).toEqual(Object.values(g).flat().sort());
+    expect(groups.find(g => g.key === "groupIndustry")?.ids).toContain("steel");
+  });
   const all = [...g.raw, ...g.intermediate, ...g.product];
 
   it("только ресурсы с производителем, без повторов", () => {
@@ -82,6 +87,7 @@ describe("resourceGroups", () => {
       resources: Object.fromEntries(["ore", "metal", "tool", "orphan"].map((id) => [id, { id, names: {}, unit: "t" }])),
       buildings: { m: b("m", "mine", "ore"), f: b("f", "factory", "metal", ["ore"]), g: b("g", "factory", "tool", ["metal"]) },
     } as unknown as GameData;
+    expect(pickerGroups(d)).toEqual([{ key: "groupOther", ids: ["ore", "metal", "tool"] }]);
     expect(resourceGroups(d)).toEqual({ raw: ["ore"], intermediate: ["metal"], product: ["tool"] });
   });
 });

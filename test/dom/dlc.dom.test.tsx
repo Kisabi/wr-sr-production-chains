@@ -3,6 +3,7 @@
 // считаются без них); выбранное здание выключенного DLC в списке производителя — серое, с меткой «Нужен DLC …»; «Добавить шахту…».
 import { readFileSync } from "node:fs";
 import { render } from "preact";
+import { useState } from "preact/hooks";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DlcId, GameData } from "../../src/core";
@@ -10,7 +11,7 @@ import { dicts } from "../../src/i18n";
 import { DepositsBlock } from "../../src/ui/components/Deposits";
 import { Producer } from "../../src/ui/components/Settings";
 import { VehiclePicker } from "../../src/ui/components/VehiclePicker";
-import { depositsView } from "../../src/ui/deposits";
+import { depositsView, type DepositsInput } from "../../src/ui/deposits";
 import { emptySettings, producerChoices, setDlc } from "../../src/ui/settings";
 import { catLabel, pickerItems, resetRememberedTab } from "../../src/ui/vehiclePicker";
 import type { VehiclesFile } from "../../src/ui/vehiclesData";
@@ -136,12 +137,32 @@ describe("«Добавить шахту…»", () => {
   );
   async function openAdd(dlcs: DlcId[], input = {}) {
     await act(() => { render(block(dlcs, input), mountNode()); });
-    await act(() => { host!.querySelector("details")!.setAttribute("open", ""); });
-    const trigger = host!.querySelector<HTMLButtonElement>(".dep-add-mine button.sel-trigger")!;
+    await act(() => { host!.querySelector<HTMLButtonElement>(".dep-open")!.click(); });
+    const trigger = document.querySelector<HTMLButtonElement>(".dep-add-mine button.sel-trigger")!;
     await act(() => { trigger.click(); });
     await tick();
     return [...document.body.querySelectorAll<HTMLElement>(".sel-opt")].map((r) => r.title);
   }
+
+  it("карточки доступны сразу, добавление переводит фокус и сохраняет соседнюю шахту", async () => {
+    function Editor() {
+      const [input, setInput] = useState<DepositsInput>({});
+      const view = depositsView(data, input, ["vanilla:coal_mine"], "50", {}, {}, "ru", []);
+      return <DepositsBlock t={ru} view={view} general="50" rawExcluded={false} onChange={setInput} />;
+    }
+    const click = (selector: string) => act(() => { document.querySelector<HTMLElement>(selector)!.click(); });
+    await act(() => { render(<Editor />, mountNode()); });
+    await click(".dep-open");
+    await click(".dep-add");
+    await type(document.querySelector<HTMLInputElement>(".dep-pct")!, "73");
+    await click(".dep-add-mine button");
+    await tick();
+    await click('.sel-opt[title="vanilla:oil_mine"]');
+    await tick();
+    expect(document.querySelectorAll(".dep-body")).toHaveLength(2);
+    expect(document.activeElement === document.querySelector(".dep-outside .dep-count")).toBe(true);
+    expect(document.querySelector<HTMLInputElement>(".dep-type:not(.dep-outside) .dep-pct")!.value).toBe("73");
+  });
 
   it("шахты выключенного DLC скрыты из списка добавления", async () => {
     const off = await openAdd(["dlc5"]);
@@ -156,8 +177,8 @@ describe("«Добавить шахту…»", () => {
   it("уже заданная шахта выключенного DLC — строка серого вида с меткой «Нужен DLC Early Start»", async () => {
     const input = { "dlc3:mine_coal": { groups: [{ count: "2", quality: "50" }], rest: "" } };
     await act(() => { render(block(["dlc5"], input), mountNode()); });
-    await act(() => { host!.querySelector("details")!.setAttribute("open", ""); });
-    const row = host!.querySelector<HTMLElement>("li.dep-needs-dlc")!;
+    await act(() => { host!.querySelector<HTMLButtonElement>(".dep-open")!.click(); });
+    const row = document.querySelector<HTMLElement>("li.dep-needs-dlc")!;
     expect(row).not.toBeNull();
     expect(row.textContent).toContain("Нужен DLC Early Start");
   });

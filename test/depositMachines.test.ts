@@ -21,6 +21,32 @@ const run = (perDay: number, deposits: Parameters<typeof normalizeDeposits>[1]) 
   calculateChain(data, { targets: [{ resource: "rawbauxite", perDay }], year: 1960, quality: 0.6, recipe: {}, imports: [], machines: settings, deposits, producerMode: "fixed" });
 
 describe("S-51: расчёт", () => {
+  it("считает персонал отдельно для групп и остальных шахт", () => {
+    const groups = [{ count: 2, quality: 0.6, noWorkers: false }, { count: 1, quality: 0.6 }];
+    const r = run(1000, { [BAUXITE]: { groups, restNoWorkers: true } });
+    const row = r.buildings[BAUXITE]!;
+    const dep = r.nodes.rawbauxite!.deposits!;
+    expect(dep.groups[0]!.outPerBuilding).toBeGreaterThan(dep.groups[1]!.outPerBuilding);
+    expect(row.workers).toBe(2 * data.buildings[BAUXITE]!.workers);
+    expect(row.waterPerDay).toBeGreaterThan(0);
+    const rest = run(1000, { [BAUXITE]: { groups: [], restNoWorkers: false } }).buildings[BAUXITE]!;
+    expect(rest.workers).toBe(rest.count * data.buildings[BAUXITE]!.workers);
+    const saved = { [BAUXITE]: { groups: [{ count: 1, quality: 60, noWorkers: false }], restNoWorkers: true } };
+    expect(depositsToSaved(depositsFromSaved(parseSavedDeposits(saved)))).toEqual(saved);
+  });
+  it("разные модели, пустое место и отдельная техника остальных шахт", () => {
+    const slots = [CAT, "", E10011];
+    const base = resolveMachines(data, BAUXITE, settings[BAUXITE])!;
+    expect(groupMachine(data, BAUXITE, base, slots).skillTotal).toBe(70);
+    expect(groupMachine(data, BAUXITE, base, ["", "", ""]).skillTotal).toBe(0);
+    const d = { [BAUXITE]: { groups: [{ count: 1, quality: 0.6, machine: slots }], restMachine: ["", CAT, ""] } };
+    const dep = run(1000, d).nodes.rawbauxite!.deposits!;
+    expect(dep.groups[0]!.machine).toEqual(slots);
+    expect(dep.machines).toBe(2 + dep.extra.count);
+    expect(dep.extra.machine).toEqual(["", CAT, ""]);
+    expect(dep.groups[0]!.outPerBuilding / dep.extra.outPerBuilding).toBeCloseTo(70 / 37);
+    expect(out(settings, 0.6, d)).toBeCloseTo(dep.extra.outPerBuilding);
+  });
   it("группа со своей машиной считается с её навыком; группа без поля — «как в Настройках»", () => {
     const r = run(1, { [BAUXITE]: { groups: [{ count: 2, quality: 0.8, machine: CAT }, { count: 1, quality: 0.4 }] } });
     const [a, b] = r.nodes.rawbauxite!.deposits!.groups;

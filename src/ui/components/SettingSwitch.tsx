@@ -14,13 +14,13 @@ export function SettingSwitch({ label, hint, checked, disabled, compact, onChang
   );
 }
 
-/** Компактный переключатель без «i» (колонка «Режим» таблицы): вид как у SettingSwitch, размер под строку; подсказка — title и aria-label. */
+/** Компактный переключатель для колонки «Режим» с отдельной кнопкой подсказки. */
 export function MiniSwitch({ label, title, ariaLabel, checked, disabled, class: cls, onChange }: { label: string; title: string; ariaLabel: string; checked: boolean; disabled?: boolean; class?: string; onChange: (on: boolean) => void }) {
   return (
-    <label class={cls ? `switch switch-sm ${cls}` : "switch switch-sm"} title={title}>
+    <span class="switch-with-mark"><label class={cls ? `switch switch-sm ${cls}` : "switch switch-sm"}>
       <input type="checkbox" role="switch" checked={checked} disabled={disabled} aria-label={ariaLabel} onChange={(e) => onChange((e.currentTarget as HTMLInputElement).checked)} />
       <span class="switch-track" aria-hidden="true" />
       <span aria-hidden="true">{label}</span>
-    </label>
+    </label><InfoTip text={title} label={label} /></span>
   );
 }

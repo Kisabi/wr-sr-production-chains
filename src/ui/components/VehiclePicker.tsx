@@ -1,9 +1,10 @@
+import { HintButton } from "./HoverCard";
 // Окно выбора модели техники (план 2.2.0, п. 4.2): модальное, в <body>; поиск по всем вкладкам, вкладки по линии с числами, «Вид»,
 // «Только модели <год> г.», сортировка, список (listbox, aria-activedescendant) и карточка модели справа (на узком экране — под списком).
 // Логика фильтров и клавиатуры — чистые функции vehiclePicker.ts; здесь — разметка, фокус и обработчики.
 import { createPortal } from "preact/compat";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { DlcId, LineKind } from "../../core";
+import { workshopItemId, type DlcId, type LineKind } from "../../core";
 import { fill, type Dict, type Lang } from "../../i18n";
 import { captureFocus, trapTab } from "../chainsView";
 import { dlcName } from "../names";
@@ -21,7 +22,7 @@ import { VehicleCardView } from "./VehicleCard";
 /** Высота строки списка, px: та же, что в CSS (.vp-opt) — виртуализация, PgUp / PgDn. */
 export const ROW_HEIGHT = 56;
 /** Строк сверх видимых с каждой стороны (прокрутка без пустых полос). */
-const OVERSCAN = 8;
+const OVERSCAN = 4;
 /** Высота списка до первого замера (и в разметке без DOM), px. */
 const DEFAULT_VIEWPORT = 600;
 
@@ -47,6 +48,7 @@ export interface VehiclePickerProps {
   sort?: { field: PickerSort; dir: SortDir };
   onSort?: (s: { field: PickerSort; dir: SortDir }) => void;
   /** Ряд завода (итерация 3, п. 4): вкладка закреплена за видом линии ряда, остальные недоступны с пояснением; null — вида ещё нет. */
+  lineName?: string;
   lockKind?: LineKind | null;
   /** Включённые DLC: модели выключенных не показываются (filterPicker). */
   dlcs?: readonly DlcId[];
@@ -57,6 +59,7 @@ export interface VehiclePickerProps {
   onPick: (id: string) => void;
   onClose: () => void;
   /** Кнопка, открывшая окно: на неё возвращается фокус при закрытии. */
+  focusNewRow?: boolean;
   returnFocusTo?: { current: HTMLElement | null };
 }
 
@@ -77,15 +80,24 @@ export function VehiclePicker(p: VehiclePickerProps) {
   );
   const uid = useId();
   const root = useRef<HTMLDivElement>(null);
+  const added = useRef(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const [query, setQuery] = useState("");
   const [tab, setTabState] = useState<LineKind>(() => p.lockKind ?? initialTab(items ?? [], p.current));
   const [cat, setCat] = useState(CAT_ALL);
+  const [excludeMods, setExcludeMods] = useState(false);
   const [onlyYear, setOnlyYear] = useState(false);
-  const [sortState, setSortState] = useState<{ field: PickerSort; dir: SortDir }>(p.sort ?? { field: DEFAULT_SORT, dir: DEFAULT_SORT_DIR });
+  const [ordinarySort, setSortState] = useState<{ field: PickerSort; dir: SortDir }>(p.sort ?? { field: DEFAULT_SORT, dir: DEFAULT_SORT_DIR });
+  const [skillSort, setSkillSort] = useState<{ field: PickerSort; dir: SortDir } | null>(null);
+  const sortState = skillSort ?? ordinarySort;
   const sort = sortState.field;
   const setSort = (s: { field: PickerSort; dir: SortDir }) => {
+    if (s.field.startsWith("skill:")) {
+      setSkillSort(s);
+      return;
+    }
+    setSkillSort(null);
     setSortState(s);
     p.onSort?.(s);
   };
@@ -94,8 +106,8 @@ export function VehiclePicker(p: VehiclePickerProps) {
 
   const catName = (id: string) => (id === CAT_ALL ? t.vehKindAll : (p.catName?.(id) ?? id));
   const view = useMemo(
-    () => filterPicker(items ?? [], { tab, cat, query, year: onlyYear ? p.year : null, sort, dir: sortState.dir, lang, catName, dlcs: p.dlcs }),
-    [items, tab, cat, query, onlyYear, p.year, sort, sortState.dir, lang, p.dlcs],
+    () => filterPicker(excludeMods ? (items ?? []).filter((item) => !workshopItemId(item.id)) : items ?? [], { tab, cat, query, year: onlyYear ? p.year : null, sort, dir: sortState.dir, lang, catName, dlcs: p.dlcs }),
+    [items, tab, cat, query, excludeMods, onlyYear, p.year, sort, sortState.dir, lang, p.dlcs],
   );
   const list = view.list;
   const activeIndex = active === null ? -1 : list.findIndex((i) => i.id === active);
@@ -116,14 +128,14 @@ export function VehiclePicker(p: VehiclePickerProps) {
     const raf = requestAnimationFrame(() => searchRef.current?.focus());
     return () => {
       cancelAnimationFrame(raf);
-      restore();
+      if (!added.current) restore();
     };
   }, []);
 
   // Виртуализация: рисуются строки окна прокрутки (visibleRange); прокрутка и высота списка — состояние.
   // Начальная прокрутка — к модели строки (замена): её строка нарисована сразу, aria-activedescendant ссылается на неё.
-  const [scroll, setScroll] = useState(() => ({ top: activeIndex >= 0 ? scrollToRow(activeIndex, 0, DEFAULT_VIEWPORT, ROW_HEIGHT) : 0, height: DEFAULT_VIEWPORT }));
-  const range = visibleRange(list.length, scroll.top, scroll.height, ROW_HEIGHT, OVERSCAN);
+  const [scroll, setScroll] = useState(() => ({ top: activeIndex >= 0 ? scrollToRow(Math.floor(activeIndex / 2), 0, DEFAULT_VIEWPORT, ROW_HEIGHT) : 0, height: DEFAULT_VIEWPORT }));
+  const range = visibleRange(Math.ceil(list.length / 2), scroll.top, scroll.height, ROW_HEIGHT, OVERSCAN);
   const onScroll = () => {
     const el = listRef.current;
     if (el) setScroll((s) => (s.top === el.scrollTop && s.height === el.clientHeight ? s : { top: el.scrollTop, height: el.clientHeight }));
@@ -148,7 +160,7 @@ export function VehiclePicker(p: VehiclePickerProps) {
   useLayoutEffect(() => {
     const el = listRef.current;
     if (!el || activeIndex < 0) return;
-    const top = scrollToRow(activeIndex, el.scrollTop, el.clientHeight, ROW_HEIGHT);
+    const top = scrollToRow(Math.floor(activeIndex / 2), el.scrollTop, el.clientHeight, ROW_HEIGHT);
     if (top !== el.scrollTop) {
       el.scrollTop = top;
       onScroll();
@@ -158,12 +170,14 @@ export function VehiclePicker(p: VehiclePickerProps) {
   const setTab = (next: LineKind) => {
     if (p.lockKind && next !== p.lockKind) return;
     setTabState(next);
+    setSkillSort(null);
     setCat(CAT_ALL);
     setActive(null);
   };
   const pick = (it: PickerItem | undefined) => {
     if (!it || it.notComputed) return;
     rememberTab(it.tab);
+    added.current = !!p.focusNewRow;
     p.onPick(it.id);
     p.onClose();
   };
@@ -196,7 +210,14 @@ export function VehiclePicker(p: VehiclePickerProps) {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     // В поле поиска Home / End — для текста.
     if (where === "search" && (e.key === "Home" || e.key === "End")) return;
-    const a = pickerKey(e.key, where, list, active, page());
+    const step = where === "list" ? { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -2, ArrowDown: 2 }[e.key] : undefined;
+    if (step !== undefined && list.length > 0) {
+      e.preventDefault();
+      const index = activeIndex < 0 ? 0 : Math.max(0, Math.min(list.length - 1, activeIndex + step));
+      setActive(list[index]!.id);
+      return;
+    }
+    const a = pickerKey(e.key, where, list, active, page() * 2);
     if (!a || a.type === "close") return; // Esc — обработчик окна.
     e.preventDefault();
     if (a.type === "pick") pick(list.find((x) => x.id === a.id));
@@ -209,6 +230,7 @@ export function VehiclePicker(p: VehiclePickerProps) {
     const next = moveTab(e.key, tab);
     if (!next) return;
     e.preventDefault();
+    if (p.lockKind && next !== p.lockKind) return;
     setTab(next);
     document.getElementById(`${uid}-tab-${next}`)?.focus();
   };
@@ -227,7 +249,23 @@ export function VehiclePicker(p: VehiclePickerProps) {
   const titleId = `${uid}-title`;
   const listId = `${uid}-list`;
   const sortName: Record<PickerSort, string> = { name: t.vehSortName, cat: t.vehSortCat, from: t.vehSortFrom, to: t.vehSortTo, capacity: t.vehSortCapacity, power: t.vehSortPower, weight: t.vehSortWeight, speed: t.vehSortSpeed, length: t.vehSortLength, workDays: t.vehSortWorkDays, perDay: t.vehSortPerDay };
-  const sortOptions = SORT_FIELDS.map((f) => ({ id: f, name: sortName[f] }));
+  const skills = useMemo(() => {
+    const names = new Map<PickerSort, string>();
+    if (cat !== CAT_ALL) {
+      for (const item of items ?? []) {
+        if (item.tab !== tab || !item.cats.includes(cat)) continue;
+        if (p.dlcs && (item.dlc === "dlc3" || item.dlc === "dlc5") && !p.dlcs.includes(item.dlc)) continue;
+        for (const [field, label] of Object.entries(item.skillNames ?? {})) {
+          names.set(field as PickerSort, label);
+        }
+      }
+    }
+    return names;
+  }, [items, tab, cat, p.dlcs]);
+  for (const [field, name] of skills) sortName[field] = fill(t.vehSortSkill, { name });
+  const fields = [...SORT_FIELDS, ...skills.keys()];
+  const lockMessage = p.lockKind ? fill(t.vehTabLocked, { kind: p.lineName || tabLabel(t, p.lockKind) }) : "";
+  const sortOptions = fields.map((f) => ({ id: f, name: sortName[f] }));
   const replace = p.current !== undefined;
   const onlyYearLabel = fill(t.vehOnlyYear, { year: p.year ?? "…" });
 
@@ -257,6 +295,10 @@ export function VehiclePicker(p: VehiclePickerProps) {
             onKeyDown={onKey("search")}
           />
           {/* Тот же переключатель, что «Покрывает нужды цепочки» в строке цели (SettingSwitch compact, с «i»; итерация 6, п. 2): год в панели неверен — недоступен. */}
+          <SettingSwitch compact label={t.vehExcludeMods} hint={t.vehExcludeModsHint} checked={excludeMods} onChange={(on) => {
+            setExcludeMods(on);
+            setActive(null);
+          }} />
           <span class="vp-year">
             <SettingSwitch
               compact
@@ -273,8 +315,9 @@ export function VehiclePicker(p: VehiclePickerProps) {
         </div>
         <div class="vp-tabs" role="tablist" aria-label={t.vehTabsLabel}>
           {PICKER_TABS.map((k) => (
-            <button
+            <HintButton
               key={k}
+              hint={k !== p.lockKind ? lockMessage : ""}
               id={`${uid}-tab-${k}`}
               type="button"
               role="tab"
@@ -282,12 +325,12 @@ export function VehiclePicker(p: VehiclePickerProps) {
               aria-selected={k === tab}
               aria-controls={listId}
               tabIndex={k === tab ? 0 : -1}
-              {...(p.lockKind && k !== p.lockKind ? { "aria-disabled": "true" as const, title: fill(t.vehTabLocked, { kind: tabLabel(t, p.lockKind) }) } : {})}
+              {...(p.lockKind && k !== p.lockKind ? { "aria-disabled": "true" as const, "aria-label": tabLabel(t, k) + ". " + lockMessage } : {})}
               onClick={() => k !== tab && setTab(k)}
               onKeyDown={onTabKey}
             >
               {tabLabel(t, k)} <span class="vp-tab-count">{view.tabCounts[k]}</span>
-            </button>
+            </HintButton>
           ))}
         </div>
         <div class="vp-filters">
@@ -298,6 +341,7 @@ export function VehiclePicker(p: VehiclePickerProps) {
               options={view.cats.map((c) => ({ id: c.id, name: catName(c.id), count: c.count }))}
               value={cat}
               onPick={(c) => {
+                if (c !== cat) setSkillSort(null);
                 setCat(c);
                 setActive(null);
               }}
@@ -305,10 +349,10 @@ export function VehiclePicker(p: VehiclePickerProps) {
           </span>
           <span class="vp-sort">
             <span class="vp-filter-label" aria-hidden="true">{t.vehSort}:</span>
-            <Select options={sortOptions} value={sort} label={`${t.vehSort}: ${sortName[sort]}`} class="vp-sort-sel" noIcons onPick={(f) => setSort({ field: f as PickerSort, dir: sortState.dir })}>
+            <Select options={sortOptions} value={sort} label={`${t.vehSort}: ${sortName[sort]}`} class="vp-sort-sel" noIcons onPick={(f) => setSort({ field: f as PickerSort, dir: f.startsWith("skill:") ? "desc" : sortState.dir })}>
               {/* Все подписи в одной ячейке сетки, видна выбранная: кнопка всегда по самой длинной подписи языка. */}
               <span class="vp-sort-face">
-                {SORT_FIELDS.map((f) => (
+                {fields.map((f) => (
                   <span key={f} class={f === sort ? "" : "vp-sort-ghost"} aria-hidden={f === sort ? undefined : "true"}>{sortName[f]}</span>
                 ))}
               </span>
@@ -324,7 +368,7 @@ export function VehiclePicker(p: VehiclePickerProps) {
             </button>
           {/* Быстрый доступ, как кнопки сортировки в игре («Nazwa», «Pojemność całkowita», «Prędkość»): повторный щелчок меняет направление. */}
           <span class="vp-quick" role="group" aria-label={t.vehSort}>
-            {QUICK_SORTS.map((f) => (
+            {[...QUICK_SORTS, ...skills.keys()].map((f) => (
               <button
                 key={f}
                 type="button"
@@ -332,8 +376,8 @@ export function VehiclePicker(p: VehiclePickerProps) {
                 aria-pressed={sort === f}
                 onClick={() => setSort(quickSort(f, sortState))}
               >
-                {sortName[f]}
-                {sort === f && <span aria-hidden="true"> {sortState.dir === "asc" ? "↑" : "↓"}</span>}
+                {skills.get(f) ?? sortName[f]}
+                <span class="vp-quick-arrow" aria-hidden="true">{(sort === f ? sortState.dir : quickSort(f, sortState).dir) === "asc" ? "↑" : "↓"}</span>
               </button>
             ))}
           </span>
@@ -358,13 +402,13 @@ export function VehiclePicker(p: VehiclePickerProps) {
                   onScroll={onScroll}
                 >
                   {range.top > 0 && <li class="vp-spacer" role="presentation" style={{ height: `${range.top}px` }} />}
-                  {list.slice(range.start, range.end).map((it, i) => (
+                  {list.slice(range.start * 2, range.end * 2).map((it, i) => (
                     <li
                       key={it.id}
                       id={`${uid}-o-${it.id}`}
                       role="option"
                       aria-setsize={list.length}
-                      aria-posinset={range.start + i + 1}
+                      aria-posinset={range.start * 2 + i + 1}
                       aria-selected={it.id === active}
                       aria-disabled={it.notComputed ? "true" : undefined}
                       class={`vp-opt${it.id === active ? " active" : ""}${it.notComputed ? " vp-off" : ""}${it.id === p.current ? " vp-current" : ""}`}
@@ -372,15 +416,15 @@ export function VehiclePicker(p: VehiclePickerProps) {
                       onClick={() => setActive(it.id)}
                       onDblClick={() => pick(it)}
                     >
-                      <Icon icon={it.icon} alt="" size={40} />
+                      {it.icon && <Icon icon={it.icon} alt="" size={40} />}
                       <span class="vp-opt-text">
                         <span class="vp-opt-name">
                           <span class="vp-opt-title">{it.name}</span>
                           {it.dlc && <RowBadge t={t} dlc={it.dlc} />}
                         </span>
                         {it.notComputed && <span class={it.inRow ? "vp-opt-sub muted" : "vp-opt-sub veh-unknown"}>{it.notComputed}</span>}
+                        <span class="vp-opt-years num">{it.yearsText}</span>
                       </span>
-                      <span class="vp-opt-years num">{it.yearsText}</span>
                     </li>
                   ))}
                   {range.bottom > 0 && <li class="vp-spacer" role="presentation" style={{ height: `${range.bottom}px` }} />}

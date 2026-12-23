@@ -1,3 +1,5 @@
+import { UtilityMetrics } from "./UtilityMetrics";
+import { SkipMark } from "./Results";
 // Вкладка «Утилизация» (этап 2.4.0, шаг 3б): выбор печи и свалки, схема пути мусора, «Нужды переработки». Только показ.
 // Схема — общий SankeyView (components/Scheme.tsx) с моделью ui/wasteScheme.ts; выбор зданий — общий Select, как в таблице.
 import { Fragment } from "preact";
@@ -12,12 +14,10 @@ import type { WasteOptions } from "../wasteOptions";
 import type { WasteBuildingCard, WasteOptionView, WastePathView } from "../wastePathView";
 import { nodeFlows, type WasteSchemeLink, type WasteSchemeModel, type WasteSchemeNode } from "../wasteScheme";
 import { SourceBadges } from "./Badges";
-import { useHoverCard, InfoTip } from "./HoverCard";
-import { BoltIcon, Icon, WorkerIcon } from "./Icon";
+import { useHoverCard, HoverCard, InfoTip } from "./HoverCard";
+import { ClockIcon, Icon, WorkerIcon } from "./Icon";
 import { SankeyView, type NodeLines, type SchemeAdapter } from "./Scheme";
 import { Select, type SelectOption } from "./Select";
-import { CountCell, Head } from "./TableHead";
-import { TableWrap } from "./TableWrap";
 
 /** Загрузка ниже — показывается «загрузка 23 %» (как на схеме ресурсов). */
 const FULL_LOAD = 0.9995;
@@ -163,13 +163,17 @@ export function BuildingPick({ t, label, opts, value, onPick, compact, bare }: {
   );
 }
 
-/** Настройки пути над схемой: печь, свалка, первичная сортировка, «био отдельно» (активна только при первичной). */
+/** Сортировка и резервный выбор зданий, когда соответствующего потока нет. */
 export function WastePathOptions({ t, path, options, onOptions }: { t: Dict; path: WastePathView; options: WasteOptions; onOptions: (o: WasteOptions) => void }) {
   const set = (patch: Partial<WasteOptions>) => onOptions({ ...options, ...patch });
   return (
     <div class="waste-options" role="group" aria-label={t.wastePathOptions}>
-      <BuildingPick t={t} label={t.wasteIncineratorLabel} opts={path.options.incinerators} value={options.incinerator} onPick={(id) => set({ incinerator: id })} />
-      <BuildingPick t={t} label={t.wasteDumpLabel} opts={path.options.dumps} value={options.dump} onPick={(id) => set({ dump: id })} />
+      {!path.needs.rows.some(r => r.id === options.incinerator) && (
+        <BuildingPick t={t} label={t.wasteIncineratorLabel} opts={path.options.incinerators} value={options.incinerator} onPick={(id) => set({ incinerator: id })} />
+      )}
+      {!path.dump && (
+        <BuildingPick t={t} label={t.wasteDumpLabel} opts={path.options.dumps} value={options.dump} onPick={(id) => set({ dump: id })} />
+      )}
       <div class="waste-options-sort">
         <div class="field field-inline">
           <label class="switch">
@@ -417,102 +421,127 @@ export function WasteScheme({ t, lang, data, path, model, onByBuildings, initial
 
 // --- Нужды переработки ------------------------------------------------------------------------------------------
 
-/** Название здания пути с карточкой при наведении (как в таблице «Здания»). */
-function NeedsName({ t, path, id, name, icon, dlc }: { t: Dict; path: WastePathView; id: string; name: string; icon?: string; dlc?: "dlc3" | "dlc5" }) {
-  const c = path.cards[id];
-  const { trigger, card: hc } = useHoverCard(() => (c ? <WasteBuildingCardView t={t} c={c} /> : null), false);
+export function WasteNeedsBlock({ t, path, powerIcon, options, onOptions }: Pick<DisposalTabProps, "options" | "onOptions"> & { t: Dict; path: WastePathView; powerIcon?: string }) {
+  const n = path.needs;
+  if (!n.rows.length) return null;
+  const u = path.unit;
+  const workersWaste = n.extra.find(x => x.id === "workersWaste");
+  const chemicals = n.extra.find(x => x.id === "chemicals");
   return (
-    <span class="name-cell">
-      <span class="sel-wrap" ref={trigger.ref as preact.Ref<HTMLSpanElement>} onPointerEnter={trigger.onPointerEnter} onPointerLeave={trigger.onPointerLeave}>
-        <span class="nc-icon"><Icon icon={icon} alt="" size={32} /></span>
-        <span class="nc-labels">
-          <span class="nc-name">{name}</span>
-          <SourceBadges t={t} dlc={dlc} compact />
-        </span>
-      </span>
-      {hc}
-    </span>
+    <section class="waste-needs" aria-label={t.wasteNeedsTitle}>
+      <h3>{t.wasteNeedsTitle} <span class="muted waste-needs-note">{t.wasteNeedsNote}</span></h3>
+      <div class="processing-grid">
+        {n.rows.map(r => {
+          const furnace = path.options.incinerators.some(o => o.id === r.id);
+          const card = path.cards[r.id];
+          const name = <>
+            <Icon icon={r.icon} alt="" size={32} />
+            <strong>{r.name}</strong>
+            <SourceBadges t={t} dlc={r.dlc} compact />
+          </>;
+          return (
+            <article key={r.id} class="card processing-card" aria-label={r.name}>
+              <div class="processing-heading">
+                {furnace && options && onOptions ? (
+                  <div class="util-pick">
+                    <BuildingPick bare t={t} label={t.wasteIncineratorLabel} opts={path.options.incinerators}
+                      value={options.incinerator} onPick={incinerator => onOptions({ ...options, incinerator })} />
+                  </div>
+                ) : card ? (
+                  <HoverCard class="processing-name" label={r.name} content={() => <WasteBuildingCardView t={t} c={card} />}>
+                    {name}
+                  </HoverCard>
+                ) : <span class="processing-name">{name}</span>}
+                {chemicals && r.chemicals && (
+                  <SkipMark info={{
+                    text: chemicals.note,
+                    label: [chemicals.note, r.chemicals, u].join(" "),
+                    flows: [{ resource: chemicals.id, name: chemicals.name, icon: chemicals.icon, text: r.chemicals + " " + u }],
+                  }} />
+                )}
+                <strong class="processing-count">×{r.count}</strong>
+              </div>
+              <div class="processing-flow">
+                {r.flowIcon && <Icon icon={r.flowIcon} alt="" size={20} />}
+                <strong aria-label={t.wasteNeedsColFlowHint + " · " + r.flow + " " + u}>{r.flow}</strong> {u}
+                <span class="muted">{t.wasteNeedsColFlow}</span>
+                {furnace && workersWaste && (
+                  <InfoTip label={t.wasteNeedsColFlow} text={[
+                    t.wasteIncluded + " · " + workersWaste.name,
+                    workersWaste.value + " " + u + " · " + workersWaste.note,
+                  ]} />
+                )}
+              </div>
+              {r.capacity && (
+                <dl class="processing-capacity">
+                  <div><dt>{t.wastePathColLoadHint}</dt><dd>{r.load}</dd></div>
+                  <div><dt>{t.wasteCardThroughput}</dt><dd>{r.capacity} {u}</dd></div>
+                  <div><dt>{t.wasteSpare}</dt><dd>{r.spare} {u}</dd></div>
+                </dl>
+              )}
+              <UtilityMetrics t={t} values={r} powerIcon={powerIcon} />
+            </article>
+          );
+        })}
+      </div>
+      {n.rows.length > 1 && (
+        <div class="processing-total">
+          <strong>{t.wasteNeedsTotal}</strong>
+          <UtilityMetrics t={t} values={n} powerIcon={powerIcon} />
+        </div>
+      )}
+      {n.extra.filter(x => x !== chemicals && x.id !== "workersWaste").map(x => (
+        <div key={x.id} class="processing-extra">
+          <Icon icon={x.icon} alt="" size={18} />
+          <span>{x.name}</span>
+          <span>{x.value} {u}</span>
+          <span class="muted">{x.note}</span>
+        </div>
+      ))}
+    </section>
   );
 }
 
-/** Блок «Нужды переработки» в стиле таблицы «Здания»: иконки зданий, те же столбцы; химикаты и мусор работников — строками. */
-export function WasteNeedsBlock({ t, path, powerIcon, workersIcon }: { t: Dict; path: WastePathView; powerIcon?: string; workersIcon?: string }) {
-  const n = path.needs;
-  if (n.rows.length === 0) return null;
-  const u = path.unit;
+function DumpCard({ t, path, options, onOptions }: Pick<DisposalTabProps, "t" | "options" | "onOptions"> & { path: WastePathView }) {
+  const d = path.dump;
+  if (!d) return null;
+  const forecast = d.toNotFill || d.enough || d.perYear || d.days;
+  const dumpIcon = path.cards[d.id]?.icon;
   return (
-    <section class="waste-needs" aria-label={t.wasteNeedsTitle}>
-      <h3>{t.wasteNeedsTitle} <span class="muted waste-needs-note">· {t.wasteNeedsNote}</span></h3>
-      <TableWrap>
-        <table class="dt buildings brief waste-needs-table">
-          <caption class="sr-only">{t.wasteNeedsTitle}</caption>
-          <colgroup>
-            <col class="col-name" />
-            <col class="col-count" />
-            <col class="col-num col-flow" />
-            <col class="col-num col-workers" />
-            <col class="col-num col-mw" />
-            <col class="col-num col-mwh" />
-          </colgroup>
-          <thead>
-            <tr>
-              <th scope="col" class="th-name">{t.colBuilding}</th>
-              <Head label={t.colCountShort} hint={t.colCountHint} />
-              <Head hint={t.wasteNeedsColFlowHint} text={`${t.wasteNeedsColFlow}, ${u}`} grp />
-              <Head hint={t.colWorkersHint} icon={workersIcon} svg={WorkerIcon} grp />
-              <Head hint={t.colTotalMWHint} icon={powerIcon} svg={BoltIcon} text={t.colTotalMWShort} stack />
-              <Head label={t.colTotalMWhShort} hint={t.colTotalMWhHint} />
-            </tr>
-          </thead>
-          <tbody>
-            {n.rows.map((r) => (
-              <tr key={r.id}>
-                <th scope="row" class="name">
-                  <NeedsName t={t} path={path} id={r.id} name={r.name} icon={r.icon} dlc={r.dlc} />
-                </th>
-                <CountCell c={r.count} />
-                <td class="num grp-end">
-                  {r.flow}
-                  <span class="num-sub" title={t.wastePathColLoadHint}>{r.load}</span>
-                </td>
-                <td class="num grp-end">{r.workers}</td>
-                <td class="num">{r.mw}</td>
-                <td class="num">{r.mwh}</td>
-              </tr>
-            ))}
-            {n.extra.map((x) => (
-              <tr key={x.id} class="waste-needs-extra">
-                <th scope="row" class="name">
-                  <span class="name-cell">
-                    <span class="sel-wrap">
-                      <span class="nc-icon"><Icon icon={x.icon} alt="" size={32} /></span>
-                      <span class="nc-labels">
-                        <span class="nc-name">{x.name}</span>
-                        <span class="muted waste-card-mark">{x.note}</span>
-                      </span>
-                    </span>
-                  </span>
-                </th>
-                <td class="num"><span class="dim">—</span></td>
-                <td class="num grp-end">{x.value}</td>
-                <td class="num grp-end"><span class="dim">—</span></td>
-                <td class="num"><span class="dim">—</span></td>
-                <td class="num"><span class="dim">—</span></td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr>
-              <th scope="row" class="name">{t.wasteNeedsTotal}</th>
-              <td class="num" />
-              <td class="num grp-end" />
-              <td class="num grp-end">{n.workers}</td>
-              <td class="num">{n.mw}</td>
-              <td class="num">{n.mwh}</td>
-            </tr>
-          </tfoot>
-        </table>
-      </TableWrap>
+    <section class="waste-needs" aria-label={t.wasteStorage}>
+      <h3>{t.wasteStorage}</h3>
+      <div class="dump-layout">
+        <article class="card processing-card dump-card">
+          <div class="processing-heading">
+            {options && onOptions ? (
+              <div class="util-pick">
+                <BuildingPick bare t={t} label={t.wasteDumpLabel} opts={path.options.dumps} value={options.dump}
+                  onPick={dump => onOptions({ ...options, dump })} />
+              </div>
+            ) : <strong>{d.name}</strong>}
+          </div>
+          <dl class="processing-capacity">
+            <div><dt>{t.wasteDumpInflow}</dt><dd>{d.inflow}</dd></div>
+            <div><dt>{t.wasteCardCapacity}</dt><dd>{d.capacity}</dd></div>
+            <div><dt>{t.wasteDumpLoss}</dt><dd>{d.loss}</dd></div>
+          </dl>
+        </article>
+        <article class="card processing-card dump-forecast">
+          <h4><ClockIcon />{t.wasteDumpForecast}</h4>
+          {forecast && (
+            <div class="dump-forecast-main">
+              {dumpIcon && <Icon icon={dumpIcon} alt="" size={24} />}
+              <strong>{forecast}</strong>
+            </div>
+          )}
+          {!d.enough && (
+            <div class="dump-forecast-details">
+              {d.perYear && d.toNotFill && <span>{d.perYear}</span>}
+              {d.days && <span>{d.days}</span>}
+            </div>
+          )}
+        </article>
+      </div>
     </section>
   );
 }
@@ -540,7 +569,9 @@ export function DisposalTab({ t, lang, data, path, scheme, options, onOptions, o
   return (
     <div class="waste-body disposal">
       {options && onOptions && <WastePathOptions t={t} path={path} options={options} onOptions={onOptions} />}
-      <WasteNeedsBlock t={t} path={path} powerIcon={icons?.power} workersIcon={icons?.workers} />
+      <WasteNeedsBlock t={t} path={path} powerIcon={icons?.power} options={options} onOptions={onOptions} />
+      <DumpCard t={t} path={path} options={options} onOptions={onOptions} />
+      <h3 class="util-block-title">{t.wastePathTitle}</h3>
       <WasteScheme t={t} lang={lang} data={data} path={path} model={scheme} {...(onByBuildings ? { onByBuildings } : {})} {...(initialSize ? { initialSize } : {})} />
     </div>
   );

@@ -208,6 +208,19 @@ describe("сортировка окна (итерация 7, п. 2)", () => {
   const val = (i: PickerItem, k: Exclude<PickerSort, "name" | "cat">) => i.sortVals?.[k];
   const fields = ["from", "to", "capacity", "power", "weight", "speed", "length", "workDays", "perDay"] as const;
 
+  it("тракторы по навыку, равные по имени, без навыка в конце", () => {
+    const tractor = itemsRu.find((i) => i.cats.includes("tractor") && i.sortVals?.["skill:SKILL_SEEDING"] !== undefined)!;
+    expect(tractor).toBeDefined();
+    const list = [
+      { ...tractor, name: "А", sortVals: { power: 200, "skill:SKILL_SEEDING": 20 } },
+      { ...tractor, name: "Б", sortVals: { power: 100, "skill:SKILL_SEEDING": 28 } },
+      { ...tractor, name: "В", sortVals: { power: 300 } },
+      { ...tractor, name: "Г", sortVals: { "skill:SKILL_SEEDING": 28 } },
+    ];
+    const view = filterPicker(list, f({ cat: "tractor", sort: "skill:SKILL_SEEDING", dir: "desc" }));
+    expect(view.list.map((i) => i.name)).toEqual(["Б", "Г", "А", "В"]);
+  });
+
   it("поля: порядок списка, направление ↑ / ↓; значение есть у большинства моделей", () => {
     expect([...SORT_FIELDS]).toEqual(["name", "cat", "from", "to", "capacity", "power", "weight", "speed", "length", "workDays", "perDay"]);
     for (const k of fields) expect(itemsRu.filter((i) => val(i, k) !== undefined).length, k).toBeGreaterThan(100);
@@ -455,9 +468,10 @@ describe("окно в разметке", () => {
   it("ряд завода: вкладка закреплена за видом линии, остальные недоступны с пояснением; модели ряда помечены и недоступны; кнопка «Добавить в ряд»", () => {
     const html = picker({ lockKind: "rail", taken: new Set(["vanilla:personal_f125"]), pickLabel: ru.vehAddToRow });
     expect(html).toMatch(/role="tab" aria-selected="true"[^>]*class="vp-tab">Ж\/д /);
-    const locked = (html.match(/aria-disabled="true" title="В ряду модели одного вида линии: Ж\/д"/g) ?? []).length;
+    const locked = (html.match(/aria-disabled="true" aria-label="[^"]*Линия «Ж\/д»/g) ?? []).length;
     expect(locked).toBe(3);
-    const road = picker({ lockKind: "vehicle", taken: new Set(["vanilla:z_police_avi_furgon"]), pickLabel: ru.vehAddToRow, current: undefined });
+    const road = picker({ lockKind: "vehicle", lineName: "Автозавод", taken: new Set(["vanilla:z_police_avi_furgon"]), pickLabel: ru.vehAddToRow, current: undefined });
+    expect(road).toContain("Линия «Автозавод»");
     expect(road).toContain(ru.vehInRow);
     expect(road).toMatch(/aria-disabled="true"[^>]*class="vp-opt[^"]*vp-off/);
     expect(road).not.toContain("veh-unknown\">" + ru.vehInRow);
@@ -582,9 +596,10 @@ describe("карточка модели (VehicleCardView)", () => {
     expect(win).toContain(ru.vehUnitTPerDay);
     const unit = render(<VehicleCardView t={ru} c={c} iconSize={96} interactive costView="unit" onCostView={noop} />);
     expect(unit).toContain("Трудодни");
-    // Значок трудодней — значок рабочих игры (ресурс-линия), а не наш линейный WorkerIcon (итерация 3, п. 2.1).
+    // Данные игры сохранены, в интерфейсе используем общий WorkerIcon.
     expect(c.cost!.find((r) => r.id === "workDays")!.icon).toBe("icons/resources/workers.webp");
-    expect(unit).toContain("icons/resources/workers.webp");
+    expect(unit).not.toContain("icons/resources/workers.webp");
+    expect(unit).toContain("worker-icon");
     expect(unit).not.toContain("veh-card-wd");
   });
 

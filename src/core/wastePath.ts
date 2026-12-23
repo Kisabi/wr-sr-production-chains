@@ -95,6 +95,8 @@ export const DAYS_PER_YEAR = 365;
 
 /** Нужды здания переработки на число зданий (B2: в итоги цепочки и спрос не входят). */
 export interface WasteProcessingBuilding {
+  /** Расход по фактически переработанной массе, т/сут. */
+  consumables?: { resource: string; perDay: number }[];
   id: string;
   count: number;
   /** Работники всего (× count). */
@@ -323,9 +325,15 @@ export function wastePath(waste: WasteAmounts, infra: readonly WasteInfraBuildin
     const ww = processingWorkersWaste(b, model);
     const t = ww.perBuilding * st.count;
     for (const [k, v] of Object.entries(ww.shares) as [WasteShareKey, number][]) add(workersWasteComposition, k, t * v);
-    processingBuildings.push(needs(b, st.count, t));
+    const building = needs(b, st.count, t);
+    processingBuildings.push(building);
     // Расходники — пропорционально переработанной массе: норма / пропускная × вход (C1, C11Б).
-    for (const c of b.consumables ?? []) if (st.throughputPerDay > 0) consumables.set(c.resource, (consumables.get(c.resource) ?? 0) + (c.perDay / st.throughputPerDay) * st.inputPerDay);
+    for (const c of b.consumables ?? []) {
+      if (!(st.throughputPerDay > 0)) continue;
+      const perDay = (c.perDay / st.throughputPerDay) * st.inputPerDay;
+      (building.consumables ??= []).push({ resource: c.resource, perDay });
+      consumables.set(c.resource, (consumables.get(c.resource) ?? 0) + perDay);
+    }
   }
   const processingWorkersWasteTotal = sumOf(workersWasteComposition);
 

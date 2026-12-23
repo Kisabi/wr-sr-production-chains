@@ -16,9 +16,9 @@ const btn = (top: number) => ({ left: 40, top, right: 76, bottom: top + 36 });
 const WIDE = { width: 1440, height: 900 };
 
 describe("popSize", () => {
-  it("ширина min(440, окно − 16), высота min(70 % окна, 520)", () => {
-    expect(popSize(WIDE)).toEqual({ width: 440, maxHeight: 520 });
-    expect(popSize({ width: 1000, height: 600 })).toEqual({ width: 440, maxHeight: 420 });
+  it("ширина min(760, окно − 16), высота min(70 % окна, 520)", () => {
+    expect(popSize(WIDE)).toEqual({ width: 760, maxHeight: 520 });
+    expect(popSize({ width: 1000, height: 600 })).toEqual({ width: 760, maxHeight: 420 });
     expect(popSize({ width: 400, height: 900 })).toEqual({ width: 384, maxHeight: 520 });
   });
 });
@@ -26,12 +26,12 @@ describe("popSize", () => {
 describe("placePopover", () => {
   it("помещается снизу: сразу под строкой, левым краем у левого края панели", () => {
     const at = placePopover(btn(200), 24, WIDE, 500);
-    expect(at).toEqual({ left: 24, width: 440, maxHeight: 520, top: 236 + POP_GAP });
+    expect(at).toEqual({ left: 24, width: 760, maxHeight: 520, top: 236 + POP_GAP });
     expect(at.bottom).toBeUndefined();
   });
   it("шире панели: ширина не зависит от неё, у правого края окна прижимается внутрь", () => {
-    expect(placePopover(btn(200), 24, WIDE, 500).width).toBe(440);
-    expect(placePopover(btn(200), 1300, WIDE, 500).left).toBe(WIDE.width - 440 - POP_EDGE);
+    expect(placePopover(btn(200), 24, WIDE, 500).width).toBe(760);
+    expect(placePopover(btn(200), 1300, WIDE, 500).left).toBe(WIDE.width - 760 - POP_EDGE);
     expect(placePopover(btn(200), -30, WIDE, 500).left).toBe(POP_EDGE);
   });
   it("снизу не помещается, сверху помещается: над строкой, якорь снизу (край у строки не уезжает при поиске)", () => {
@@ -54,7 +54,7 @@ describe("placePopover", () => {
   it("узкое окно (< 900 px): на всю ширину, слева 8 px", () => {
     const at = placePopover(btn(120), 16, { width: 390, height: 800 }, 600);
     expect(at).toMatchObject({ left: 8, width: 374, top: 156 + POP_GAP });
-    expect(placePopover(btn(120), 16, { width: 899, height: 800 }, 600)).toMatchObject({ left: 8, width: 440 });
+    expect(placePopover(btn(120), 16, { width: 899, height: 800 }, 600)).toMatchObject({ left: 8, width: 760 });
     expect(placePopover(btn(120), 16, { width: 900, height: 800 }, 600).left).toBe(16);
   });
   it("кнопка вышла из окна — поповер закрывается", () => {
@@ -72,7 +72,7 @@ describe("CSS поповера", () => {
     expect(z(pop)).toBe("1000");
     expect(z(rule(".sel-pop"))).toBe("1000");
     expect(pop).toMatch(/overflow:\s*auto/);
-    expect(pop).toMatch(/width:\s*min\(440px,\s*calc\(100vw - 16px\)\)/);
+    expect(pop).toMatch(/width:\s*min\(760px,\s*calc\(100vw - 16px\)\)/);
     expect(pop).toMatch(/max-height:\s*min\(70vh,\s*520px\)/);
   });
   it("обходов «в потоке» нет, прокрутка и max-height панели остались", () => {

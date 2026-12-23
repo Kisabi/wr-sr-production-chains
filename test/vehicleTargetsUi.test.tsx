@@ -112,7 +112,7 @@ describe("строка цели-техники", () => {
     const rows = Array.from({ length: 10 }, (_, i) => row({ key: i, input: { model: `m${i}`, amount: "1", period: "month" } }));
     const html = panel(1, vehProps(rows));
     expect(html).toContain('<button type="button" disabled aria-haspopup="dialog" title="Не больше 10 целей-техники" class="btn target-add veh-add">+ Техника</button>');
-    expect(html).toContain('<button type="button" title="Добавить цель-ресурс" class="btn target-add">+ Ресурс</button>');
+    expect(html).toContain('<button type="button" title="Добавить цель-ресурс" aria-haspopup="dialog" aria-expanded="false" class="btn target-add">+ Ресурс</button>');
   });
 
   it("полоса на «Схеме»: иконки целей-техники после иконок ресурсов", () => {

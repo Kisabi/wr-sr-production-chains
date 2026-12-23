@@ -15,12 +15,11 @@ import type { WasteOptions } from "../wasteOptions";
 import type { WastePathView } from "../wastePathView";
 import type { WasteSchemeModel } from "../wasteScheme";
 import { SourceBadges } from "./Badges";
-import { BoltIcon, DropIcon, Icon, WorkerIcon } from "./Icon";
-import { CountCell, Head } from "./TableHead";
-import { TableWrap } from "./TableWrap";
+import { BoltIcon, DropIcon, Icon } from "./Icon";
+import { UtilityMetrics } from "./UtilityMetrics";
 import { BuildingPick, DisposalTab, WasteBuildingCardView } from "./WastePath";
 import { HoverCard, useHoverCard } from "./HoverCard";
-import { WasteCompositionView } from "./Results";
+import { SkipMark, WasteCompositionView } from "./Results";
 
 export interface UtilitiesTabProps {
   t: Dict;
@@ -76,7 +75,6 @@ function NeedsName({ t, n }: { t: Dict; n: { name: string; icon?: string; dlc?: 
   );
 }
 
-/** Таблица нужд в стиле «Здания»: здание ×N, работники, электричество. Входы (топливо, химикаты) — списком под ней. */
 interface PickProps {
   label: string;
   opts: WasteOptionView[];
@@ -84,53 +82,42 @@ interface PickProps {
   onPick: (id: string) => void;
 }
 
-/** Таблица здания раздела: выбор типа — в ячейке названия (как выбор производителя в «Зданиях»); нет расчёта (число 0) — строка с прочерками. */
-function NeedsTable({ t, n, icons, title, note, pick }: { t: Dict; n: UtilityNeedsView | null; icons?: { power?: string; workers?: string }; title: string; note: string; pick: PickProps }) {
+function StationCard({ t, n, icons, title, note, pick, amount, unit, caption, flowIcon }: { flowIcon?: string; amount: string; unit: string; caption: string; t: Dict; n: UtilityNeedsView | null; icons?: { power?: string; workers?: string }; title: string; note: string; pick: PickProps }) {
   return (
     <section class="waste-needs" aria-label={title}>
-      <h3>{title} <span class="muted waste-needs-note">· {note}</span></h3>
-      <TableWrap>
-        <table class="dt buildings brief waste-needs-table">
-          <caption class="sr-only">{title}</caption>
-          <colgroup>
-            <col class="col-name" />
-            <col class="col-count" />
-            <col class="col-num col-workers" />
-            <col class="col-num col-mw" />
-            <col class="col-num col-mwh" />
-          </colgroup>
-          <thead>
-            <tr>
-              <th scope="col" class="th-name">{t.colBuilding}</th>
-              <Head label={t.colCountShort} hint={t.colCountHint} />
-              <Head hint={t.colWorkersHint} icon={icons?.workers} svg={WorkerIcon} grp />
-              <Head hint={t.colTotalMWHint} icon={icons?.power} svg={BoltIcon} text={t.colTotalMWShort} stack />
-              <Head label={t.colTotalMWhShort} hint={t.colTotalMWhHint} />
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row" class="name"><BuildingPick t={t} bare label={pick.label} opts={pick.opts} value={pick.value} onPick={pick.onPick} /></th>
-              <CountCell c={n?.count ?? "—"} />
-              <td class="num grp-end">{n?.workers ?? "—"}</td>
-              <td class="num">{n?.mw ?? "—"}</td>
-              <td class="num">{n?.mwh ?? "—"}</td>
-            </tr>
-          </tbody>
-        </table>
-      </TableWrap>
-      {n && n.inputs.length > 0 && (
-        <ul class="util-inputs">
-          {n.inputs.map((x) => (
-            <li key={x.name}>
-              <Icon icon={x.icon} alt="" size={20} />
-              <span>{x.name}</span>
-              <span class="num">{x.text}</span>
-              {x.status && <span class="muted">· {x.status}</span>}
-            </li>
-          ))}
-        </ul>
-      )}
+      <h3>{title} <span class="muted waste-needs-note">{note}</span></h3>
+      <article class="card processing-card station-card">
+        <div class="processing-heading">
+          <div class="util-pick">
+            <BuildingPick t={t} bare label={pick.label} opts={pick.opts} value={pick.value} onPick={pick.onPick} />
+            {n?.inputs.map(x => x.status && (
+              <SkipMark key={x.name} info={{
+                text: x.name + " " + x.status,
+                label: [x.name, x.status, x.text].join(" · "),
+                flows: [{ resource: "chemicals", name: x.name, icon: x.icon, text: x.text }],
+              }} />
+            ))}
+          </div>
+          <strong class="processing-count">×{n?.count ?? "0"}</strong>
+        </div>
+        <div class="processing-flow">
+          {flowIcon && <Icon icon={flowIcon} alt="" size={20} />}
+          <strong>{amount}</strong> {unit}
+          <span class="muted">{caption}</span>
+        </div>
+        {n && n.inputs.some(x => !x.status) && (
+          <ul class="util-inputs">
+            {n.inputs.filter(x => !x.status).map((x) => (
+              <li key={x.name}>
+                {x.icon && <Icon icon={x.icon} alt="" size={20} />}
+                <span>{x.name}</span>
+                <span class="num">{x.text}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <UtilityMetrics t={t} values={n ?? { workers: "—", mw: "—", mwh: "—" }} powerIcon={icons?.power} />
+      </article>
     </section>
   );
 }
@@ -148,7 +135,7 @@ function Tile({ value, unit, label, note, icon, svg, tip, tipLabel }: { value: s
         {icon ? <Icon icon={icon} alt="" size={16} /> : S ? <span class="card-icon"><S /></span> : null}
         <span class="card-label-text">{label}</span>
       </span>
-      {note ? <span class="card-note">{note}</span> : <span class="card-note" aria-hidden="true">{" "}</span>}
+      {note && <span class="card-note">{note}</span>}
     </>
   );
   return (
@@ -171,10 +158,19 @@ function PowerSection({ t, v, value, onPick, icons }: { t: Dict; v: UtilitiesVie
         <BlockTitle>{t.utilSectionPower}</BlockTitle>
         <div class="util-tiles">
           <Tile value={v.demand} unit={t.summaryPowerMWhUnit} label={t.utilTileNeed} icon={icons?.power} svg={BoltIcon} />
-          <Tile value={v.perPlant} unit={t.summaryPowerMWhUnit} label={t.utilTilePerPlant} note={v.perPlantMW} icon={icons?.power} svg={BoltIcon} />
+          <Tile value={v.perPlant} unit={[t.summaryPowerMWhUnit, v.perPlantMW].filter(Boolean).join(" · ")} label={t.utilTilePerPlant} icon={icons?.power} svg={BoltIcon} />
           <Tile value={`×${v.count}`} label={t.utilTileCount} icon={icons?.power} svg={BoltIcon} />
         </div>
-        <NeedsTable t={t} n={v.needs} icons={icons} title={t.utilNeedsTitle} note={t.connectNeedsNotInTotals} pick={{ label: t.utilPlantLabel, opts: v.options, value, onPick }} />
+        {v.capacityShare && (
+          <div class="bal-legend util-capacity">
+            <span>{t.utilCapacityShare}</span>
+            <span class="wbar-track" aria-hidden="true">
+              <span class="wbar-seg bal-produced" style={{ width: Math.min(1, v.capacityShare.fraction) * 100 + "%" }} />
+            </span>
+            <strong>{v.capacityShare.text}</strong>
+          </div>
+        )}
+        <StationCard amount={v.capacity} unit={t.summaryPowerMWhUnit} caption={t.utilPlantCapacity} t={t} n={v.needs} icons={icons} title={t.utilNeedsTitle} note={t.connectNeedsNotInTotals} pick={{ label: t.utilPlantLabel, opts: v.options, value, onPick }} />
         <p class="muted util-note">{t.utilPowerWindNote}</p>
         {v.wastePower && (
           <section class="card util-wastepower" aria-label={t.utilWastePowerTitle}>
@@ -188,45 +184,24 @@ function PowerSection({ t, v, value, onPick, icons }: { t: Dict; v: UtilitiesVie
   );
 }
 
-function TreatmentTable({ t, v, icons }: { t: Dict; v: UtilitiesView["water"]; icons?: { power?: string; workers?: string } }) {
+function TreatmentCards({ t, v, icons }: { t: Dict; v: UtilitiesView["water"]; icons?: { power?: string; workers?: string } }) {
   return (
     <section class="waste-needs" aria-label={t.utilTreatmentTitle}>
-      <h4>{t.utilTreatmentTitle} <span class="muted waste-needs-note">· {t.utilTreatmentNote}</span></h4>
+      <h4>{t.utilTreatmentTitle} <span class="muted waste-needs-note">{t.utilTreatmentNote}</span></h4>
       {v.treatment.length === 0 ? (
         <p class="muted">{t.utilTreatmentNone}</p>
       ) : (
-        <TableWrap>
-          <table class="dt buildings brief waste-needs-table">
-            <caption class="sr-only">{t.utilTreatmentTitle}</caption>
-            <colgroup>
-              <col class="col-name" />
-              <col class="col-count" />
-              <col class="col-num col-workers" />
-              <col class="col-num col-mw" />
-              <col class="col-num col-mwh" />
-            </colgroup>
-            <thead>
-              <tr>
-                <th scope="col" class="th-name">{t.colBuilding}</th>
-                <Head label={t.colCountShort} hint={t.colCountHint} />
-                <Head hint={t.colWorkersHint} icon={icons?.workers} svg={WorkerIcon} grp />
-                <Head hint={t.colTotalMWHint} icon={icons?.power} svg={BoltIcon} text={t.colTotalMWShort} stack />
-                <Head label={t.colTotalMWhShort} hint={t.colTotalMWhHint} />
-              </tr>
-            </thead>
-            <tbody>
-              {v.treatment.map((r) => (
-                <tr key={r.id}>
-                  <th scope="row" class="name"><NeedsName t={t} n={r} /></th>
-                  <CountCell c={r.count} />
-                  <td class="num grp-end">{r.workers}</td>
-                  <td class="num">{r.mw}</td>
-                  <td class="num">{r.mwh}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableWrap>
+        <div class="processing-grid">
+          {v.treatment.map(r => (
+            <article key={r.id} class="card processing-card">
+              <div class="processing-heading">
+                <NeedsName t={t} n={r} />
+                <strong class="processing-count">×{r.count}</strong>
+              </div>
+              <UtilityMetrics t={t} values={r} powerIcon={icons?.power} />
+            </article>
+          ))}
+        </div>
       )}
     </section>
   );
@@ -245,18 +220,20 @@ function WaterSection({ t, v, value, onPick, icons, wells, treatment }: { t: Dic
             <Tile value={v.need.dirty} unit={t.colPerDayM3} label={t.utilTileDirty} note={t.utilTileDirtyNote} icon={icons?.drinking} svg={DropIcon} />
           </div>
         )}
-        <section class="waste-needs util-wells" aria-label={t.utilWellsTitle}>
-          <h4>{t.utilWellsTitle} <span class="muted waste-needs-note">· {t.utilTreatmentNote}</span></h4>
-          {wells ?? <p class="muted">{t.utilWellsNone}</p>}
-        </section>
-        {treatment ? (
-          <section class="waste-needs" aria-label={t.utilTreatmentTitle}>
-            <h4>{t.utilTreatmentTitle} <span class="muted waste-needs-note">· {t.utilTreatmentNote}</span></h4>
-            {treatment}
+        <div class="util-water-pair">
+          <section class="waste-needs util-wells" aria-label={t.utilWellsTitle}>
+            <h4>{t.utilWellsTitle} <span class="muted waste-needs-note">{t.utilTreatmentNote}</span></h4>
+            {wells ?? <p class="muted">{t.utilWellsNone}</p>}
           </section>
-        ) : (
-          <TreatmentTable t={t} v={v} icons={icons} />
-        )}
+          {treatment ? (
+            <section class="waste-needs" aria-label={t.utilTreatmentTitle}>
+              <h4>{t.utilTreatmentTitle} <span class="muted waste-needs-note">{t.utilTreatmentNote}</span></h4>
+              {treatment}
+            </section>
+          ) : (
+            <TreatmentCards t={t} v={v} icons={icons} />
+          )}
+        </div>
         <p class="muted util-note">{t.utilWaterNote}</p>
       </section>
       <section class="util-block" data-block="sewage" aria-label={t.utilBlockSewage}>
@@ -266,7 +243,7 @@ function WaterSection({ t, v, value, onPick, icons, wells, treatment }: { t: Dic
           <Tile value={v.pollution ?? "—"} label={t.utilTilePollution} icon={icons?.sewage} {...(v.pollution ? { note: t.connectSewageGuide } : {})} />
           <Tile value={`×${v.count}`} label={t.utilTileSewageCount} note={v.limit} icon={icons?.sewage} />
         </div>
-        <NeedsTable t={t} n={v.needs} icons={icons} title={t.utilNeedsTitle} note={t.connectNeedsNotInTotals} pick={{ label: t.utilSewageLabel, opts: v.options, value, onPick }} />
+        <StationCard flowIcon={icons?.sewage} amount={v.flow} unit={t.colPerDayM3} caption={t.utilTileFlow} t={t} n={v.needs} icons={icons} title={t.utilSewageTitle} note={t.connectNeedsNotInTotals} pick={{ label: t.utilSewageLabel, opts: v.options, value, onPick }} />
       </section>
     </div>
   );

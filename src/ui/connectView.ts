@@ -29,6 +29,7 @@ export interface ConnectRow {
   total?: boolean;
   /** Подзаголовок подблока, с которого начинается эта строка («Вода» / «Стоки», шаг 6в). */
   sub?: string;
+  routeMark?: "+" | "↓";
 }
 
 export interface ConnectCard {
@@ -83,11 +84,7 @@ export function connectView(i: ConnectInput): ConnectView {
   const water = (v: number) => formatWater(v, lang);
 
   // --- Электричество ---
-  const wastePowerHint = () => {
-    const wp = result.utilities!.wastePower!;
-    return `${fill(t.utilWastePowerSelectedShort, { x: formatMWh(wp.averageMWhPerDay, lang), unit: t.summaryPowerMWhUnit })} ${t.utilWastePowerNote}`;
-  };
-  const power: ConnectRow[] = [{ id: "chain", label: t.connectPowerChain, value: i.total.totalMW.text, unit: t.summaryPowerUnit, note: `${i.total.totalMWh.text} ${t.summaryPowerMWhUnit}`, hint: [t.powerMinNote, ...(result.utilities?.wastePower?.selected ? [wastePowerHint()] : [])].join(" ") }];
+  const power: ConnectRow[] = [{ id: "chain", label: t.connectPowerChain, value: i.total.totalMW.text, unit: t.summaryPowerUnit, note: `${i.total.totalMWh.text} ${t.summaryPowerMWhUnit}`, hint: t.powerMinNote }];
   const proc = result.wastePath?.processing;
   if (proc && proc.buildings.length > 0 && proc.maxMW > 0) {
     power.push({ id: "processing", label: t.connectPowerProcessing, value: lowerBound(formatMW(proc.maxMW, lang)), unit: t.summaryPowerUnit, note: `${lowerBound(formatMWh(proc.maxMWhPerDay, lang))} ${t.summaryPowerMWhUnit} · ${t.connectPowerProcessingNote}` });
@@ -160,14 +157,14 @@ export function connectView(i: ConnectInput): ConnectView {
       const row = (id: string, count?: string): ConnectRow => ({ id, label: wp.names[id] ?? id, ...(count ? { count } : {}), ...(wp.cards[id]?.icon ? { icon: wp.cards[id]!.icon } : {}) });
       if (p.params.primarySorting) rows.push({ id: "primary", label: t.wastePathPrimary });
       else if (p.sorting && p.sorting.count > 0) rows.push(row(p.sorting.id, n(p.sorting.count)));
-      if (p.hazardousPlant && p.hazardousPlant.count > 0) rows.push(row(p.hazardousPlant.id, n(p.hazardousPlant.count)));
-      if (p.incinerator && p.incinerator.count > 0) rows.push(row(p.incinerator.id, n(p.incinerator.count)));
+      if (p.hazardousPlant && p.hazardousPlant.count > 0) rows.push({ ...row(p.hazardousPlant.id, n(p.hazardousPlant.count)), routeMark: rows.length > 2 ? "+" : undefined });
+      if (p.incinerator && p.incinerator.count > 0) rows.push({ ...row(p.incinerator.id, n(p.incinerator.count)), routeMark: rows.length > 2 ? "↓" : undefined });
       const d = p.dump;
       if (d) {
         const note = d.notFilling
           ? t.wasteDumpEnoughShort
           : [fill(t.wasteDumpPerYear, { dumps: formatDumps(d.perYear, lang) }), ...(d.toNotFill !== null ? [fill(t.wasteDumpToNotFill, { n: formatInt(d.toNotFill, lang) })] : [])].join(" · ");
-        rows.push({ ...row(d.id), note });
+        rows.push({ ...row(d.id), note, routeMark: rows.length > 2 ? "↓" : undefined });
       }
     }
     cards.push({ id: "waste", title: t.connectWaste, ...(w.mixedIcon ? { icon: w.mixedIcon } : {}), rows });

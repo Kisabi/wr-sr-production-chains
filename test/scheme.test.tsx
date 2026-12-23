@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { calculateChain, type ChainInput, type GameData } from "../src/core";
 import { dicts } from "../src/i18n";
 import { Scheme } from "../src/ui/components/Scheme";
+import { layoutSankey } from "../src/ui/sankeyLayout";
 import { sankeyModel } from "../src/ui/sankey";
 import { textWidth } from "../src/ui/textWidth";
 import { DEFAULT_EXACT_LOAD, DEFAULT_EXCLUDE_RAW, DEFAULT_EXCLUDE_TREATMENT_CHEMICALS, DEFAULT_SHOW_WATER } from "../src/ui/storage";
@@ -44,6 +45,7 @@ describe("схема: электроника, настройки по умолч
 
   it("число узлов и лент совпадает с моделью", () => {
     expect(model.nodes.length).toBeGreaterThan(3);
+    expect(html.includes("Скрыть излишки на схеме")).toBe(model.nodes.some(n => n.kind === "surplus"));
     expect(count(html, /class="scheme-node /g)).toBe(model.nodes.length);
     expect(count(html, /class="scheme-link /g)).toBe(model.links.length);
   });
@@ -109,7 +111,7 @@ function expectInsideViewBox(html: string) {
       const kind = line[1];
       const badges = [...line[2]!.matchAll(/<tspan class="scheme-badge">(.*?)<\/tspan>/g)].map((b) => unescape(b[1]!)).join("");
       const own = unescape(line[2]!.replace(/<tspan class="scheme-badge">.*?<\/tspan>/g, ""));
-      const w = kind === "strong" ? textWidth(own, 13, true) : kind === "scheme-sub" ? textWidth(own, 11) : textWidth(own, 12) + textWidth(badges, 11);
+      const w = kind === "strong" ? textWidth(own, 14, true) : kind === "scheme-sub" ? textWidth(own, 12) : textWidth(own, 13) + textWidth(badges, 12);
       expect(w).toBeLessThanOrEqual(bg[2] - 8 + eps);
       checked++;
     }
@@ -154,4 +156,40 @@ describe("кнопка «Развернуть»", () => {
     expect(btn[0]).toContain('aria-expanded="false"');
     expect(btn[1]).toBe("Развернуть");
   });
+});
+
+describe("Обход промежуточных блоков (2.6.0)", () => {
+  const cases: Record<string, Partial<ChainInput>> = {
+    electronics: {},
+    city: {
+      targets: [{ resource: "alumina", perDay: 199.8 }, { resource: "steel", perDay: 43 }],
+      recipe: { alumina: "vanilla:alumina_plant", steel: "vanilla:steel_mill" },
+    },
+    eight: {
+      targets: ["eletronics", "ecomponents", "steel", "plastics", "chemicals", "mcomponents", "concrete", "prefabpanels"]
+        .map((resource) => ({ resource, perDay: 10 })),
+    },
+    simple: { targets: [{ resource: "steel", perDay: 10 }] },
+  };
+  for (const [name, params] of Object.entries(cases)) {
+    it(name, () => {
+      const model = sankeyModel(calculateChain(real, input(params)), real, { showWater: true });
+      for (const width of [980, 520]) {
+        const layout = layoutSankey(model, width, 600);
+        const nodes = new Map(layout.nodes.map((n) => [n.id, n]));
+        for (const link of layout.links.filter((l) => l.long)) {
+          const start = nodes.get(link.source)!.layer;
+          const end = nodes.get(link.target)!.layer;
+          const spans = [...link.path.matchAll(/([\d.]+),([\d.]+)H([\d.]+)/g)];
+          for (const block of layout.nodes.filter((n) => n.layer > start && n.layer < end)) {
+            const radius = link.width / 2;
+            const span = spans.find((m) => Number(m[1]) <= block.x0 - radius && Number(m[3]) >= block.x1 + radius);
+            expect(span, link.path).toBeDefined();
+            const y = Number(span![2]);
+            expect(y + radius < block.by0 || y - radius > block.by1).toBe(true);
+          }
+        }
+      }
+    });
+  }
 });

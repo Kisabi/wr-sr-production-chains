@@ -2,6 +2,11 @@
 // У типа шахты — список залежей «N шахт × богатство» и богатство остальных шахт этого типа.
 import type { Building, GameData } from "./types";
 
+/** Строка — прежняя замена всех занятых мест. Массив — состав по местам, "" означает пустое место. */
+export type DepositMachine = string | string[];
+export const isDepositMachine = (v: unknown): v is DepositMachine =>
+  typeof v === "string" ? v !== "" : Array.isArray(v) && v.length > 0 && v.every(id => typeof id === "string");
+
 /** Одна залежь: count шахт с богатством quality (0–1). */
 export interface DepositGroup {
   /** Целое ≥ 1. */
@@ -9,7 +14,8 @@ export interface DepositGroup {
   /** 0–1. */
   quality: number;
   /** Модель машины для всех слотов группы (S-51, V1); нет — «как в Настройках». Только здания с vehicles.miningSkill. */
-  machine?: string;
+  noWorkers?: boolean;
+  machine?: DepositMachine;
 }
 
 /** Залежи одного типа шахты. */
@@ -18,7 +24,8 @@ export interface BuildingDeposits {
   /** Богатство остальных (дополнительных) шахт этого типа, 0–1; нет — общее quality расчёта. */
   rest?: number;
   /** Модель машины для «остальных» (дополнительных) шахт; нет — «как в Настройках». */
-  restMachine?: string;
+  restNoWorkers?: boolean;
+  restMachine?: DepositMachine;
 }
 
 /** id здания → залежи. */
@@ -39,7 +46,7 @@ export const isWaterMine = (b: Pick<Building, "typeToken">): boolean => b.typeTo
 export const usesDepositQuality = (b: Pick<Building, "kind" | "typeToken">): boolean => b.kind === "mine" && !isWaterMine(b);
 
 /** Непустой id машины для здания, считающего технику (vehicles.miningSkill); иначе undefined. */
-const machineId = (b: Building, v: unknown): string | undefined => (typeof v === "string" && v !== "" && b.vehicles?.miningSkill !== undefined ? v : undefined);
+const machineId = (b: Building, v: unknown) => isDepositMachine(v) && b.vehicles?.miningSkill !== undefined ? v : undefined;
 
 /**
  * Залежи для расчёта: только здания из data с usesDepositQuality; группы с нецелым, < 1 или нечисловым count
@@ -52,11 +59,12 @@ export function normalizeDeposits(data: GameData, deposits: Deposits | undefined
     if (!b || !usesDepositQuality(b) || typeof d !== "object" || d === null) continue;
     const groups = (Array.isArray(d.groups) ? d.groups : [])
       .filter((g) => Number.isInteger(g?.count) && g.count >= 1 && typeof g.quality === "number" && Number.isFinite(g.quality))
-      .map((g) => ({ count: g.count, quality: clampQuality(g.quality), ...(machineId(b, g.machine) ? { machine: g.machine } : {}) }));
+      .map((g) => ({ count: g.count, quality: clampQuality(g.quality), ...(b.vehicles?.miningSkill !== undefined && typeof g.noWorkers === "boolean" ? { noWorkers: g.noWorkers } : {}), ...(machineId(b, g.machine) ? { machine: g.machine } : {}) }));
     const rest = typeof d.rest === "number" && Number.isFinite(d.rest) ? clampQuality(d.rest) : undefined;
+    const restNoWorkers = b.vehicles?.miningSkill !== undefined && typeof d.restNoWorkers === "boolean" ? d.restNoWorkers : undefined;
     const restMachine = machineId(b, d.restMachine);
-    if (groups.length === 0 && rest === undefined && restMachine === undefined) continue;
-    out[id] = { groups, ...(rest === undefined ? {} : { rest }), ...(restMachine ? { restMachine } : {}) };
+    if (groups.length === 0 && rest === undefined && restMachine === undefined && restNoWorkers === undefined) continue;
+    out[id] = { groups, ...(rest === undefined ? {} : { rest }), ...(restNoWorkers !== undefined ? { restNoWorkers } : {}), ...(restMachine ? { restMachine } : {}) };
   }
   return out;
 }
@@ -90,7 +98,7 @@ export function withoutDepositGroups(data: GameData, deposits: Deposits, resourc
       continue;
     }
     changed = true;
-    if (d.rest !== undefined || d.restMachine !== undefined) out[id] = { groups: [], ...(d.rest !== undefined ? { rest: d.rest } : {}), ...(d.restMachine !== undefined ? { restMachine: d.restMachine } : {}) };
+    if (d.rest !== undefined || d.restMachine !== undefined || d.restNoWorkers !== undefined) out[id] = { groups: [], ...(d.restNoWorkers !== undefined ? { restNoWorkers: d.restNoWorkers } : {}), ...(d.rest !== undefined ? { rest: d.rest } : {}), ...(d.restMachine !== undefined ? { restMachine: d.restMachine } : {}) };
   }
   return changed ? out : deposits;
 }

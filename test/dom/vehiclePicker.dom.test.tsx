@@ -23,7 +23,7 @@ afterEach(() => {
   resetRememberedTab();
 });
 
-async function mount() {
+async function mount(locked = false) {
   host = document.createElement("div");
   document.body.append(host);
   const opener = document.createElement("button");
@@ -35,7 +35,7 @@ async function mount() {
   const onPick = vi.fn();
   await act(() => {
     render(
-      <VehiclePicker t={ru} lang="ru" items={items} empty="" year={1960} card={() => null} catName={(id) => catLabel(ru, "ru", catalog.cats, id)}
+      <VehiclePicker lockKind={locked ? "vehicle" : null} lineName="Автозавод" t={ru} lang="ru" items={items} empty="" year={1960} card={() => null} catName={(id) => catLabel(ru, "ru", catalog.cats, id)}
         returnFocusTo={{ current: opener }} onPick={onPick} onClose={onClose} />,
       mountPoint,
     );
@@ -125,4 +125,45 @@ describe("VehiclePicker в DOM", () => {
     await act(() => { render(null, host!.lastElementChild!); });
     expect(document.activeElement).toBe(opener);
   });
+});
+
+it("навыки экскаватора доступны в быстрой сортировке и сбрасываются при смене вида", async () => {
+  await mount();
+  await openKind();
+  const kind = catLabel(ru, "ru", catalog.cats, "excavator");
+  await act(() => { gridButtons().find((b) => b.querySelector(".kg-name")?.textContent === kind)!.click(); });
+  const quick = [...document.querySelectorAll<HTMLButtonElement>(".vp-quick-btn")];
+  expect(quick.every((button) => button.querySelector(".vp-quick-arrow"))).toBe(true);
+  const excavator = quick.find((b) => b.textContent?.startsWith("Экскаватор"))!;
+  expect(quick.some((b) => b.textContent?.startsWith("Бульдозер"))).toBe(true);
+  await act(() => { excavator.click(); });
+  expect(excavator.textContent).toContain("↓");
+  await act(() => { excavator.click(); });
+  expect(excavator.textContent).toContain("↑");
+  await openKind();
+  await act(() => { gridButtons()[0]!.click(); });
+  expect(document.querySelectorAll(".vp-quick-btn")).toHaveLength(3);
+  expect(document.querySelector(".vp-quick-btn")!.getAttribute("aria-pressed")).toBe("true");
+});
+
+it("пояснение линии на недоступной вкладке", async () => {
+  await mount(true);
+  expect(document.querySelector(".veh-picker .dep-note")).toBeNull();
+  const tab = document.querySelector<HTMLButtonElement>('.vp-tab[aria-disabled="true"]')!;
+  expect(tab.title).toBe("");
+  await act(() => { tab.focus(); });
+  expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("Автозавод");
+});
+
+it("полное название вида в подсказке только при обрезке", async () => {
+  await mount();
+  await openKind();
+  const button = gridButtons()[1]!;
+  const label = button.querySelector(".kg-name")!;
+  await act(() => { button.focus(); });
+  expect(document.querySelector('[role="tooltip"]')).toBeNull();
+  await act(() => { button.blur(); });
+  Object.defineProperty(label, "scrollWidth", { value: 200 });
+  await act(() => { button.focus(); });
+  expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(label.textContent);
 });

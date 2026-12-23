@@ -8,7 +8,7 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 import type { Dict } from "../../i18n";
 import { passWheel } from "../wheel";
 import { anchorOutOfView, placePopover, popSize, type PopPlace } from "../popover";
-import { ResourcePicker, type ResourceGroupView } from "./ResourcePicker";
+import { layoutResourceColumns, ResourcePicker, type ResourceGroupView } from "./ResourcePicker";
 
 interface Props {
   t: Dict;
@@ -50,6 +50,15 @@ export function ResourcePopover({ t, id, anchor, groups, value, onPick, onClose 
       const size = popSize(view);
       el.style.width = `${size.width}px`;
       el.style.maxHeight = `${size.maxHeight}px`;
+      // Сначала убираем лишние отступы, затем оставляем иконки с полными названиями при наведении.
+      const grid = el.querySelector<HTMLElement>(".rpick-groups");
+      delete el.dataset.density;
+      if (grid) layoutResourceColumns(grid);
+      for (const density of ["compact", "icons"]) {
+        if (el.scrollHeight <= el.clientHeight) break;
+        el.dataset.density = density;
+        if (grid) layoutResourceColumns(grid);
+      }
       full.current = el.scrollHeight + 2; // + рамка
     }
     const panel = a.closest(".panel")?.getBoundingClientRect();
@@ -58,7 +67,8 @@ export function ResourcePopover({ t, id, anchor, groups, value, onPick, onClose 
   };
 
   // До отрисовки: замер, положение и показ — раньше, чем поле поиска возьмёт фокус (скрытый элемент фокус не берёт).
-  useLayoutEffect(() => place(true), []);
+  const count = groups.reduce((sum, group) => sum + group.options.length, 0);
+  useLayoutEffect(() => place(true), [count, value]);
 
   // Слушатели — сразу вместе с показом (а не после отрисовки): поповер, который уже виден, сразу закрывается по Esc и щелчку мимо.
   useLayoutEffect(() => {

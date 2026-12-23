@@ -1,3 +1,4 @@
+import { isWorkerIcon, WorkerIcon } from "./Icon";
 // Вкладка «Схема»: Sankey всей цепочки. Модель — ui/sankey.ts, раскладка — ui/sankeyLayout.ts (d3-sankey), отрисовка — здесь.
 import type { ComponentChildren } from "preact";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
@@ -14,7 +15,7 @@ import type { VehicleCard } from "../vehicleCard";
 import { massText, type VehicleOutput } from "../vehicleOutput";
 import type { BuildingCard } from "../viewModel";
 import { BuildingCardView } from "./Cards";
-import { useHoverCard } from "./HoverCard";
+import { InfoTip, useHoverCard } from "./HoverCard";
 import { VehicleCardView } from "./VehicleCard";
 
 /** Размер контейнера до первого замера (и при отрисовке в строку в тестах). */
@@ -27,9 +28,9 @@ interface SchemeSize {
   narrow: boolean;
 }
 /** Шрифт подписей, px: основная строка, у цели — полужирная крупнее; вторая строка и метки. */
-const FONT_MAIN = 12;
-const FONT_STRONG = 13;
-const FONT_SUB = 11;
+const FONT_MAIN = 13;
+const FONT_STRONG = 14;
+const FONT_SUB = 12;
 /** Загрузка ниже — показывается «загрузка 23 %» (в карточке; в «Развернуть» — и строкой подписи). */
 const FULL_LOAD = 0.9995;
 
@@ -338,6 +339,7 @@ interface ChartCtx {
 }
 
 function SvgIcon({ href, x, y, size }: { href?: string; x: number; y: number; size: number }) {
+  if (isWorkerIcon(href)) return <svg x={x} y={y} width={size} height={size} style={{ color: "var(--text)" }}><WorkerIcon /></svg>;
   if (!href) return <rect class="scheme-icon-ph" x={x} y={y} width={size} height={size} rx={4} />;
   return <image href={import.meta.env.BASE_URL + href} x={x} y={y} width={size} height={size} />;
 }
@@ -367,6 +369,7 @@ function ChartNode(props: { c: ChartCtx; n: LaidNode; lines: NodeLines; maxLabel
         ref={ref as preact.Ref<SVGGElement>}
         {...(handlers as Record<string, unknown>)}
         class={cls}
+        data-node={n.id}
         role="button"
         aria-label={pillText ? `${name}, ${pillText}` : name}
         aria-pressed={selected}
@@ -472,7 +475,9 @@ function ChartLink({ c, l, dim, on }: { c: ChartCtx; l: LaidLink; dim: boolean; 
   const { ref, ...handlers } = hc.trigger;
   return (
     <>
+      <path d={l.path} fill="none" stroke="var(--bg)" stroke-opacity={dim ? 0.1 : 1} stroke-width={l.width + 2} pointer-events="none" />
       <path
+        data-link={l.index}
         ref={ref as preact.Ref<SVGPathElement>}
         {...(handlers as Record<string, unknown>)}
         class={["scheme-link", c.a.linkClass(l), l.long ? "long" : "", dim ? "dim" : "", on ? "on" : ""].filter(Boolean).join(" ")}
@@ -508,6 +513,7 @@ export function SankeyView({ t, model, adapter, labelDeps, ariaLabel, dialogLabe
   const wrap = useRef<HTMLDivElement>(null);
   const expandBtn = useRef<HTMLButtonElement>(null);
   const [size, setSize] = useState<SchemeSize>(initialSize ? { narrow: initialSize.width < NARROW_WIDTH, ...initialSize } : DEFAULT_SIZE);
+  const [hover, setHover] = useState<string | number | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
   const adapterRef = useRef(adapter);
@@ -553,7 +559,7 @@ export function SankeyView({ t, model, adapter, labelDeps, ariaLabel, dialogLabe
   );
 
   // Выделение снимается при смене схемы (узла может не стать). Esc: сначала выделение, затем «Развернуть».
-  useEffect(() => setSelected(null), [model]);
+  useEffect(() => { setSelected(null); setHover(null); }, [model]);
   useEffect(() => {
     if (selected === null && !expanded) return;
     const onKey = (e: KeyboardEvent) => {
@@ -570,7 +576,26 @@ export function SankeyView({ t, model, adapter, labelDeps, ariaLabel, dialogLabe
 
   const nodeById = new Map(layout.nodes.map((n) => [n.id, n]));
   const c: ChartCtx = { a: adapter, height: layout.height, nodeById };
-  const hi = selected !== null ? connected(layout, selected) : null;
+  // Не затемнять схему, пока указатель просто пересекает ленты.
+  const [preview, setPreview] = useState<string | number | null>(null);
+  useEffect(() => {
+    if (hover === null) { setPreview(null); return; }
+    const timer = setTimeout(() => setPreview(hover), 360);
+    return () => clearTimeout(timer);
+  }, [hover]);
+  const hi = useMemo(() => {
+    if (selected !== null) return connected(layout, selected);
+    if (preview === null) return null;
+    const nodes = new Set<string>();
+    const links = new Set<number>();
+    for (const l of layout.links) {
+      if (preview !== l.index && preview !== l.source && preview !== l.target) continue;
+      nodes.add(l.source);
+      nodes.add(l.target);
+      links.add(l.index);
+    }
+    return links.size ? { nodes, links } : null;
+  }, [layout, selected, preview]);
   const select = (id: string) => setSelected((s) => (s === id ? null : id));
   const lines = new Map(layout.nodes.map((n) => [n.id, adapter.lines(n, expanded)]));
   const limits = labelLimits(layout);
@@ -595,6 +620,12 @@ export function SankeyView({ t, model, adapter, labelDeps, ariaLabel, dialogLabe
           viewBox={`0 0 ${layout.width} ${layout.height}`}
           role="img"
           aria-label={ariaLabel(layout)}
+          onPointerOver={(e) => {
+            if (e.pointerType === "touch") return;
+            const el = (e.target as Element).closest("[data-node],[data-link]");
+            setHover(el ? el.getAttribute("data-node") ?? Number(el.getAttribute("data-link")) : null);
+          }}
+          onPointerLeave={() => setHover(null)}
           onClick={() => setSelected(null)}
         >
           <g class="scheme-links">
@@ -662,8 +693,15 @@ export interface SchemeProps {
 export function Scheme({ t, lang, data, result, cards, nameMode, showWater, onShowWater, initialSize, vehicles }: SchemeProps) {
   const uid = useId();
   const hasBuildings = Object.keys(result.buildings).length > 0;
-  const model: SankeyModel = useMemo(() => sankeyModel(result, data, { showWater }), [result, data, showWater]);
+  const [hideSurplus, setHideSurplus] = useState(false);
+  const full: SankeyModel = useMemo(() => sankeyModel(result, data, { showWater }), [result, data, showWater]);
   const labels = useMemo(() => buildingLabels(data, lang), [data, lang]);
+  const kinds = useMemo(() => new Map(full.nodes.map(n => [n.id, n.kind])), [full]);
+  const model = useMemo(() => hideSurplus ? {
+    ...full,
+    nodes: full.nodes.filter(n => n.kind !== "surplus"),
+    links: full.links.filter(l => kinds.get(l.target) !== "surplus"),
+  } : full, [full, hideSurplus, kinds]);
   const vehMap = useMemo(() => new Map((vehicles?.outputs ?? []).map((v) => [v.model, v])), [vehicles?.outputs]);
   const branchOff = useMemo(() => new Set(Object.values(result.nodes).filter((n) => n.isStock).map((n) => n.resource)), [result]);
   const groupOf = useMemo(() => {
@@ -705,7 +743,14 @@ export function Scheme({ t, lang, data, result, cards, nameMode, showWater, onSh
       return <NodeCard c={c} n={n} />;
     },
     pill: (n) => (n.kind === "building" ? `×${n.built ?? 0}` : undefined),
-    linkClass: (l) => `flow-${flowOf(l)}`,
+    linkClass: (l) => {
+      const source = kinds.get(l.source);
+      const target = kinds.get(l.target);
+      if (l.unit === "m3") return "flow-water";
+      if (target === "surplus") return "flow-surplus";
+      if (source === "stock" || source === "import") return "flow-" + source;
+      return target === "target" ? "flow-product" : "flow-" + flowOf(l);
+    },
     linkName: (l) => (l.vehicle ? (vehMap.get(l.vehicle.model)?.name ?? l.vehicle.model) : resourceName(data, l.resource, lang)),
     linkValue: (l) => linkValue(base, l),
     linkIcon: (l) => (l.vehicle ? vehMap.get(l.vehicle.model)?.icon : data.resources[l.resource]?.icon),
@@ -713,7 +758,7 @@ export function Scheme({ t, lang, data, result, cards, nameMode, showWater, onSh
   };
 
   const toggle = (
-    <label class="switch" title={model.waterForced ? t.schemeShowWaterForced : t.schemeShowWaterHint}>
+    <span class="switch-with-mark"><label class="switch">
       <input
         type="checkbox"
         role="switch"
@@ -725,7 +770,7 @@ export function Scheme({ t, lang, data, result, cards, nameMode, showWater, onSh
       <span class="switch-track" aria-hidden="true" />
       <span>{t.schemeShowWater}</span>
       <span id={`${uid}-water`} class="sr-only">{model.waterForced ? t.schemeShowWaterForced : t.schemeShowWaterHint}</span>
-    </label>
+    </label><InfoTip text={model.waterForced ? t.schemeShowWaterForced : t.schemeShowWaterHint} label={t.schemeShowWater} /></span>
   );
 
   return (
@@ -739,7 +784,16 @@ export function Scheme({ t, lang, data, result, cards, nameMode, showWater, onSh
         return fill(t.schemeLabel, { buildings: formatBuildings(buildingsShown, lang), flows: layout.links.length });
       }}
       dialogLabel={t.tabScheme}
-      options={toggle}
+      options={<>
+        {toggle}
+        {full.nodes.some(n => n.kind === "surplus") && (
+          <label class="switch">
+            <input type="checkbox" role="switch" checked={hideSurplus} onChange={e => setHideSurplus(e.currentTarget.checked)} />
+            <span class="switch-track" aria-hidden="true" />
+            <span>{t.schemeHideSurplus}</span>
+          </label>
+        )}
+      </>}
       {...(initialSize ? { initialSize } : {})}
       footer={
         <>

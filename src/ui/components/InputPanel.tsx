@@ -1,3 +1,4 @@
+import { AmountSteps } from "./AmountSteps";
 import { useEffect, useId, useRef, useState } from "preact/hooks";
 import { fill, type Dict, type Lang } from "../../i18n";
 import type { TargetMode, VehicleCostView } from "../storage";
@@ -7,7 +8,7 @@ import { MAX_FACTORY_MODELS } from "../../core";
 import type { FactorySlotView, FactoryView, VehicleRowView } from "../vehicleRows";
 import type { VehicleCard } from "../vehicleCard";
 import { pickAction, type PickerItem, type PickerSort, type SortDir } from "../vehiclePicker";
-import { useHoverCard } from "./HoverCard";
+import { InfoTip, useHoverCard } from "./HoverCard";
 import { VehicleCardView } from "./VehicleCard";
 import { VehiclePicker } from "./VehiclePicker";
 import { SettingSwitch } from "./SettingSwitch";
@@ -74,7 +75,7 @@ interface Props {
   onTargetResource: (key: number, resource: string) => void;
   onRemoveTarget: (key: number) => void;
   /** Ключ новой строки; null — не добавлена. */
-  onAddTarget: () => number | null;
+  onAddTarget: (resource: string) => number | null;
   /** Выбор здания для ресурса цели — то же переопределение, что в таблице. */
   onProducer: (resource: string, id: string) => void;
   onResetProducer: (resource: string) => void;
@@ -195,13 +196,14 @@ function TargetRow(p: {
   const id = useId();
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
+  const quantity = useRef<HTMLInputElement>(null);
   const byBuildings = row.input.targetMode === "buildings";
   const modeLabel = { buildings: t.modeBuildings, perDay: row.unitPerDay };
   // Узкая строка (панель 300 px): «зд. / т» — поле количества не урезается (container query в app.css).
   const modeShort = { buildings: t.modeBuildingsShort, perDay: row.unitShort };
 
   useEffect(() => {
-    if (p.focusOnMount) btn.current?.focus();
+    if (p.focusOnMount) quantity.current?.focus();
   }, []);
   /** Закрыть поповер (он рисуется в <body>, слушатели — в нём); focusAnchor — вернуть фокус на кнопку-иконку. */
   const close = (focusAnchor: boolean) => {
@@ -226,18 +228,22 @@ function TargetRow(p: {
           <Icon icon={row.icon} alt="" size={28} />
           <span class="sel-chevron" aria-hidden="true"><ChevronIcon /></span>
         </button>
-        <input
-          id={id}
-          type="number"
-          min={byBuildings ? "1" : "0"}
-          step={byBuildings ? "1" : "any"}
-          inputMode={byBuildings ? "numeric" : "decimal"}
-          aria-label={`${row.name}: ${byBuildings ? t.inputBuildings : t.inputPerDay}`}
-          value={targetRaw(row.input)}
-          aria-invalid={row.invalid ? "true" : "false"}
-          aria-describedby={`${id}-hint`}
-          onInput={(e) => p.onValue((e.currentTarget as HTMLInputElement).value)}
-        />
+        <div class="resource-amount">
+          <input
+            id={id}
+            ref={quantity}
+            type="number"
+            min={byBuildings ? "1" : "0"}
+            step={byBuildings ? "1" : "any"}
+            inputMode={byBuildings ? "numeric" : "decimal"}
+            aria-label={`${row.name}: ${byBuildings ? t.inputBuildings : t.inputPerDay}`}
+            value={targetRaw(row.input)}
+            aria-invalid={row.invalid ? "true" : "false"}
+            aria-describedby={`${id}-hint`}
+            onInput={(e) => p.onValue((e.currentTarget as HTMLInputElement).value)}
+          />
+          <AmountSteps label={row.name} value={targetRaw(row.input)} integer={byBuildings} onChange={p.onValue} />
+        </div>
         <div class="seg" role="radiogroup" aria-label={`${row.name}: ${t.targetMode}`}>
           {MODES.map((m) => (
             <label key={m} class="seg-item">
@@ -372,17 +378,20 @@ export function VehicleTargetRow(p: {
           </span>
         )}
         {fac ? null : hover.card}
-        <input
-          type="number"
-          min={byBuildings ? "1" : "0"}
-          step={byBuildings ? "1" : "any"}
-          inputMode={byBuildings ? "numeric" : "decimal"}
-          aria-label={byBuildings ? `${row.name}: ${t.inputBuildings}` : fill(t.vehAmountLabel, { name: row.name })}
-          value={row.input.amount}
-          aria-invalid={row.invalid ? "true" : "false"}
-          aria-describedby={`${id}-hint`}
-          onInput={(e) => p.onAmount((e.currentTarget as HTMLInputElement).value)}
-        />
+        <div class="resource-amount">
+          <input
+            type="number"
+            min={byBuildings ? "1" : "0"}
+            step={byBuildings ? "1" : "any"}
+            inputMode={byBuildings ? "numeric" : "decimal"}
+            aria-label={byBuildings ? `${row.name}: ${t.inputBuildings}` : fill(t.vehAmountLabel, { name: row.name })}
+            value={row.input.amount}
+            aria-invalid={row.invalid ? "true" : "false"}
+            aria-describedby={`${id}-hint`}
+            onInput={(e) => p.onAmount((e.currentTarget as HTMLInputElement).value)}
+          />
+          <AmountSteps label={row.name} value={row.input.amount} integer={byBuildings} onChange={p.onAmount} />
+        </div>
         <div class="seg" role="radiogroup" aria-label={fill(t.vehPeriodLabel, { name: row.name })}>
           {PERIODS.map((m) => (
             <label key={m} class="seg-item">
@@ -417,7 +426,7 @@ export function VehicleTargetRow(p: {
 
 /**
  * Завод (режим «зданий»): «Строится на» — здание линии (vanilla / ES, как у ресурса), ряд слотов-иконок моделей (наведение — карточка,
- * нажатие — «заменить / убрать»), под иконкой поле доли в %, в конце «+» (пока моделей меньше MAX_FACTORY_MODELS).
+ * нажатие — заменить модель, крестик — убрать), под иконкой поле доли в %, в конце «+» (пока моделей меньше MAX_FACTORY_MODELS).
  */
 function FactoryBlock(p: {
   t: Dict;
@@ -431,32 +440,13 @@ function FactoryBlock(p: {
 }) {
   const { t, fac, row } = p;
   const id = useId();
-  /** Слот, у которого открыто меню «заменить / убрать»; null — закрыто. */
-  const [menu, setMenu] = useState<number | null>(null);
   /** Введённый текст долей, пока поле в фокусе (нормированное значение его не перебивает): ok — ввод допустим. */
   const [drafts, setDrafts] = useState<Record<number, { text: string; ok: boolean }>>({});
-  const root = useRef<HTMLDivElement>(null);
   const several = fac.slots.length > 1;
-  useEffect(() => {
-    if (menu === null) return;
-    const onDown = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setMenu(null);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenu(null);
-    };
-    document.addEventListener("pointerdown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [menu]);
   const badShare = Object.values(drafts).some((d) => !d.ok);
-  const menuSlot = menu !== null ? fac.slots[menu] : undefined;
   const lineName = fac.producer?.name ?? "";
   return (
-    <div class="factory" ref={root}>
+    <div class="factory">
       {fac.producer && fac.lineResource && (
         <div class="target-producer">
           <span class="muted tp-label">{t.targetBuiltBy}</span>
@@ -484,7 +474,8 @@ function FactoryBlock(p: {
           const shown = draft !== undefined ? draft.text : String(s.share);
           return (
             <div key={s.model} class={s.notComputed ? "fslot fslot-off" : "fslot"}>
-              <SlotIcon t={t} slot={s} index={i} open={menu === i} onToggle={() => setMenu(menu === i ? null : i)} />
+              <SlotIcon t={t} slot={s} index={i} onOpen={(el) => p.onOpenSlot(i, el)} />
+              {several && <button type="button" class="fslot-remove" title={t.vehSlotRemove} aria-label={`${t.vehSlotRemove} · ${s.name}`} onClick={() => p.onRemoveSlot(i)}>×</button>}
               {several ? (
                 <input
                   type="number"
@@ -521,30 +512,16 @@ function FactoryBlock(p: {
       </div>
       {fac.full && <small class="muted">{fill(t.vehSlotFull, { n: MAX_FACTORY_MODELS })}</small>}
       {badShare && <small id={`${id}-bad`} class="target-hint veh-unknown" role="alert">{t.vehShareInvalid}</small>}
-      {menuSlot && menu !== null && (
-        <div class="fslot-menu" role="menu" aria-label={menuSlot.name}>
-          <span class="fslot-menu-name">{menuSlot.name}</span>
-          <button type="button" role="menuitem" class="btn" onClick={(e) => {
-            const el = e.currentTarget as HTMLElement;
-            setMenu(null);
-            p.onOpenSlot(menu, el);
-          }}>{t.vehSlotReplace}</button>
-          <button type="button" role="menuitem" class="btn" disabled={!several} title={several ? t.vehSlotRemove : t.vehSlotRemoveLast} onClick={() => {
-            setMenu(null);
-            p.onRemoveSlot(menu);
-          }}>{t.vehSlotRemove}</button>
-        </div>
-      )}
       {row.notComputed && several && <span class="sr-only">{row.notComputed}</span>}
     </div>
   );
 }
 
 /** Слот ряда: иконка модели 36 px (наведение — карточка, нажатие — меню «заменить / убрать»). */
-function SlotIcon({ t, slot, index, open, onToggle }: { t: Dict; slot: FactorySlotView; index: number; open: boolean; onToggle: () => void }) {
+function SlotIcon({ t, slot, index, onOpen }: { t: Dict; slot: FactorySlotView; index: number; onOpen: (el: HTMLElement) => void }) {
   const label = fill(t.vehSlot, { n: index + 1, name: slot.name, share: `${slot.share} %` });
   return (
-    <button type="button" class="fslot-btn" aria-haspopup="menu" aria-expanded={open} aria-label={label} title={slot.notComputed ? `${slot.name}: ${slot.notComputed}` : undefined} onClick={onToggle}>
+    <button type="button" class="fslot-btn" aria-haspopup="dialog" aria-label={label} title={slot.notComputed ? `${slot.name}: ${slot.notComputed}` : t.vehSlotReplace} onClick={(e) => onOpen(e.currentTarget)}>
       <ModelIcon t={t} model={slot.model} icon={slot.icon} size={36} />
     </button>
   );
@@ -563,8 +540,11 @@ function NumberField(p: {
   const id = useId();
   return (
     <div class="field">
-      <label for={id}>{p.label}</label>
-      <span class={p.suffix ? "input-suffix" : undefined}>
+      <span class="field-inline">
+        <label class="field-label" for={id}>{p.label}</label>
+        {p.hint && <InfoTip text={p.hint} label={p.label} />}
+      </span>
+      <span class={p.suffix ? "input-suffix" : "step-field"}>
       <input
         id={id}
         type="number"
@@ -577,9 +557,10 @@ function NumberField(p: {
         aria-describedby={p.hint ? `${id}-hint` : undefined}
         onInput={(e) => p.onInput((e.currentTarget as HTMLInputElement).value)}
       />
+      <AmountSteps label={p.label} value={p.value} onChange={p.onInput} allowZero={p.attrs.min === "0"} max={p.attrs.max ? Number(p.attrs.max) : undefined} />
       {p.suffix && <span class="suffix" aria-hidden="true">{p.suffix}</span>}
       </span>
-      {p.hint && <small id={`${id}-hint`}>{p.hint}</small>}
+      {p.hint && <small class="sr-only" id={`${id}-hint`}>{p.hint}</small>}
     </div>
   );
 }
@@ -590,10 +571,15 @@ export function InputPanel(p: Props) {
   /** Строка, которой отдать фокус при появлении (только что добавленная). */
   const [focusKey, setFocusKey] = useState<number | null>(null);
   const addRef = useRef<HTMLButtonElement>(null);
+  const [addingResource, setAddingResource] = useState(false);
+  const resourceDialogId = useId();
+  const availableGroups = addingResource ? groups
+    .map((group) => ({ ...group, options: group.options.filter((option) => !rows.some((row) => row.input.resource === option.id)) }))
+    .filter((group) => group.options.length > 0) : [];
   // После удаления фокус — на «Добавить цель»; после отрисовки, когда кнопка уже включена.
   const [removed, setRemoved] = useState(0);
   useEffect(() => {
-    if (removed > 0) addRef.current?.focus();
+    if (removed > 0) (addRef.current?.disabled ? addVehRef.current : addRef.current)?.focus();
   }, [removed]);
   const bodyId = useId();
   const canAdd = rows.length < MAX_TARGETS;
@@ -644,6 +630,60 @@ export function InputPanel(p: Props) {
       {/* Вне свёртываемого тела: на узком экране строка видна и у свёрнутой панели. */}
       {p.chain && <ChainBar t={t} {...p.chain} />}
       <form id={bodyId} class="panel-body" noValidate onSubmit={(e) => e.preventDefault()}>
+        <div class="field-row panel-general">
+          <NumberField label={t.inputYear} value={inputs.year} invalid={invalid.year}
+            attrs={{ step: "1", inputMode: "numeric" }} onInput={(year) => p.onInputs({ year })} />
+          <NumberField label={t.inputQuality} suffix="%" value={inputs.quality} invalid={invalid.quality} hint={t.inputQualityHint}
+            attrs={{ min: "0", max: "100", step: "any", inputMode: "decimal" }} onInput={(quality) => p.onInputs({ quality })} />
+        </div>
+        {p.deposits && <DepositsBlock t={t} {...p.deposits} />}
+        <div class="target-adds">
+          <button
+            ref={addRef}
+            type="button"
+            class="btn target-add"
+            disabled={!canAdd}
+            title={canAdd ? t.addResourceTargetHint : fill(t.targetsMax, { n: MAX_TARGETS })}
+            aria-haspopup="dialog"
+            aria-expanded={addingResource}
+            aria-controls={addingResource ? resourceDialogId : undefined}
+            onClick={() => setAddingResource((open) => !open)}
+          >
+            + {veh ? t.addResourceTarget : t.targetAdd}
+          </button>
+          {addingResource && (
+            <ResourcePopover
+              t={t}
+              id={resourceDialogId}
+              anchor={addRef}
+              groups={availableGroups}
+              value=""
+              onPick={(resource) => {
+                setAddingResource(false);
+                setFocusKey(p.onAddTarget(resource));
+              }}
+              onClose={(restore) => {
+                setAddingResource(false);
+                if (restore) addRef.current?.focus();
+              }}
+            />
+          )}
+          {veh && (
+            <button
+              ref={addVehRef}
+              type="button"
+              class="btn target-add veh-add"
+              disabled={!canAddVeh}
+              aria-haspopup="dialog"
+              title={canAddVeh ? t.addVehicleTargetHint : fill(t.vehTargetsMax, { n: MAX_VEHICLE_TARGETS })}
+              onClick={() => openPicker(null, addVehRef.current)}
+            >
+              + {t.addVehicleTarget}
+            </button>
+          )}
+        </div>
+        {!canAdd && <small class="muted">{fill(t.targetsMax, { n: MAX_TARGETS })}</small>}
+        {veh && !canAddVeh && <small class="muted">{fill(t.vehTargetsMax, { n: MAX_VEHICLE_TARGETS })}</small>}
         <fieldset class="field targets">
           <legend class="panel-title">{t.targetsTitle}</legend>
           {/* Подразделы с подписями; подпись — только если в подразделе есть строки. */}
@@ -699,41 +739,7 @@ export function InputPanel(p: Props) {
             </ul>
             </>
           )}
-          <div class="target-adds">
-            <button
-              ref={addRef}
-              type="button"
-              class="btn target-add"
-              disabled={!canAdd}
-              title={canAdd ? t.addResourceTargetHint : fill(t.targetsMax, { n: MAX_TARGETS })}
-              onClick={() => setFocusKey(p.onAddTarget())}
-            >
-              + {veh ? t.addResourceTarget : t.targetAdd}
-            </button>
-            {veh && (
-              <button
-                ref={addVehRef}
-                type="button"
-                class="btn target-add veh-add"
-                disabled={!canAddVeh}
-                aria-haspopup="dialog"
-                title={canAddVeh ? t.addVehicleTargetHint : fill(t.vehTargetsMax, { n: MAX_VEHICLE_TARGETS })}
-                onClick={() => openPicker(null, addVehRef.current)}
-              >
-                + {t.addVehicleTarget}
-              </button>
-            )}
-          </div>
-          {!canAdd && <small class="muted">{fill(t.targetsMax, { n: MAX_TARGETS })}</small>}
-          {veh && !canAddVeh && <small class="muted">{fill(t.vehTargetsMax, { n: MAX_VEHICLE_TARGETS })}</small>}
         </fieldset>
-        <div class="field-row">
-          <NumberField label={t.inputYear} value={inputs.year} invalid={invalid.year}
-            attrs={{ step: "1", inputMode: "numeric" }} onInput={(year) => p.onInputs({ year })} />
-          <NumberField label={t.inputQuality} suffix="%" value={inputs.quality} invalid={invalid.quality} hint={t.inputQualityHint}
-            attrs={{ min: "0", max: "100", step: "any", inputMode: "decimal" }} onInput={(quality) => p.onInputs({ quality })} />
-        </div>
-        {p.deposits && <DepositsBlock t={t} {...p.deposits} />}
         {status && <p class="status muted">{status}</p>}
       </form>
       {veh && picker && (
@@ -743,7 +749,7 @@ export function InputPanel(p: Props) {
           items={veh.picker.items}
           empty={veh.picker.empty}
           year={year}
-          {...(slotMode ? { lockKind: pickerRow!.factory!.kind, taken: new Set(pickerRow!.factory!.slots.map((s) => s.model)), pickLabel: t.vehAddToRow } : {})}
+          {...(slotMode ? { lockKind: pickerRow!.factory!.kind, lineName: pickerRow!.factory!.producer?.name, taken: new Set(pickerRow!.factory!.slots.map((s) => s.model)), pickLabel: t.vehAddToRow } : {})}
           {...(pickerRow && !(slotMode && picker!.slot === "add") ? { current: slotMode && typeof picker!.slot === "number" ? pickerRow.factory!.slots[picker!.slot]?.model : pickerRow.input.model } : {})}
           card={veh.picker.card}
           {...(veh.picker.catName ? { catName: veh.picker.catName } : {})}
@@ -753,6 +759,7 @@ export function InputPanel(p: Props) {
           {...(veh.picker.onSort ? { onSort: veh.picker.onSort } : {})}
           {...(veh.picker.dlcs ? { dlcs: veh.picker.dlcs } : {})}
           returnFocusTo={{ current: picker.ret }}
+          focusNewRow={picker.row === null}
           onPick={(m) => {
             if (slotMode && pickerRow) {
               if (picker.slot === "add") veh.onFactoryAdd(pickerRow.key, m);

@@ -1,3 +1,4 @@
+import { UtilityMetrics } from "./UtilityMetrics";
 import { Fragment, type ComponentChildren } from "preact";
 import { useId, useRef, useState } from "preact/hooks";
 import { fill, type Dict } from "../../i18n";
@@ -7,7 +8,7 @@ import { visibleWasteRows, type BuildingRow, type Cell, type NotCounted, type Re
 import { nextAutoIcon, TableWrap, type FitInfo } from "./TableWrap";
 import { BuildingCardView, SkipCardView } from "./Cards";
 import { HoverCard, InfoTip, Tip } from "./HoverCard";
-import { EMPTY_NUM, NumText } from "./NumText";
+import { compactTableText, EMPTY_NUM, NumberBody, NumText } from "./NumText";
 import { CountCell, Head } from "./TableHead";
 
 export { NumText };
@@ -164,7 +165,11 @@ function ConnectCardView({ t, c, onSection }: { t: Dict; c: ConnectCard; onSecti
         : {})}
     >
       <h3 class="connect-card-title">{head}<span>{c.title}</span></h3>
-      <ul class="connect-rows">{c.rows.map((r) => <ConnectRowView key={r.id} t={t} r={r} />)}</ul>
+      <ul class="connect-rows">{c.rows.map((r, index) => <Fragment key={r.id}>
+        {c.id === "waste" && index === 2 && <li class="connect-route-divider" aria-hidden="true" />}
+        {r.routeMark && <li class="connect-route-mark" aria-hidden="true">{r.routeMark}</li>}
+        <ConnectRowView t={t} r={r} />
+      </Fragment>)}</ul>
     </div>
   );
 }
@@ -201,6 +206,7 @@ export function WasteCompositionView({ t, title, sub, a, unit }: { t: Dict; titl
   return (
     <div class="hcard-body waste-comp">
       <strong>{t.wasteCompositionTitle}</strong>
+      {compactTableText(a.text) !== a.text && <span class="num">{a.text} {unit}</span>}
       <span class="hcard-label">{sub ? `${title} · ${sub}` : title}</span>
       <ul class="hcard-flows">
         {a.composition.map((k) => (
@@ -226,7 +232,7 @@ function WasteAmount({ t, a, name, sub, unit, children }: { t: Dict; a: WasteAmo
   );
 }
 
-/** Полоса «Доля»: смешанные и опасные разными цветами; длина — по корню от значения (от самого крупного здания), процент — точный. */
+/** Полоса «Доля»: смешанные и опасные разными цветами; минимальная ширина задаётся всей полосе. */
 function WasteShareBar({ t, w, bar, share, name }: { t: Dict; w: WasteView; bar: WasteBar; share: string; name: string }) {
   const sum = bar.mixed + bar.hazardous;
   if (!(sum > BAR_EPS)) return <span class="dim">—</span>;
@@ -235,8 +241,10 @@ function WasteShareBar({ t, w, bar, share, name }: { t: Dict; w: WasteView; bar:
   return (
     <Tip class="wbar" text={label} label={label} focusable={false}>
       <span class="wbar-track" aria-hidden="true">
-        {bar.mixed > BAR_EPS && <span class="wbar-seg wbar-mixed" style={{ width: pct(bar.mixed) }} title={w.mixedName} />}
-        {bar.hazardous > BAR_EPS && <span class="wbar-seg wbar-hazardous" style={{ width: pct(bar.hazardous) }} title={w.hazardousName} />}
+        <span class="wbar-fill" style={{ width: pct(sum) }}>
+          {bar.mixed > BAR_EPS && <span class="wbar-seg wbar-mixed" style={{ width: pct(bar.mixed / sum) }} title={w.mixedName} />}
+          {bar.hazardous > BAR_EPS && <span class="wbar-seg wbar-hazardous" style={{ width: pct(bar.hazardous / sum) }} title={w.hazardousName} />}
+        </span>
       </span>
       <span class="wbar-text num" aria-hidden="true">{share}</span>
     </Tip>
@@ -247,6 +255,7 @@ function WasteShareBar({ t, w, bar, share, name }: { t: Dict; w: WasteView; bar:
 function WasteLegend({ w }: { w: WasteView }) {
   return (
     <p class="bal-legend" aria-hidden="true">
+      <span>{w.unit}</span>
       <span class="bal-legend-item"><span class="bal-swatch wbar-mixed" /><Icon icon={w.mixedIcon} alt="" size={16} />{w.mixedName}</span>
       <span class="bal-legend-item"><span class="bal-swatch wbar-hazardous" /><Icon icon={w.hazardousIcon} alt="" size={16} />{w.hazardousName}</span>
     </p>
@@ -305,8 +314,8 @@ export function WasteTable({ t, w, showAll, onShowAll }: { t: Dict; w: WasteView
                 </th>
                 <td class="num"><span class="mul" aria-hidden="true">×</span>{r.count}</td>
                 <td class="wbar-cell"><WasteShareBar t={t} w={w} bar={r.bar} share={r.share} name={r.name} /></td>
-                <td class="num"><WasteAmount t={t} a={r.mixed} name={w.mixedName} sub={r.name} unit={w.unit}><NumText text={r.mixed.text} /></WasteAmount></td>
-                <td class="num"><WasteAmount t={t} a={r.hazardous} name={w.hazardousName} sub={r.name} unit={w.unit}><NumText text={r.hazardous.text} /></WasteAmount></td>
+                <td class="num"><WasteAmount t={t} a={r.mixed} name={w.mixedName} sub={r.name} unit={w.unit}><NumText text={r.mixed.text} hasTip={r.mixed.composition.length > 0} /></WasteAmount></td>
+                <td class="num"><WasteAmount t={t} a={r.hazardous} name={w.hazardousName} sub={r.name} unit={w.unit}><NumText text={r.hazardous.text} hasTip={r.hazardous.composition.length > 0} /></WasteAmount></td>
                 <td class="num"><NumText text={r.total} /></td>
               </tr>
             ))}
@@ -315,9 +324,9 @@ export function WasteTable({ t, w, showAll, onShowAll }: { t: Dict; w: WasteView
               <th scope="row" class="name">{t.wasteColTotal}</th>
               <td class="num">{w.total.count}</td>
               <td class="wbar-cell"><WasteShareBar t={t} w={w} bar={w.total.bar} share={totalShare} name={t.wasteColTotal} /></td>
-              <td class="num"><WasteAmount t={t} a={w.mixed} name={w.mixedName} unit={w.unit}>{w.total.mixed}</WasteAmount></td>
-              <td class="num"><WasteAmount t={t} a={w.hazardous} name={w.hazardousName} unit={w.unit}>{w.total.hazardous}</WasteAmount></td>
-              <td class="num">{w.total.total}</td>
+              <td class="num"><WasteAmount t={t} a={w.mixed} name={w.mixedName} unit={w.unit}><NumText text={w.total.mixed} hasTip={w.mixed.composition.length > 0} /></WasteAmount></td>
+              <td class="num"><WasteAmount t={t} a={w.hazardous} name={w.hazardousName} unit={w.unit}><NumText text={w.total.hazardous} hasTip={w.hazardous.composition.length > 0} /></WasteAmount></td>
+              <td class="num"><NumText text={w.total.total} /></td>
             </tr>
           </tbody>
           {w.livestock && (
@@ -337,7 +346,7 @@ export function WasteTable({ t, w, showAll, onShowAll }: { t: Dict; w: WasteView
                   <td class="wbar-cell"><span class="dim">—</span></td>
                   <td class="num"><span class="dim">—</span></td>
                   <td class="num"><span class="dim">—</span></td>
-                  <td class="num">{x.text}</td>
+                  <td class="num"><NumText text={x.text} /></td>
                 </tr>
               ))}
             </tbody>
@@ -442,7 +451,7 @@ export function Tabs({ t, tab, onTab, statsMark, extra, children }: { t: Dict; t
 const Num = ({ c, grp }: { c: string | Cell; grp?: boolean }) => {
   const cls = grp ? "num grp-end" : "num";
   if (typeof c === "string") return <td class={cls}><NumText text={c} /></td>;
-  return <td class={cls}>{c.title ? <Tip text={c.title} label={`${c.text}. ${c.title}`}><NumText text={c.text} /></Tip> : <NumText text={c.text} />}</td>;
+  return <td class={cls}>{c.title ? <Tip text={compactTableText(c.text) === c.text ? c.title : [c.text, c.title]} label={`${c.text}. ${c.title}`}><NumText hasTip text={c.text} /></Tip> : <NumText text={c.text} />}</td>;
 };
 
 /**
@@ -479,13 +488,14 @@ function ExactToggle({ t, r, resourceName, onExactRow }: { t: Dict; r: BuildingR
   );
 }
 
-function OutputCell({ t, r, resourceName, onExactRow, mode, unit }: { t: Dict; r: BuildingRow; resourceName: string; onExactRow: TableActions["onExactRow"]; mode?: ModeActions; unit: string }) {
+function OutputCell({ t, r, resourceName, onExactRow, mode, unit, card }: { card?: boolean; t: Dict; r: BuildingRow; resourceName: string; onExactRow: TableActions["onExactRow"]; mode?: ModeActions; unit: string }) {
   const o = r.output;
-  if (!o) return <td class="grp-end" />;
+  const Tag = card ? "div" : "td";
+  if (!o) return <Tag class="grp-end" />;
   if (o.vehicles) return <LineOutputCell t={t} o={o} />;
   const toggle = r.exactLoad !== undefined && r.resource !== undefined;
   return (
-    <td class="output grp-end">
+    <Tag class="output grp-end">
       {o.main.map((m, i) => (
         <span key={m.resource} class="out-main">
           <Icon icon={m.icon} alt={m.name} size={20} />
@@ -493,9 +503,11 @@ function OutputCell({ t, r, resourceName, onExactRow, mode, unit }: { t: Dict; r
           {i === 0 && toggle && <ExactToggle t={t} r={r} resourceName={resourceName} onExactRow={onExactRow} />}
           {/* Режим ресурса — рядом с «Без излишков»; у ресурса цели кнопки нет. */}
           {i === 0 && r.resource !== undefined && mode && <ModeButton t={t} actions={mode} resource={r.resource} name={resourceName} icon={m.icon} unit={unit} />}
-          <span class="num out-text"><NumText text={m.text} /></span>
+          {card ? <span class="num out-text"><NumberBody text={m.fullText ?? m.text} /></span> : m.fullText ? (
+            <Tip class="num out-text out-compact" text={m.fullText} label={m.fullText}><NumText text={m.text} /></Tip>
+          ) : <span class="num out-text"><NumText text={m.text} /></span>}
           {/* Загрузка — в той же строке, слот закреплён у всех строк с переключателем: режим не меняет размеры. */}
-          {i === 0 && toggle && (
+          {i === 0 && toggle && (!card || o.load) && (
             <span class="out-load">
               {o.load && (
                 <Tip text={fill(t.outputLoad, { value: o.load })} label={fill(t.outputLoad, { value: o.load })} focusable={false}>
@@ -508,7 +520,7 @@ function OutputCell({ t, r, resourceName, onExactRow, mode, unit }: { t: Dict; r
       ))}
       {r.existingTag && (
         <span class="out-tag">
-          {fill(t.rowExistingTag, { value: r.existingTag.value })}
+          {card ? fill(t.rowExistingTag, { value: r.existingTag.value }) : <NumText text={fill(t.rowExistingTag, { value: r.existingTag.value })} />}
           <SrcTag t={t} src={r.existingTag.src} />
         </span>
       )}
@@ -523,7 +535,7 @@ function OutputCell({ t, r, resourceName, onExactRow, mode, unit }: { t: Dict; r
           ))}
         </span>
       )}
-    </td>
+    </Tag>
   );
 }
 
@@ -547,7 +559,7 @@ function LineOutputCell({ t, o }: { t: Dict; o: NonNullable<BuildingRow["output"
         </span>
         <HoverCard class="tip out-veh-sum" label={label} content={() => <LineTipTable t={t} head={o.vehiclesHead ?? ""} rows={rows} />}>
           <span aria-hidden="true">
-            {single && <span class="num out-veh-amount"><NumText text={single.ownAmount} /></span>}
+            {single && <span class="num out-veh-amount"><NumText hasTip text={single.ownAmount} /></span>}
             {o.load && <span class="out-load">{o.load}</span>}
           </span>
         </HoverCard>
@@ -815,6 +827,31 @@ export function BuildingsTable({ t, vm, nameMode, detail = false, onProducer, on
       return next;
     });
   const resName = (r: BuildingRow) => r.output?.main.find((m) => m.resource === r.resource)?.name ?? r.resourceName ?? r.resource ?? "";
+  if (only) return (
+    <div class="processing-grid">
+      {rows.map(r => (
+        <article class="card processing-card utility-water" key={r.id} aria-label={r.name}>
+          <div class="processing-heading">
+            <BuildingName t={t} r={r} resourceName={resName(r)} iconOnly={false} onProducer={onProducer} onResetProducer={onResetProducer} />
+            <strong class="processing-count">×{r.count}</strong>
+          </div>
+          <div class="processing-flow">
+            <OutputCell card t={t} r={r} resourceName={resName(r)} onExactRow={onExactRow} mode={mode} unit={vm.units[r.resource ?? ""] ?? ""} />
+            <span class="muted">{t.colOutput}</span>
+          </div>
+          <UtilityMetrics t={t} powerIcon={ic.power} values={{
+            workers: r.professors ? r.workers + " " + r.professors.text : r.workers,
+            mw: r.totalMW.text, mwh: r.totalMWh.text,
+          }} />
+          <div class="processing-extra">
+            <Tip text={[r.waterTotal + " " + t.colPerDayM3, r.waterTotalTitle ?? t.colWaterTotalHint]}>{t.colWaterTotalShort} {r.waterTotal} {t.colPerDayM3}</Tip>
+            <Tip text={[r.sewage + " " + t.colPerDayM3, r.sewageTitle ?? t.colSewageHint]}>{t.colSewageShort} {r.sewage} {t.colPerDayM3}</Tip>
+            <Tip text={[t.colProcessMWHint, r.processMW + " " + t.unitMW]}>{t.colProcessMWShort} {r.processMW} {t.unitMW}</Tip>
+          </div>
+        </article>
+      ))}
+    </div>
+  );
   const numCols = detail ? ["workers", "water", "water", "sewage", "proc", "mw", "mwh"] : ["workers", "wt", "mw"];
   const rs = detail ? 2 : undefined;
   /** Числовые колонки, которыми кончается группа (`grp-end`): работники, вода. */
@@ -835,11 +872,12 @@ export function BuildingsTable({ t, vm, nameMode, detail = false, onProducer, on
             <th scope="col" rowSpan={rs} class={iconOnly ? "th-name th-name-icon" : "th-name"}>{t.colBuilding}</th>
             <Head label={t.colCountShort} hint={t.colCountHint} rowSpan={rs} />
             <Head label={t.colOutputShort} hint={t.colOutput} num={false} grp rowSpan={rs} />
-            <Head hint={t.colWorkersHint} icon={ic.workers} svg={WorkerIcon} grp rowSpan={rs} />
+            <Head hint={t.colWorkersHint} svg={WorkerIcon} grp rowSpan={rs} />
             {detail ? (
               <>
                 {/* Иконка — только у названия группы; под ним текстовые подписи колонок. */}
-                <Head hint={t.colGroupWaterHint} icon={ic.drinking} svg={DropIcon} text={t.colGroupWater} grp group colSpan={3} />
+                <Head hint={t.colGroupWaterHint} icon={ic.drinking} svg={DropIcon} text={t.colGroupWater} group colSpan={2} />
+                <Head hint={t.colSewageHint} icon={ic.sewage} svg={DropIcon} grp />
                 <Head hint={t.colGroupPowerHint} icon={ic.power} svg={BoltIcon} text={t.colGroupPower} group colSpan={3} />
               </>
             ) : (
@@ -942,12 +980,12 @@ export function TableOptions({ t, excludeRaw, exactLoad, excludeTreatmentChemica
 }) {
   const uid = useId();
   const item = (id: string, label: string, hint: string, checked: boolean, on: (v: boolean) => void) => (
-    <label class="switch" title={hint}>
+    <span class="switch-with-mark"><label class="switch">
       <input type="checkbox" role="switch" checked={checked} aria-describedby={`${uid}-${id}`} onChange={(e) => on((e.currentTarget as HTMLInputElement).checked)} />
       <span class="switch-track" aria-hidden="true" />
       <span>{label}</span>
       <span id={`${uid}-${id}`} class="sr-only">{hint}</span>
-    </label>
+    </label><InfoTip text={hint} label={label} /></span>
   );
   return (
     <div class="table-options" role="group" aria-label={t.tableOptions}>
@@ -1030,17 +1068,20 @@ function ExistingCellView({ t, r, mode, unit }: { t: Dict; r: ResourceRow; mode?
   const srcText = e.src === "stats" ? t.resSrcStats : t.resSrcManual;
   const srcHint = e.src === "stats" ? t.resSrcStatsHint : t.resSrcManualHint;
   const tip = [e.all ? t.resAllHint : (e.sub ?? ""), ...(!e.all && r.branchOff ? [t.resAllHint] : []), `${srcText}: ${srcHint}`].filter((x) => x !== "");
+  const used = withUnit(e.used, unit);
+  const shortSub = e.all ? "" : (e.subShort ?? e.sub ?? "");
+  const hasTip = !!(r.statsValue !== undefined && mode) || shortSub === "";
+  if (hasTip && compactTableText(used) !== used) tip.unshift(used);
   const main = (
     <>
-      {e.all ? <span class="branch-off">{t.resAllLabel}</span> : <NumText text={withUnit(e.used, unit)} />}
+      {e.all ? <span class="branch-off">{t.resAllLabel}</span> : <NumText text={used} hasTip={hasTip} />}
       <SrcMark t={t} src={e.src} />
     </>
   );
   const label = `${e.all ? t.resAllLabel : withUnit(e.used, unit)}. ${tip.join(" ")}`;
-  const shortSub = e.all ? "" : (e.subShort ?? e.sub ?? "");
   let caption: ComponentChildren;
   if (r.statsValue !== undefined && mode) caption = <StatsButton t={t} r={r} mode={mode} title={`${tip.join(" ")} ${fill(t.resFromStatsHint, { value: r.statsValue })}`} />;
-  else caption = shortSub !== "" ? <span class="num">{shortSub}</span> : undefined;
+  else caption = shortSub !== "" ? <span class="num">{compactTableText(shortSub)}</span> : undefined;
   // Ручная запись, остаток в статистике: подпись — кнопка, число с подсказкой (полный текст) рядом.
   if (r.statsValue !== undefined && mode) {
     return (
@@ -1109,7 +1150,7 @@ function BalanceBar({ t, r, unit }: { t: Dict; r: ResourceRow; unit: string }) {
 
 /** Легенда полосы баланса над таблицей «Ресурсы». */
 function BalanceLegend({ t }: { t: Dict }) {
-  const items: [string, string][] = [["produced", t.resBarProduced], ["existing", t.resBarExisting], ["raw", t.resBarRaw], ["import", t.resBarImport], ["surplus", t.resBarSurplus]];
+  const items: [string, string][] = [["marker", t.resBarNeed], ["produced", t.resBarProduced], ["existing", t.resBarExisting], ["raw", t.resBarRaw], ["import", t.resBarImport], ["surplus", t.resBarSurplus]];
   return (
     <p class="bal-legend" aria-hidden="true">
       {items.map(([k, label]) => <span key={k} class="bal-legend-item"><span class={`bal-swatch bal-${k}`} />{label}</span>)}
@@ -1128,12 +1169,12 @@ function CoversSwitch({ t, name, on, off, onChange }: { t: Dict; name: string; o
 /** Переключатель «Свободный экспорт»; недоступен — подсказка объясняет почему (title и скрытый текст для скринридера). */
 function ExportFreeSwitch({ t, id, checked, enabled, hint, onChange }: { t: Dict; id: string; checked: boolean; enabled: boolean; hint: string; onChange: (on: boolean) => void }) {
   return (
-    <label class={enabled ? "switch" : "switch switch-off"} title={hint}>
+    <span class="switch-with-mark"><label class={enabled ? "switch" : "switch switch-off"}>
       <input type="checkbox" role="switch" checked={checked} disabled={!enabled} aria-describedby={id} onChange={(e) => onChange((e.currentTarget as HTMLInputElement).checked)} />
       <span class="switch-track" aria-hidden="true" />
       <span>{t.statsExportFree}</span>
       <span id={id} class="sr-only">{hint}</span>
-    </label>
+    </label><InfoTip text={hint} label={t.statsExportFree} /></span>
   );
 }
 
@@ -1161,12 +1202,12 @@ export function ResourcesTab({ t, rows, mode, stats, settingsHref }: { t: Dict; 
         <div class="stats-bar">
           <span class="muted stats-text" title={stats.text}>{stats.text}</span>
           {stats.short && <InfoTip text={stats.short} label={t.statsShortLabel} />}
-          <label class="switch" title={t.statsAutofillHint}>
+          <span class="switch-with-mark"><label class="switch">
             <input type="checkbox" role="switch" checked={stats.autofill} aria-describedby={`${uid}-af`} onChange={(e) => stats.onAutofill((e.currentTarget as HTMLInputElement).checked)} />
             <span class="switch-track" aria-hidden="true" />
             <span>{t.statsAutofill}</span>
             <span id={`${uid}-af`} class="sr-only">{t.statsAutofillHint}</span>
-          </label>
+          </label><InfoTip text={t.statsAutofillHint} label={t.statsAutofill} /></span>
           <ExportFreeSwitch t={t} id={`${uid}-ef`} checked={stats.exportFree} enabled={exportOn} hint={exportHint} onChange={stats.onExportFree} />
           {toSettings}
         </div>
@@ -1236,7 +1277,9 @@ export function ResourcesTab({ t, rows, mode, stats, settingsHref }: { t: Dict; 
                     <td class="bal-cell"><BalanceBar t={t} r={r} unit={u} /></td>
                     <td class="num"><NumText text={withUnit(r.need, u)} /></td>
                     <td class="num">
-                      {r.rawInput ? <Tip class="muted" text={t.resRawInputHint}>{t.resRawInput}</Tip> : <NumText text={withUnit(r.produced, u)} />}
+                      {r.rawInput ? <Tip class="muted" text={t.resRawInputHint}>{t.resRawInput}</Tip> : r.producedFull ? (
+                        <Tip text={withUnit(r.producedFull, u)}><NumText text={withUnit(r.produced, u)} /></Tip>
+                      ) : <NumText text={withUnit(r.produced, u)} />}
                     </td>
                     <ExistingCellView t={t} r={r} mode={mode} unit={u} />
                     <td class="num">

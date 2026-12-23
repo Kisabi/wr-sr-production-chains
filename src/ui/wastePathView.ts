@@ -74,6 +74,7 @@ export interface WasteDumpView {
 }
 
 export interface WasteNeedsRow {
+  flowIcon?: string;
   id: string;
   name: string;
   icon?: string;
@@ -83,6 +84,9 @@ export interface WasteNeedsRow {
   flow: string;
   /** Загрузка: поток / (пропускная × число зданий). */
   load: string;
+  capacity?: string;
+  spare?: string;
+  chemicals?: string;
   workers: string;
   mw: string;
   mwh: string;
@@ -177,7 +181,6 @@ export function wasteOptionViews(data: GameData, lang: Lang): WastePathView["opt
 }
 
 /** Загрузка одного здания в среднем: поток / (пропускная × число зданий). */
-const loadText = (s: WastePathStage, lang: Lang) => (s.count > 0 && s.throughputPerDay > 0 ? formatPercent(s.inputPerDay / (s.throughputPerDay * s.count), lang) : DASH);
 
 export function wastePathView(p: WastePathResult, data: GameData, lang: Lang): WastePathView {
   const t = dicts[lang];
@@ -201,9 +204,11 @@ export function wastePathView(p: WastePathResult, data: GameData, lang: Lang): W
           ? { enough: fill(t.wasteDumpEnough, { loss: num2(d.lossPerDay), inflow: num2(d.inflowPerDay) }) }
           : {
               // Вниз: за столько дней одна свалка заполнится наверняка.
-              days: fill(t.wasteDumpOneFills, { n: formatInt(Math.floor(d.daysToFill!), lang) }),
+              days: d.daysToFill! < 1 ? t.wasteDumpUnderDay : fill(t.wasteDumpOneFills, { n: formatInt(Math.floor(d.daysToFill!), lang) }),
               perYear: fill(t.wasteDumpPerYear, { dumps: formatDumps(d.perYear, lang) }),
-              ...(d.toNotFill !== null ? { toNotFill: fill(t.wasteDumpToNotFill, { n: formatInt(d.toNotFill, lang) }) } : {}),
+              ...(d.toNotFill !== null ? {
+                toNotFill: fill(t.wasteDumpToNotFill, { n: formatInt(d.toNotFill, lang) }),
+              } : {}),
             }),
       }
     : undefined;
@@ -214,7 +219,7 @@ export function wastePathView(p: WastePathResult, data: GameData, lang: Lang): W
   const extra: WasteNeedsExtraRow[] = [
     ...needs.consumables.filter((c) => c.perDay > 0).map((c) => {
       const icon = data.resources[c.resource]?.icon;
-      return { id: c.resource, name: resourceName(data, c.resource, lang), ...(icon ? { icon } : {}), note: needs.consumablesInDemand ? t.wasteNeedsChemicalsInDemandNote : t.wasteNeedsChemicalsNote, value: tons(c.perDay) };
+      return { id: c.resource, name: resourceName(data, c.resource, lang), ...(icon ? { icon } : {}), note: needs.consumablesInDemand ? t.wasteNeedsChemicalsInDemandNote : t.wasteNeedsChemicalsNote, value: formatNumber(c.perDay, c.perDay < 1 ? 3 : 2, lang) };
     }),
     ...(needs.workersWaste > 0
       ? [{ id: "workersWaste", name: t.wasteNeedsWorkersWaste, ...(data.resources.waste_mixed?.icon ? { icon: data.resources.waste_mixed.icon } : {}), note: t.wasteNeedsWorkersWasteNote, value: tons(needs.workersWaste) }]
@@ -230,14 +235,22 @@ export function wastePathView(p: WastePathResult, data: GameData, lang: Lang): W
       rows: needs.buildings.map((b) => {
         const s = stages.find((x) => x.id === b.id);
         const card = cards[b.id];
+        const chemicals = b.consumables?.find(c => c.resource === "chemicals")?.perDay ?? 0;
+        const capacity = s ? s.count * s.throughputPerDay : 0;
         return {
           id: b.id,
           name: nameOf(b.id),
           ...(card?.icon ? { icon: card.icon } : {}),
           ...(card?.dlc ? { dlc: card.dlc } : {}),
           count: formatInt(b.count, lang),
+          ...(b.id === p.hazardousPlant?.id ? { flowIcon: data.resources.waste_toxic?.icon } : {}),
           flow: s ? tons(s.inputPerDay) : DASH,
-          load: s ? loadText(s, lang) : DASH,
+          load: s && capacity > 0 ? formatPercent(s.inputPerDay / capacity, lang) : DASH,
+          ...(s && capacity > 0 ? {
+            capacity: tons(capacity),
+            spare: capacity > s.inputPerDay ? tons(capacity - s.inputPerDay) : formatNumber(0, 2, lang),
+          } : {}),
+          ...(chemicals > 0 ? { chemicals: formatNumber(chemicals, chemicals < 1 ? 3 : 2, lang) } : {}),
           workers: formatInt(b.workers, lang),
           mw: formatMW(b.maxMW, lang),
           mwh: formatMWh(b.maxMWhPerDay, lang),

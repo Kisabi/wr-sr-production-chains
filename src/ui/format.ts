@@ -4,6 +4,7 @@
 import { DAYS_PER_MONTH, DAYS_PER_YEAR } from "../core";
 import { dicts, fill, type Lang } from "../i18n";
 
+export const TABLE_ROUND_FROM = 5_000;
 export const DASH = "—";
 
 const LOCALE: Record<Lang, string> = { ru: "ru-RU", en: "en-US" };

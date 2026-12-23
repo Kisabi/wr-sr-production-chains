@@ -1,9 +1,10 @@
+import type { DepositMachine } from "./deposits";
 import { hasDepositGroups, normalizeDeposits, restQuality, usesDepositQuality, type Deposits } from "./deposits";
 import { buildingDlc, buildingDlcOn, dlcEnabled, type DlcId } from "./dlc";
 import { buildingFlows, buildingOutput } from "./flows";
 import { groupMachine, resolveMachines, type MachineChoice } from "./machines";
 import { buildingPower, MWH_PER_MW_DAY, type Accuracy } from "./power";
-import { professorsOf, staff, withoutStaff } from "./staff";
+import { professorsOf, staff } from "./staff";
 import type { Building, GameData, LineKind } from "./types";
 import { isLineResource, lineResourceId, type LineWasteModel } from "./vehicleLine";
 import { lineTargets, usableDemands, withLineFlows, type VehicleDemand } from "./vehicleTarget";
@@ -165,7 +166,7 @@ export interface NodeDepositGroup {
   quality: number;
   outPerBuilding: number;
   /** Своя машина группы (S-51); нет — техника из Настроек. */
-  machine?: string;
+  machine?: DepositMachine;
 }
 
 /** Разбивка узла, производитель которого — тип шахты с заданными залежами. */
@@ -666,7 +667,7 @@ interface Expanded {
    * Производитель — тип шахты с записью в deposits, ресурс узла — его основной: заданные залежи с выходами одной шахты.
    * outputs/inputs выше — у одной дополнительной шахты (богатство restQuality).
    */
-  deposit?: { groups: { buildingId: string; count: number; quality: number; machine?: string; outputs: Map<string, number> }[]; restQuality: number; restMachine?: string };
+  deposit?: { groups: { buildingId: string; count: number; quality: number; machine?: DepositMachine; noWorkers: boolean; outputs: Map<string, number> }[]; restQuality: number; restMachine?: DepositMachine };
 }
 
 /**
@@ -874,6 +875,10 @@ export function rankCandidates(
   return rankWithRule(data, resource, demand, outputOf, machines, auto).candidates;
 }
 
+function slotCount(base: { count: number } | null | undefined, choice?: DepositMachine) {
+  return Array.isArray(choice) ? choice.filter(Boolean).length : base?.count ?? 0;
+}
+
 function rankWithRule(
   data: GameData,
   resource: string,
@@ -882,6 +887,7 @@ function rankWithRule(
   machines: Record<string, MachineChoice> | undefined,
   auto: AutoOptions,
   visible: readonly Building[] = producersOf(data, resource),
+  deposits?: Deposits,
 ): { candidates: AutoCandidate[]; rule: AutoPick["rule"] } {
   const out: (AutoCandidate & { vanilla: boolean; b: Building })[] = [];
   for (const b of visible) {
@@ -890,13 +896,13 @@ function rankWithRule(
     if (!(perBuilding > 0)) continue;
     const m = resolveMachines(data, b.id, machines?.[b.id]);
     const buildings = Math.max(1, Math.ceil(demand / perBuilding - EPS));
-    const noStaff = m?.noWorkers === true;
+    const noStaff = deposits?.[b.id]?.restNoWorkers ?? m?.noWorkers ?? false;
     out.push({
       buildingId: b.id,
       buildings,
       workers: buildings * (noStaff ? 0 : staff(b)),
       professors: buildings * (noStaff ? 0 : professorsOf(b)),
-      machines: buildings * (m?.count ?? 0),
+      machines: buildings * slotCount(m, groupMachine(data, b.id, m, deposits?.[b.id]?.restMachine).machine),
       vanilla: isBaseGame(b),
       b,
     });
@@ -947,7 +953,7 @@ function solveAuto(ctx: CalculationContext, input: ChainInput, workersWater: num
       // Выбор — по тому, что строится: спрос за вычетом «Уже есть» (запас покрывает всё — выбирать нечего).
       const net = node.demand - node.existing;
       if (node.isRaw || node.isStock || !(net > 0)) continue;
-      const { candidates: ranked, rule } = rankWithRule(data, resource, net, (b) => buildingOutput(data, b, resource, outOpts), input.machines, autoOf(input), ctx.visible(resource));
+      const { candidates: ranked, rule } = rankWithRule(data, resource, net, (b) => buildingOutput(data, b, resource, outOpts), input.machines, autoOf(input), ctx.visible(resource), input.deposits);
       const best = ranked[0];
       if (!best) continue;
       if (ranked.length >= 2) auto[resource] = { demand: net, candidates: ranked, rule };
@@ -1112,11 +1118,11 @@ function solve(ctx: CalculationContext, input: ChainInput, workersWater: number,
           return m;
         };
         const m = machinesOf(producer);
-        const noWorkers = m?.noWorkers ?? false;
+        const noWorkers = deposits?.[producer.id]?.restNoWorkers ?? m?.noWorkers ?? false;
         // Техника по группам (S-51): своя машина группы и «остальных»; нет — из Настроек. Предупреждение об неизвестной — один раз на тип и машину.
         const depOf = deposits?.[producer.id];
         const unknownMachines = new Map<string, [string, string]>();
-        const skillOfMachine = (b: Building, mb: ReturnType<typeof resolveMachines>, id?: string) => {
+        const skillOfMachine = (b: Building, mb: ReturnType<typeof resolveMachines>, id?: DepositMachine) => {
           const gm = groupMachine(data, b.id, mb, id);
           if (gm.unknown !== undefined) unknownMachines.set(`${b.id}\0${gm.unknown}`, [b.id, gm.unknown]);
           return gm;
@@ -1141,7 +1147,8 @@ function solve(ctx: CalculationContext, input: ChainInput, workersWater: number,
                       count: g.count,
                       quality: g.quality,
                       ...(gm.machine !== undefined ? { machine: gm.machine } : {}),
-                      outputs: buildingFlows(t, { ...flowOpts, machineSkill: gm.skillTotal, noWorkers: mt?.noWorkers ?? false, quality: g.quality }).outputs,
+                      noWorkers: g.noWorkers ?? mt?.noWorkers ?? false,
+                      outputs: buildingFlows(t, { ...flowOpts, machineSkill: gm.skillTotal, noWorkers: g.noWorkers ?? mt?.noWorkers ?? false, quality: g.quality }).outputs,
                     };
                   });
                 }),
@@ -1261,6 +1268,7 @@ function solve(ctx: CalculationContext, input: ChainInput, workersWater: number,
   const rawTotals = new Map<string, number>();
   const surplusTotals = new Map<string, number>();
   const add = (m: Map<string, number>, k: string, v: number) => m.set(k, (m.get(k) ?? 0) + v);
+  const unstaffed = new Map<string, number>();
   const buildingCounts = new Map<string, number>();
   /** Техническая вода по id здания, м³/день (от units) — для сточных вод. */
   const techWaterTotals = new Map<string, number>();
@@ -1348,7 +1356,7 @@ function solve(ctx: CalculationContext, input: ChainInput, workersWater: number,
         groups: dep.groups.map((g) => ({ buildingId: g.buildingId, count: g.count, quality: g.quality, outPerBuilding: g.outputs.get(resource) ?? 0, ...(g.machine !== undefined ? { machine: g.machine } : {}) })),
         extra: { buildingId: id, count: extra, n: extraN, quality: dep.restQuality, outPerBuilding: node.outPerBuilding, ...(dep.restMachine !== undefined ? { machine: dep.restMachine } : {}) },
         capacity,
-        machines: [...types].reduce((s, [tid, t]) => s + t.built * (machines[tid]?.count ?? 0), 0),
+        machines: dep.groups.reduce((sum, g) => sum + g.count * slotCount(machines[g.buildingId], g.machine), extra * slotCount(machines[id], dep.restMachine)),
       };
       // Входы шахт и мощность процесса — по фактической загрузке (exactLoad) или от всех шахт.
       for (const t of types.values()) t.units = byLoad ? t.built * node.load : t.built;
@@ -1366,7 +1374,7 @@ function solve(ctx: CalculationContext, input: ChainInput, workersWater: number,
           groups: [],
           extra: { buildingId: id, count: node.built, n: node.n, quality: exp.deposit.restQuality, outPerBuilding: node.outPerBuilding, ...(exp.deposit.restMachine !== undefined ? { machine: exp.deposit.restMachine } : {}) },
           capacity: node.built * node.outPerBuilding,
-          machines: node.built * (machines[id]?.count ?? 0),
+          machines: node.built * slotCount(machines[id], exp.deposit.restMachine),
         };
       }
     }
@@ -1374,6 +1382,14 @@ function solve(ctx: CalculationContext, input: ChainInput, workersWater: number,
       for (const [tid, t] of types) {
         if (t.built <= 0) continue;
         add(buildingCounts, tid, t.built);
+        if (machines[tid]) {
+          const restNoWorkers = deposits?.[tid]?.restNoWorkers ?? machines[tid]!.noWorkers;
+          let unstaffedCount = restNoWorkers ? t.built : 0;
+          for (const g of exp.deposit?.groups ?? []) {
+            if (g.buildingId === tid && g.noWorkers !== restNoWorkers) unstaffedCount += g.noWorkers ? g.count : -g.count;
+          }
+          add(unstaffed, tid, unstaffedCount);
+        }
         add(processUnits, tid, t.units);
         nodesOf.set(tid, [...(nodesOf.get(tid) ?? []), node]);
       }
@@ -1427,14 +1443,14 @@ function solve(ctx: CalculationContext, input: ChainInput, workersWater: number,
   let totalWaste: WasteAmounts = NO_WASTE;
   for (const [id, count] of buildingCounts) {
     // Карьер без работников: workers = 0 в работников, базовой мощности, вод работникам и сточных водах.
-    const b0 = data.buildings[id]!;
-    const b = machines[id]?.noWorkers ? withoutStaff(b0) : b0;
+    const b = data.buildings[id]!;
+    const staffed = count - (unstaffed.get(id) ?? 0);
     const p = buildingPower(b);
     const units = processUnits.get(id) ?? count;
-    const sewage = sewageOf(b, count, techWaterTotals.get(id) ?? 0);
+    const sewage = sewageOf(b, staffed, techWaterTotals.get(id) ?? 0);
     totalSewage = addSewage(totalSewage, sewage);
     const processMW = units * p.processMW;
-    const maxMW = processMW + count * (p.maxMW - p.processMW);
+    const maxMW = processMW + staffed * (p.maxMW - p.processMW);
     const served = nodesOf.get(id) ?? [];
     // Загрузка здания, покрывающего несколько узлов: насколько нужно самому требуемому выходу,
     // max по узлам D_r / (⌈n⌉ × out_r), где ⌈n⌉ — все здания этого id (S-16).
@@ -1445,9 +1461,9 @@ function solve(ctx: CalculationContext, input: ChainInput, workersWater: number,
     }, 0));
     const t: ChainBuildingRow = {
       count,
-      workers: count * staff(b),
-      professors: count * professorsOf(b),
-      waterPerDay: count * p.waterPerDay,
+      workers: staffed * staff(b),
+      professors: staffed * professorsOf(b),
+      waterPerDay: staffed * p.waterPerDay,
       techWaterPerDay: techWaterTotals.get(id) ?? 0,
       sewagePerDay: sewage.perDay,
       sewagePollution: sewagePollution(sewage),
@@ -1472,7 +1488,7 @@ function solve(ctx: CalculationContext, input: ChainInput, workersWater: number,
         const materials = served.reduce((s, n) => s + n.inputs.reduce((x, e) => x + e.perDay, 0), 0);
         ({ production, shares } = lineWasteOf(b, input.lineWaste, materials));
       }
-      t.waste = splitWaste(production, shares, count * w.workers, wasteModel, count * w.livestockCapacity, w.workerShares);
+      t.waste = splitWaste(production, shares, staffed * w.workers, wasteModel, count * w.livestockCapacity, w.workerShares);
       totalWaste = addWaste(totalWaste, t.waste);
     }
     buildings[id] = t;

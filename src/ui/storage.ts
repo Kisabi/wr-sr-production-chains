@@ -1,3 +1,4 @@
+import { isDepositMachine as isMachineId, type DepositMachine } from "../core";
 // Состояние интерфейса в localStorage. Любая ошибка доступа — работаем без запоминания.
 import type { MachineChoice } from "../core";
 import { isLang, type Lang } from "../i18n";
@@ -84,7 +85,8 @@ export interface SavedDepositGroup {
   count: number;
   quality: number;
   /** Модель машины группы (S-51); нет — «как в Настройках». Неизвестный id хранится, расчёт предупреждает. */
-  machine?: string;
+  noWorkers?: boolean;
+  machine?: DepositMachine;
 }
 
 /** Залежи одного типа шахты в хранилище; rest — богатство остальных шахт, % (нет — общее поле). */
@@ -92,12 +94,12 @@ export interface SavedBuildingDeposits {
   groups: SavedDepositGroup[];
   rest?: number;
   /** Модель машины «остальных» шахт; нет — «как в Настройках». */
-  restMachine?: string;
+  restNoWorkers?: boolean;
+  restMachine?: DepositMachine;
 }
 
 export type SavedDeposits = Record<string, SavedBuildingDeposits>;
 
-const isMachineId = (v: unknown): v is string => typeof v === "string" && v !== "";
 const isPct = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100;
 
 /**
@@ -112,10 +114,10 @@ export function parseSavedDeposits(v: unknown): SavedDeposits {
     const o = d as Record<string, unknown>;
     const groups = (Array.isArray(o.groups) ? o.groups : [])
       .filter((g): g is SavedDepositGroup => typeof g === "object" && g !== null && Number.isInteger((g as SavedDepositGroup).count) && (g as SavedDepositGroup).count >= 1 && isPct((g as SavedDepositGroup).quality))
-      .map((g) => ({ count: g.count, quality: g.quality, ...(isMachineId(g.machine) ? { machine: g.machine } : {}) }));
+      .map((g) => ({ count: g.count, quality: g.quality, ...(typeof g.noWorkers === "boolean" ? { noWorkers: g.noWorkers } : {}), ...(isMachineId(g.machine) ? { machine: g.machine } : {}) }));
     const rest = isPct(o.rest) ? o.rest : undefined;
-    if (groups.length === 0 && rest === undefined && !isMachineId(o.restMachine)) continue;
-    out[id] = { groups, ...(rest === undefined ? {} : { rest }), ...(isMachineId(o.restMachine) ? { restMachine: o.restMachine } : {}) };
+    if (groups.length === 0 && rest === undefined && typeof o.restNoWorkers !== "boolean" && !isMachineId(o.restMachine)) continue;
+    out[id] = { groups, ...(rest === undefined ? {} : { rest }), ...(typeof o.restNoWorkers === "boolean" ? { restNoWorkers: o.restNoWorkers } : {}), ...(isMachineId(o.restMachine) ? { restMachine: o.restMachine } : {}) };
   }
   return out;
 }

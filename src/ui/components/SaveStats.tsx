@@ -6,7 +6,7 @@ import { fill, type Dict } from "../../i18n";
 import type { StatsView } from "../stats/view";
 import { InfoTip, Tip } from "./HoverCard";
 import { Icon } from "./Icon";
-import { NumText } from "./NumText";
+import { compactTableText, NumText } from "./NumText";
 import { SettingSwitch } from "./SettingSwitch";
 
 export const STATS_ANCHOR = "settings-stats";
@@ -122,7 +122,7 @@ export function SaveStats({ t, view, loading, error, autofill, onAutofill, onFil
                       </span>
                     </th>
                     <td class="num"><NumText text={r.produced} /></td>
-                    <td class="num">{r.spendTitle ? <Tip text={r.spendTitle} label={`${r.spend}. ${r.spendTitle}`}><NumText text={r.spend} /></Tip> : <NumText text={r.spend} />}</td>
+                    <td class="num">{r.spendTitle ? <Tip text={compactTableText(r.spend) === r.spend ? r.spendTitle : [r.spend, r.spendTitle]} label={`${r.spend}. ${r.spendTitle}`}><NumText hasTip text={r.spend} /></Tip> : <NumText text={r.spend} />}</td>
                     <td class="num"><NumText text={r.import} /></td>
                     <td class="num"><NumText text={r.export} /></td>
                     <td class="num"><NumText text={r.free} /></td>

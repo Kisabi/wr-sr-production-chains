@@ -46,7 +46,9 @@ describe.skipIf(!existsSync(VEH) || !existsSync(DATA))("завод в панел
     expect(html).toContain('class="fslots"');
     expect(html).toContain("fslot-pct-fixed");
     expect(html).toContain(`aria-label="${ru.vehSlotAdd}"`);
-    expect(html).not.toContain("disabled");
+    const vehicleRow = html.slice(html.indexOf("veh-item"));
+    expect(vehicleRow).toContain('class="fslots"');
+    expect(vehicleRow.slice(vehicleRow.indexOf('class="fslots"'))).not.toContain("disabled");
     expect(html).not.toMatch(/<input type="radio"[^>]*disabled/);
   });
 

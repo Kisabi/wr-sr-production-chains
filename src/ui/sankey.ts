@@ -436,5 +436,41 @@ export function orderColumns(
     const n = crossings();
     if (n < best.n) best = { cols: cur.map((col) => [...col]), n };
   }
+  // Точечно меняем соседей, если их связи с соседними колонками
+  // пересекаются реже. Проверяем общий результат с учётом длинных лент.
+  const positions = rankPositions(best.cols);
+  const local = best.cols.map((col) => [...col]);
+  function gain(a: string, b: string, edges: Map<string, OrderLink[]>, end: "source" | "target") {
+    let saved = 0;
+    for (const left of edges.get(a) ?? []) {
+      const from = left[end];
+      if (Math.abs(layer.get(from)! - layer.get(a)!) !== 1) continue;
+      for (const right of edges.get(b) ?? []) {
+        const to = right[end];
+        if (layer.get(from) === layer.get(to)) saved += Math.sign(positions.get(from)! - positions.get(to)!);
+      }
+    }
+    return saved;
+  }
+  for (let pass = 0; pass < 4 && best.n > 0; pass++) {
+    let changed = false;
+    for (const col of local) {
+      for (let i = 1; i < col.length; i++) {
+        const a = col[i - 1]!;
+        const b = col[i]!;
+        if (opts.pinned?.(a) !== undefined || opts.pinned?.(b) !== undefined) continue;
+        if (gain(a, b, incoming, "source") + gain(a, b, outgoing, "target") <= 0) continue;
+        const previous = positions.get(a)!;
+        positions.set(a, positions.get(b)!);
+        positions.set(b, previous);
+        col[i - 1] = b;
+        col[i] = a;
+        changed = true;
+      }
+    }
+    if (!changed) break;
+    const n = countCrossings(links, layer, positions);
+    if (n <= best.n) best = { cols: local.map((col) => [...col]), n };
+  }
   return { columns: best.cols, before, after: best.n };
 }

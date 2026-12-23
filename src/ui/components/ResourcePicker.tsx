@@ -1,9 +1,11 @@
-// Выбор ресурса: сетка иконок 32×32 по группам (Сырьё / Полуфабрикаты / Продукция) и поиск над ней.
+// Выбор ресурса по тематическим группам.
 // Клавиатура: стрелки — по сетке (вверх/вниз — по положению на экране, сетка переносится),
 // Home/End — края, Enter/пробел — выбор. Из поля поиска: ↓ — в сетку, Enter — первый найденный.
-import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { fill, type Dict } from "../../i18n";
 import { Icon } from "./Icon";
+import { useHoverCard } from "./HoverCard";
+import type { JSX } from "preact";
 
 export interface ResourceOption {
   id: string;
@@ -27,18 +29,27 @@ interface Props {
   autoFocus?: boolean;
 }
 
-/** Ближайшая кнопка в соседнем ряду (dir = 1 — ниже, -1 — выше) по центру по горизонтали. */
-function neighbourRow(els: HTMLElement[], from: HTMLElement, dir: 1 | -1): HTMLElement | undefined {
-  const cur = from.getBoundingClientRect();
-  const cx = cur.left + cur.width / 2;
-  const rows = els
-    .map((el) => ({ el, r: el.getBoundingClientRect() }))
-    .filter(({ r }) => (dir === 1 ? r.top > cur.top + cur.height / 2 : r.top < cur.top - cur.height / 2));
-  if (rows.length === 0) return undefined;
-  const edge = dir === 1 ? Math.min(...rows.map(({ r }) => r.top)) : Math.max(...rows.map(({ r }) => r.top));
-  const row = rows.filter(({ r }) => Math.abs(r.top - edge) < cur.height / 2);
-  row.sort((a, b) => Math.abs(a.r.left + a.r.width / 2 - cx) - Math.abs(b.r.left + b.r.width / 2 - cx));
-  return row[0]?.el;
+/** Ближайшая кнопка в соседнем ряду или столбце по положению на экране. */
+function neighbourRow(els: HTMLElement[], from: HTMLElement, dir: 1 | -1, horizontal: boolean): HTMLElement | undefined {
+  const bounds = (el: HTMLElement) => {
+    const rect = el.getBoundingClientRect();
+    return horizontal ? { axis: rect.left, cross: rect.top, size: rect.width } : { axis: rect.top, cross: rect.left, size: rect.height };
+  };
+  const cur = bounds(from);
+  const candidates = els.map((el) => ({ el, ...bounds(el) }))
+    .filter(({ axis }) => (axis - cur.axis) * dir > cur.size / 2);
+  candidates.sort((a, b) => (a.axis - b.axis) * dir || Math.abs(a.cross - cur.cross) - Math.abs(b.cross - cur.cross));
+  return candidates[0]?.el;
+}
+
+export function layoutResourceColumns(grid: HTMLElement): void {
+  grid.style.removeProperty("grid-auto-flow");
+  grid.style.removeProperty("grid-template-rows");
+  const count = grid.querySelectorAll(".rpick-item").length;
+  const tracks = getComputedStyle(grid).gridTemplateColumns.match(/\d+(?:\.\d+)?px/g);
+  if (!count || !tracks?.length) return;
+  grid.style.gridTemplateRows = `repeat(${Math.ceil(count / tracks.length)}, auto)`;
+  grid.style.gridAutoFlow = "column";
 }
 
 export function ResourcePicker({ t, label, groups, value, onChange, autoFocus }: Props) {
@@ -59,7 +70,10 @@ export function ResourcePicker({ t, label, groups, value, onChange, autoFocus }:
       .filter((g) => g.options.length > 0);
   }, [groups, query]);
   const flat = shown.flatMap((g) => g.options);
-  const selected = groups.flatMap((g) => g.options).find((o) => o.id === value);
+  const grid = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { if (grid.current) layoutResourceColumns(grid.current); }, [flat.length]);
+
+  const selected = groups.flatMap((group) => group.options).find((option) => option.id === value);
 
   // Roving tabindex: в сетку попадает один Tab — на активную, выбранную или первую видимую иконку.
   const tabbable = flat.some((o) => o.id === active) ? active : flat.some((o) => o.id === value) ? value : flat[0]?.id;
@@ -77,15 +91,11 @@ export function ResourcePicker({ t, label, groups, value, onChange, autoFocus }:
     let next: string | undefined;
     switch (e.key) {
       case "ArrowRight":
-        next = flat[Math.min(flat.length - 1, i + 1)]?.id;
-        break;
       case "ArrowLeft":
-        next = flat[Math.max(0, i - 1)]?.id;
-        break;
       case "ArrowDown":
       case "ArrowUp": {
         const els = flat.map((o) => refs.current.get(o.id)).filter((el): el is HTMLButtonElement => !!el);
-        next = neighbourRow(els, cur, e.key === "ArrowDown" ? 1 : -1)?.dataset.id;
+        next = neighbourRow(els, cur, e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : -1, e.key === "ArrowLeft" || e.key === "ArrowRight")?.dataset.id;
         break;
       }
       case "Home":
@@ -113,51 +123,70 @@ export function ResourcePicker({ t, label, groups, value, onChange, autoFocus }:
 
   return (
     <div class="field rpick">
-      <label for={`${uid}-q`}>{label}</label>
-      <input
-        ref={searchRef}
-        id={`${uid}-q`}
-        type="search"
-        autocomplete="off"
-        spellcheck={false}
-        placeholder={t.resourceSearch}
-        aria-controls={`${uid}-grid`}
-        value={query}
-        onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)}
-        onKeyDown={onSearchKey}
-      />
-      <div id={`${uid}-grid`} role="listbox" aria-label={t.resourceListLabel} class="rpick-groups" onKeyDown={onGridKey}>
+      <div class="field rpick-head">
+        <input
+          ref={searchRef}
+          aria-label={label}
+          type="search"
+          autocomplete="off"
+          spellcheck={false}
+          placeholder={t.resourceSearch}
+          aria-controls={`${uid}-grid`}
+          value={query}
+          onInput={(e) => {
+            setQuery(e.currentTarget.value);
+            const pop = e.currentTarget.closest(".target-pop");
+            if (pop) pop.scrollTop = 0;
+          }}
+          onKeyDown={onSearchKey}
+        />
+      </div>
+      <div ref={grid} id={`${uid}-grid`} role="listbox" aria-label={t.resourceListLabel} class="rpick-groups" onKeyDown={onGridKey}>
         {shown.length === 0 && <p class="muted rpick-empty">{t.resourceNoMatch}</p>}
         {shown.map((g) => (
           <div key={g.key} role="group" aria-labelledby={`${uid}-g-${g.key}`} class="rpick-group">
-            <div id={`${uid}-g-${g.key}`} class="rpick-title">{g.title}</div>
+            <div id={`${uid}-g-${g.key}`} class="sr-only">{g.title}</div>
             <div class="rpick-items">
               {g.options.map((o) => (
-                <button
+                <ResourceButton
                   key={o.id}
-                  ref={(el) => void (el ? refs.current.set(o.id, el) : refs.current.delete(o.id))}
+                  name={o.name}
+                  buttonRef={(el) => void (el ? refs.current.set(o.id, el) : refs.current.delete(o.id))}
                   type="button"
                   role="option"
                   data-id={o.id}
                   class="rpick-item"
                   aria-selected={o.id === value}
                   aria-label={o.name}
-                  title={o.name}
                   tabIndex={o.id === tabbable ? 0 : -1}
                   onFocus={() => setActive(o.id)}
                   onClick={() => onChange(o.id)}
                 >
-                  <Icon icon={o.icon} alt="" size={32} />
-                </button>
+                  {o.icon && <Icon icon={o.icon} alt="" size={32} />}
+                  <span>{o.name}</span>
+                </ResourceButton>
               ))}
             </div>
           </div>
         ))}
       </div>
-      <p class="rpick-selected" aria-live="polite">
-        {selected && <Icon icon={selected.icon} alt="" size={20} />}
-        <span>{fill(t.resourceSelected, { name: selected?.name ?? "—" })}</span>
-      </p>
+      {selected && <p class="sr-only rpick-selected" aria-live="polite">{fill(t.resourceSelected, { name: selected.name })}</p>}
     </div>
   );
+}
+
+function ResourceButton({ name, buttonRef, ...props }: JSX.IntrinsicElements["button"] & { name: string; buttonRef: (el: HTMLButtonElement | null) => void }) {
+  const { trigger, card } = useHoverCard(() => <p class="hcard-line">{name}</p>, false);
+  const needsTip = (el: HTMLElement) => el.closest(".target-pop")?.getAttribute("data-density") === "icons";
+  return <>
+    <button {...props}
+      ref={(el) => { trigger.ref.current = el; buttonRef(el); }}
+      aria-describedby={trigger["aria-describedby"]}
+      onPointerEnter={(e) => { if (needsTip(e.currentTarget)) trigger.onPointerEnter(e); }}
+      onPointerLeave={trigger.onPointerLeave}
+      onFocus={(e) => { props.onFocus?.(e); if (needsTip(e.currentTarget)) trigger.onFocus(); }}
+      onBlur={trigger.onBlur}
+    />
+    {card}
+  </>;
 }

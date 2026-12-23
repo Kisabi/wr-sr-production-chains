@@ -56,6 +56,7 @@ describe("поповер выбора ресурса", () => {
     expect(html).toContain(`aria-label="${ru.inputResource}"`);
     expect(html).toContain('type="search"');
     expect(html).toContain("Сырьё");
+    expect(html).toContain("<span>Уголь</span>");
     expect(html).toContain("Выбрано:");
     expect(html).toContain("Сталь");
     // тот же ResourcePicker, что и раньше

@@ -41,6 +41,7 @@ export interface PickerItem {
   years: VehicleModel["years"];
   /** Значения для сортировки (считаются вместе с пунктом); нет — ни одного. */
   sortVals?: SortValues;
+  skillNames?: Record<string, string>;
   /** Строка поиска: русское и английское название, nameRaw и id, нормализованные (searchKey). */
   search: string;
   /** «Расход не известен: <причина>» — модель «не считается», выбрать нельзя. */
@@ -113,11 +114,18 @@ export function pickerItems(catalog: VehiclesFile, t: Dict, lang: Lang, modNames
   return catalog.vehicles.map((v) => {
     const err = bad.get(v.id);
     const sortVals = sortValuesOf(v, catalog);
+    const skillNames: Record<string, string> = {};
+    for (const field of Object.keys(sortVals)) {
+      if (!field.startsWith("skill:")) continue;
+      const token = field.slice(6);
+      skillNames[field] = catalog.skills?.[token]?.names?.[lang] ?? token;
+    }
     const dlc = modelDlc(v.src);
     const base = pickName(v, v.id, lang);
     const name = suffixes.has(v.id) ? (workshopItemId(v.id) ? `${base} · ${suffixes.get(v.id)}` : `${base} (${suffixes.get(v.id)})`) : base;
     return {
       id: v.id,
+      ...(Object.keys(skillNames).length ? { skillNames } : {}),
       name,
       ...(v.icon ? { icon: v.icon } : {}),
       ...(dlc ? { dlc } : {}),
@@ -138,8 +146,18 @@ export function pickerItems(catalog: VehiclesFile, t: Dict, lang: Lang, modNames
  * масса — как на карточке (⌊ΣW⌋, не читается — нет), скорость — токен головы. Трудодни и шт/сут — расход модели (vehicleCost) и линия
  * первого вида (vanilla), только у модели, которая считается; стоимость в рублях игры не берётся (зависит от цен ресурсов).
  */
-export function sortValuesOf(m: VehicleModel, catalog: Pick<VehiclesFile, "costModel" | "lines" | "lineKinds" | "cats">): SortValues {
+export function sortValuesOf(m: VehicleModel, catalog: Pick<VehiclesFile, "costModel" | "lines" | "lineKinds" | "cats" | "skills">): SortValues {
   const out: SortValues = {};
+  for (const skill of m.skills ?? []) {
+    const info = catalog.skills?.[skill.token];
+    if (info?.valueArg == null || info.hidden) continue;
+    const level = skill.args[info.valueArg];
+    if (typeof level !== "number" || !Number.isFinite(level)) continue;
+    // У трёх вариантов путеукладчика одна игровая характеристика.
+    const token = ["SKILL_CONSTRUCTION_RAIL_CRANE2", "SKILL_CONSTRUCTION_RAIL_TRACK_LAYER"].includes(skill.token)
+      ? "SKILL_CONSTRUCTION_RAIL_CRANE" : skill.token;
+    out[`skill:${token}`] = level;
+  }
   if (m.years) {
     out.from = m.years[0];
     out.to = m.years[1] ?? Number.POSITIVE_INFINITY;

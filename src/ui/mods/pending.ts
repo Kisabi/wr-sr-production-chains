@@ -53,13 +53,16 @@ export function requiredMods(state: {
   }
   for (const deposit of Object.values(state.deposits)) {
     if (typeof deposit !== "object" || deposit === null) continue;
+    function collectMachine(choice: unknown) {
+      for (const id of Array.isArray(choice) ? choice : [choice]) if (typeof id === "string" && id) ids.push(id);
+    }
     const d = deposit as { groups?: unknown; restMachine?: unknown };
     if (Array.isArray(d.groups)) {
       for (const group of d.groups) {
-        if (typeof group === "object" && group !== null && typeof (group as { machine?: unknown }).machine === "string") ids.push((group as { machine: string }).machine);
+        if (typeof group === "object" && group !== null) collectMachine((group as { machine?: unknown }).machine);
       }
     }
-    if (typeof d.restMachine === "string") ids.push(d.restMachine);
+    collectMachine(d.restMachine);
   }
   return [...new Set(ids.map(workshopItemId).filter((x): x is string => x !== undefined && x !== ""))].sort();
 }

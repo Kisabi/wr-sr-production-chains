@@ -97,6 +97,8 @@ export interface PowerSectionView {
   /** Нужда в электричестве, МВт·ч/день (цепочка + переработка мусора), и выработка одной станции. */
   demand: string;
   /** Выработка одной станции, МВт·ч/день; perPlantMW — то же в МВт («33,3 МВт»). */
+  capacityShare?: { fraction: number; text: string };
+  capacity: string;
   perPlant: string;
   perPlantMW: string;
   /** Станций; 0 — нужды нет. */
@@ -172,10 +174,14 @@ export function utilitiesView(result: ChainResult, data: GameData, lang: Lang, b
     };
   }
 
+  const capacity = pb && pw ? pw.outputPerDay * pw.count : 0;
+  const fraction = pw && capacity > 0 ? pw.demandMWhPerDay / capacity : 0;
   const power: PowerSectionView = {
+    ...(capacity > 0 ? { capacityShare: { fraction, text: formatPercent(fraction, lang) } } : {}),
     options: utilityOptionViews(data, "power", lang),
     value: pw?.id ?? "",
     demand: pw ? formatMWh(pw.demandMWhPerDay, lang) : "—",
+    capacity: capacity > 0 ? formatMWh(capacity, lang) : "—",
     perPlant: pb && pw ? formatInt(pw.outputPerDay, lang) : "—",
     perPlantMW: pb && pw ? `${formatMW(pw.outputMW, lang)} ${t.unitMW}` : "",
     count: formatInt(pw?.count ?? 0, lang),

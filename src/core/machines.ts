@@ -1,3 +1,4 @@
+import type { DepositMachine } from "./deposits";
 // Техника в карьерах (SPEC, «Формулы» → «Техника в карьерах»): машина с навыком s даёт выпуск как s работников.
 import type { Deposits } from "./deposits";
 import type { Building, GameData, Vehicle } from "./types";
@@ -136,19 +137,25 @@ export interface GroupMachine {
   /** Σ навыков по слотам группы (прибавляется к работникам в выпуске). */
   skillTotal: number;
   /** Своя машина группы (id); нет — «как в Настройках». */
-  machine?: string;
+  machine?: DepositMachine;
   /** Заданная машина неизвестна зданию (нет в данных или без нужного навыка): группа считается «как в Настройках». */
   unknown?: string;
 }
 
 /**
- * Техника группы залежей (S-51, V1): все занятые слоты здания (число — из base, то есть из «Техники карьеров») — машиной machineId.
+ * Техника группы залежей по слотам. Старый id модели заменяет только занятые места.
  * Нет machineId — base как есть; неизвестная машина — base и unknown. base = null (здание технику не считает) — навык 0.
  */
-export function groupMachine(data: GameData, buildingId: string, base: ResolvedMachines | null, machineId?: string): GroupMachine {
+export function groupMachine(data: GameData, buildingId: string, base: ResolvedMachines | null, machineId?: DepositMachine): GroupMachine {
   if (!base) return { skillTotal: 0 };
   if (machineId === undefined || machineId === "") return { skillTotal: base.skillTotal };
   const b = data.buildings[buildingId];
+  if (Array.isArray(machineId)) {
+    const slots = machineId.slice(0, base.max);
+    const unknown = slots.find(id => id && (!b || skillOf(b, data.vehicles?.[id]) <= 0));
+    if (unknown) return { skillTotal: base.skillTotal, unknown };
+    return { skillTotal: slots.reduce((sum, id) => sum + (id ? skillOf(b!, data.vehicles?.[id]) : 0), 0), machine: slots };
+  }
   const v = data.vehicles?.[machineId];
   if (!b || !v || skillOf(b, v) <= 0) return { skillTotal: base.skillTotal, unknown: machineId };
   const filled = base.slots.filter((id) => id !== "").length;

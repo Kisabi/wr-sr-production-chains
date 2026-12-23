@@ -65,6 +65,7 @@ async function editAlpha() {
   await load("Alpha");
   await click(document.querySelector(".modal-close")!);
   await click(document.querySelector(".target-add")!);
+  await click(document.querySelector(".rpick-item")!);
   expect(document.querySelectorAll(".target-res")).toHaveLength(2);
 }
 
@@ -151,6 +152,7 @@ it("S-126: отказ записи оставляет Alpha открытой, п
 it.each([true, false])("Новая цепочка без имени. Отмена перехода перед сохранением — %s", async cancel => {
   await click(document.querySelector(".modal-close")!);
   await click(document.querySelector(".target-add")!);
+  await click(document.querySelector(".rpick-item")!);
   await click(button(t.chainNew));
   await click(button(t.chainSaveContinue));
   if (cancel) {
@@ -175,4 +177,80 @@ it("Импорт цепочки с техникой запрашивает ка�
   await vi.waitFor(() => expect(disk()).toHaveLength(3));
   expect(request).toHaveBeenCalledTimes(1);
   expect(disk().find(c => c.name === "Factory")?.state.vehicleTargets[0]?.model).toBe(model.id);
+});
+
+it("отмена выбора ресурса сохраняет цели и возвращает фокус", async () => {
+  await click(document.querySelector(".modal-close")!);
+  const add = document.querySelector<HTMLButtonElement>(".target-add")!;
+  await click(add);
+  expect(document.querySelectorAll(".target-res")).toHaveLength(1);
+  expect(document.activeElement === document.querySelector(".rpick input")).toBe(true);
+  await act(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+  expect(document.activeElement === add).toBe(true);
+  expect(document.querySelectorAll(".target-res")).toHaveLength(1);
+});
+
+it("выбор новой цели передаёт фокус количеству, замена возвращает на ресурс", async () => {
+  await editAlpha();
+  const resource = document.querySelectorAll<HTMLButtonElement>(".target-res")[1]!;
+  expect(document.querySelector(".rpick-item")).toBeNull();
+  expect(document.activeElement === resource.parentElement!.querySelector("input[type=number]")).toBe(true);
+  await click(resource);
+  await click(document.querySelector(".rpick-item")!);
+  expect(document.activeElement === resource).toBe(true);
+});
+
+it("Готово и Esc возвращают фокус к залежам", async () => {
+  await click(document.querySelector(".modal-close")!);
+  const trigger = document.querySelector<HTMLButtonElement>(".dep-open")!;
+  await click(trigger);
+  await click(button(t.depositsDone));
+  expect(document.activeElement === trigger).toBe(true);
+  await click(trigger);
+  await act(() => { button(t.depositsDone).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+  expect(document.querySelector(".dep-dialog")).toBeNull();
+  expect(document.activeElement === trigger).toBe(true);
+});
+
+it("шаг количества ресурса равен единице в обоих режимах", async () => {
+  await editAlpha();
+  const row = document.querySelector(".target-row")!;
+  const amount = row.querySelector<HTMLInputElement>("input[type=number]")!;
+  const [up, down] = row.querySelectorAll<HTMLButtonElement>(".amount-steps button");
+  for (const mode of ["buildings", "perDay"]) {
+    await click(row.querySelector<HTMLInputElement>(`input[value="${mode}"]`)!);
+    await act(() => {
+      amount.value = mode === "buildings" ? "1" : "1.1";
+      amount.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click(up!);
+    expect(amount.value).toBe(mode === "buildings" ? "2" : "2.1");
+    await click(down!);
+    expect(amount.value).toBe(mode === "buildings" ? "1" : "1.1");
+    if (mode === "buildings") expect(down!.disabled).toBe(true);
+  }
+});
+
+it("удержание стрелки повторяет шаг и не добавляет щелчок при отпускании", async () => {
+  await editAlpha();
+  const row = document.querySelector(".target-row")!;
+  const amount = row.querySelector<HTMLInputElement>("input[type=number]")!;
+  const up = row.querySelector<HTMLButtonElement>(".amount-steps button")!;
+  vi.useFakeTimers();
+  try {
+    const initial = Number(amount.value);
+    up.dispatchEvent(new PointerEvent("pointerdown", { isPrimary: true, button: 0 }));
+    await act(() => { vi.advanceTimersByTime(400); });
+    expect(Number(amount.value)).toBe(initial + 1);
+    await act(() => { vi.advanceTimersByTime(140); });
+    expect(Number(amount.value)).toBe(initial + 2);
+    await act(() => {
+      up.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+      up.dispatchEvent(new MouseEvent("click", { detail: 1, bubbles: true }));
+      vi.advanceTimersByTime(1000);
+    });
+    expect(Number(amount.value)).toBe(initial + 2);
+  } finally {
+    vi.useRealTimers();
+  }
 });

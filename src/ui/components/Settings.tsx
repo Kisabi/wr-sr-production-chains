@@ -1,3 +1,5 @@
+import { MachineSlot } from "./MachineSlot";
+import { AmountSteps } from "./AmountSteps";
 // Раздел «Настройки» (2.2c, итерация 6): слева меню разделов (якоря, активный подсвечивается при прокрутке; на узком экране —
 // выпадающий список сверху), справа содержимое. Группы: «Общие» — Статистика сохранения, Моды; «Цепочки» — Добыча, Вид таблицы,
 // Производители. «Сбросить настройки» — внизу меню.
@@ -21,7 +23,7 @@ import {
 import type { MachineRow } from "../viewModel";
 import { ChevronIcon, Icon, WorkerIcon } from "./Icon";
 import { Select, type SelectOption } from "./Select";
-import { BuildingCardView, MachineCardView } from "./Cards";
+import { BuildingCardView } from "./Cards";
 import { NeedsDlcBadge, RecycleBadge, SourceBadges } from "./Badges";
 import { InfoTip } from "./HoverCard";
 import { SettingSwitch } from "./SettingSwitch";
@@ -75,42 +77,6 @@ interface Props {
 // Добыча: техника карьеров и качество воды скважин
 // ---------------------------------------------------------------------------
 
-/**
- * Слот техники: по слоту на каждое место ($WORKING_VEHICLES_NEEDED), в каждый можно поставить свою модель или оставить пустым.
- * Название машины — всегда в две строки (лишнее — многоточие, полное — в подсказке), слоты одной высоты.
- */
-function MachineSlot({ t, row, index, onSlots }: { t: Dict; row: MachineRow; index: number; onSlots: (slots: string[]) => void }) {
-  const id = row.slots[index] ?? "";
-  const cur = row.options.find((o) => o.id === id);
-  const n = fill(t.machineSlotN, { n: index + 1 });
-  const options = [
-    { id: "", name: t.machineSlotEmpty, title: n },
-    ...row.options.map((o) => ({ id: o.id, icon: o.icon, name: o.name, ...(o.mod ? { badges: <SourceBadges t={t} dlc="mod" compact /> } : {}), sub: o.years ? `${o.skill} · ${o.years}` : o.skill, title: o.label, detail: <MachineCardView t={t} c={o.card} /> })),
-  ];
-  return (
-    <Select
-      class={cur ? "machine-slot" : "machine-slot empty"}
-      options={options}
-      value={id}
-      label={`${n}: ${cur?.label ?? t.machineSlotEmpty}`}
-      onPick={(v) => onSlots(row.slots.map((x, i) => (i === index ? v : x)))}
-    >
-      {cur ? (
-        <>
-          <Icon icon={cur.icon} alt="" size={40} />
-          <span class="slot-name" title={cur.name}>{cur.name}</span>
-          <span class="sel-sub">{cur.mod && <SourceBadges t={t} dlc="mod" compact />} {cur.skill}</span>
-        </>
-      ) : (
-        <>
-          <span class="slot-plus" aria-hidden="true">+</span>
-          <span class="slot-name muted">{t.machineSlotEmpty}</span>
-        </>
-      )}
-    </Select>
-  );
-}
-
 /** Одно здание с техникой: шапка (иконка, название, работники значком и числом), слоты, «Без работников» — строки общей сетки. */
 function Machine({ t, row, onMachine }: { t: Dict; row: MachineRow; onMachine: Props["onMachine"] }) {
   const id = useId();
@@ -156,6 +122,10 @@ function WaterQuality({ t, water, onWater }: { t: Dict; water: WaterSettings; on
   const id = useId();
   const [quality, setQuality] = useState(String(water.quality));
   useEffect(() => setQuality(String(water.quality)), [water.quality]);
+  function changeQuality(value: string) {
+    setQuality(value);
+    if (value.trim() !== "" && isWaterQuality(Number(value))) onWater({ ...water, quality: Number(value) });
+  }
   const valid = quality.trim() !== "" && isWaterQuality(Number(quality));
   return (
     <div class="field">
@@ -174,13 +144,10 @@ function WaterQuality({ t, water, onWater }: { t: Dict; water: WaterSettings; on
           inputMode="decimal"
           value={quality}
           aria-invalid={valid ? "false" : "true"}
-          onInput={(e) => {
-            const v = (e.currentTarget as HTMLInputElement).value;
-            setQuality(v);
-            if (v.trim() !== "" && isWaterQuality(Number(v))) onWater({ ...water, quality: Number(v) });
-          }}
+          onInput={(e) => changeQuality(e.currentTarget.value)}
         />
         <span class="suffix" aria-hidden="true">%</span>
+        <AmountSteps label={t.settingsWaterQuality} value={quality} allowZero max={100} onChange={changeQuality} />
       </span>
     </div>
   );

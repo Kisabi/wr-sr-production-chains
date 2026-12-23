@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { calculateChain, type ChainInput, type GameData } from "../src/core";
 import { dicts } from "../src/i18n";
 import { BuildingCardView } from "../src/ui/components/Cards";
-import { DepositRow, DepositsBlock } from "../src/ui/components/Deposits";
+import { DepositRow, DepositsBlock, DepositEditor } from "../src/ui/components/Deposits";
 import { InputPanel } from "../src/ui/components/InputPanel";
 import { BuildingsTable } from "../src/ui/components/Results";
 import { filterOptions } from "../src/ui/components/Select";
@@ -144,17 +144,22 @@ describe("блок на панели", () => {
     expect(ids).not.toContain(BAUXITE);
     expect(ids.some((id) => id.includes("water"))).toBe(false);
   });
-  it("разметка: свёрнутый блок раскрыт, если что-то задано; заголовок с числом; строки и «Добавить шахту…»", () => {
+  it("разметка: кнопка открывает окно; заголовок с числом; строки и «Добавить шахту…»", () => {
     const html = render(<DepositsBlock t={ru} view={view} general="60" rawExcluded={false} onChange={noop} />);
-    expect(html).toMatch(/<details open class="deposits"/);
+    expect(html).toContain('aria-haspopup="dialog"');
     expect(html).toContain("Залежи по шахтам");
     expect(html).toContain("задано: 2");
-    expect(html).toContain("2 × 80 %, остальные 60 %");
-    expect(html).toContain("Не в цепочке");
-    expect(html).toContain("Добавить шахту…");
-    expect(html).toMatch(/aria-haspopup="listbox"/);
+    const editor = render(<DepositEditor t={ru} view={view} general="60" rawExcluded={false} onChange={noop} />);
+    expect(editor).toContain("2 × 80 %, остальные 60 %");
+    expect(editor).toContain("Не в цепочке");
+    expect(editor.match(/class="dep-body"/g)).toHaveLength(view.rows.length);
+    expect(editor).not.toContain('class="dep-chevron"');
+    expect(editor.indexOf('class="dep-section"')).toBeLessThan(editor.indexOf('class="dep-type dep-outside'));
+    expect(editor).toContain('class="dep-add-mine"');
+    expect(editor).toContain("Добавить шахту…");
+    expect(editor).toMatch(/aria-haspopup="listbox"/);
     const empty = depositsView(data, {}, [BAUXITE], "60", {}, {}, "ru");
-    expect(render(<DepositsBlock t={ru} view={empty} general="60" rawExcluded={false} onChange={noop} />)).toMatch(/<details class="deposits">/);
+    expect(render(<DepositsBlock t={ru} view={empty} general="60" rawExcluded={false} onChange={noop} />)).not.toContain("dep-count-badge");
   });
   it("в панели — под полем «Богатство залежей», и в панели поверх схемы тоже", () => {
     for (const dock of [undefined, { overlay: true, onPin: noop, onCollapse: noop }]) {
@@ -191,11 +196,13 @@ describe("S-51: выбор машины залежи", () => {
     expect(row(BAUXITE).summary).toMatch(/^2 × 80 % · .+, 1 × 40 %, остальные 60 % · .+$/);
     expect(row(COAL).summary).toBe("1 × 50 %, остальные 60 %");
   });
-  it("разметка: «Как в настройках» первым пунктом у каждой залежи и у «остальных»; у угля выбора нет", () => {
-    const html = render(<DepositRow t={ru} row={row(BAUXITE)} general="60" expanded onToggle={noop} onChange={noop} />);
+  it("разметка: отдельные слоты и «Как в настройках» у каждой залежи и у «остальных»; у угля выбора нет", () => {
+    const html = render(<DepositRow t={ru} row={row(BAUXITE)} general="60" onChange={noop} />);
     // Три выбора у бокситов: две залежи и «остальные»; в закрытом списке пункты не рисуются, виден выбранный.
-    expect(html.match(/dep-machine/g)!.length).toBeGreaterThanOrEqual(3);
-    expect(render(<DepositRow t={ru} row={row(COAL)} general="60" expanded onToggle={noop} onChange={noop} />)).not.toContain("dep-machine");
+    expect(html.match(/class="dep-staff"/g)).toHaveLength(3);
+    expect(html.match(/class="dep-machine"/g)).toHaveLength(3);
+    expect(html.match(/sel-trigger machine-slot/g)).toHaveLength(9);
+    expect(render(<DepositRow t={ru} row={row(COAL)} general="60" onChange={noop} />)).not.toContain("dep-machine");
     expect(html).toContain("Как в настройках");
     expect(html).toContain(`${row(BAUXITE).name}, залежь 1: машина`);
     expect(html).toContain(`${row(BAUXITE).name}, остальные шахты: машина`);
@@ -263,11 +270,11 @@ describe("лесозаготовка: подсказка про вывоз др�
     expect(view(WOOD, "en").rows[0]!.forestry).toBe("Actual in-game output is lower than calculated: hauling the wood by logging trucks is not counted. Last year's wood production is listed in the in-game statistics.");
   });
   it("в блоке: значок «i» у шахты, заметка — в подсказке, не строкой под шахтой (2.2c, итерация 3)", () => {
-    const html = render(<DepositsBlock t={ru} view={view(WOOD)} general="100" rawExcluded={false} onChange={noop} />);
+    const html = render(<DepositEditor t={ru} view={view(WOOD)} general="100" rawExcluded={false} onChange={noop} />);
     expect(html).toContain(`aria-label="${ru.depositsForestry}"`);
     expect(html).toMatch(/class="hc-trigger tip dep-info"><span aria-hidden="true">i<\/span>/);
     expect(html).not.toContain("dep-forestry");
     expect(html.split(ru.depositsForestry).length - 1).toBe(1);
-    expect(render(<DepositsBlock t={ru} view={view(COAL)} general="100" rawExcluded={false} onChange={noop} />)).not.toContain("dep-info");
+    expect(render(<DepositEditor t={ru} view={view(COAL)} general="100" rawExcluded={false} onChange={noop} />)).not.toContain("dep-info");
   });
 });

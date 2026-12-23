@@ -9,7 +9,10 @@ interface Props {
   size?: number;
 }
 
+export const isWorkerIcon = (path?: string) => path === "icons/resources/workers.webp";
+
 export function Icon({ icon, alt, size = 20 }: Props) {
+  if (isWorkerIcon(icon)) return <span class="worker-icon" style={{ width: size, height: size }} role={alt ? "img" : undefined} aria-label={alt || undefined} aria-hidden={!alt}><WorkerIcon /></span>;
   if (!icon) return <span class="icon-placeholder" style={{ width: `${size}px`, height: `${size}px` }} aria-hidden="true" />;
   return <img class="icon" src={icon.startsWith("data:") ? icon : import.meta.env.BASE_URL + icon} width={size} height={size} alt={alt} loading="lazy" decoding="async" />;
 }

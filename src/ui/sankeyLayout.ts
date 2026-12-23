@@ -93,6 +93,48 @@ export interface SankeyLayout {
   crossings: number;
 }
 
+/** Проход между блоками с запасом на обе половины штриха SVG. */
+function routeLongLink(columns: LaidNode[][], source: LaidNode, target: LaidNode,
+  start: number, end: number, width: number, height: number): { path: string; requiredHeight: number } {
+  let requiredHeight = height;
+  const radius = width / 2 + 1;
+  let x = source.x1;
+  let y = start;
+  let path = `M${x},${y}`;
+  const curve = (toX: number, toY: number) => {
+    const mid = (x + toX) / 2;
+    path += `C${mid},${y} ${mid},${toY} ${toX},${toY}`;
+    x = toX;
+    y = toY;
+  };
+  for (let layer = source.layer + 1; layer < target.layer; layer++) {
+    const blocks = columns[layer]!;
+    if (!blocks.length) continue;
+    const ideal = y + (end - y) / (target.layer - layer + 1);
+    let best: number | undefined;
+    let top = radius;
+    for (let i = 0; i <= blocks.length; i++) {
+      const bottom = (blocks[i]?.by0 ?? height) - radius;
+      if (bottom >= top) {
+        const candidate = Math.max(top, Math.min(ideal, bottom));
+        if (best === undefined || Math.abs(candidate - ideal) < Math.abs(best - ideal)) best = candidate;
+      }
+      if (blocks[i]) top = blocks[i]!.by1 + radius;
+    }
+    // Если ни один зазор не вмещает ленту, расширяем SVG только снизу.
+    if (best === undefined) {
+      best = top;
+      requiredHeight = Math.max(requiredHeight, Math.ceil(top + radius));
+    }
+    const block = blocks[0]!;
+    curve(block.x0 - radius, best);
+    x = block.x1 + radius;
+    path += "H" + x;
+  }
+  curve(target.x0, end);
+  return { path, requiredHeight };
+}
+
 /** Узел до раскладки: модель и суммы лент — всё, что нужно для текста подписи. */
 export type LabelNode = SankeyNode & { inPerDay: number; outPerDay: number };
 type DNode = LabelNode;
@@ -170,7 +212,15 @@ export function layoutSankey(
   const rank = new Map<string, number>();
   for (const col of ordered) col.forEach((id, i) => rank.set(id, i));
   // 3. Финальная раскладка.
+  const widestLong = Math.max(0, ...first.links.map((link) => {
+    const from = layer.get((link.source as DNode).id)!;
+    const to = layer.get((link.target as DNode).id)!;
+    return to - from > 1 ? link.width ?? 0 : 0;
+  }));
+  const availablePadding = (height - 2 * my - k * MIN_BAND) / Math.max(1, k - 1);
+  const padding = Math.max(sizes.padding, Math.min(availablePadding, widestLong + 2));
   const g = base()
+    .nodePadding(padding)
     .nodeSort((a, b) => rank.get(a.id)! - rank.get(b.id)!)
     .iterations(32)(graph());
 
@@ -190,14 +240,22 @@ export function layoutSankey(
     const nl = layer.get(n.id) ?? 0;
     return { ...rest, x0: x0 ?? 0, x1: x1 ?? 0, y0, y1, by0: mid - h / 2, by1: mid + h / 2, layer: nl, last: nl === lastLayer && lastLayer > 0 };
   });
+  const obstacles: LaidNode[][] = Array.from({ length: columns }, () => []);
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  for (const node of nodes) obstacles[node.layer]!.push(node);
+  for (const col of obstacles) col.sort((a, b) => a.by0 - b.by0);
+  let routedHeight = height;
   const links: LaidLink[] = g.links.map((l, index) => {
     const { source: _s, target: _t, value: _v, width: w, y0: _y0, y1: _y1, index: _i, ...rest } = l;
     const src = l.source as DNode;
     const dst = l.target as DNode;
     const long = (layer.get(dst.id) ?? 0) - (layer.get(src.id) ?? 0) > 1;
-    return { ...rest, source: src.id, target: dst.id, index, path: path(l) ?? "", width: Math.max(MIN_LINK_PX, w ?? 0), long };
+    const width = Math.max(MIN_LINK_PX, w ?? 0);
+    const route = long ? routeLongLink(obstacles, byId.get(src.id)!, byId.get(dst.id)!, _y0!, _y1!, width, height) : null;
+    if (route) routedHeight = Math.max(routedHeight, route.requiredHeight);
+    return { ...rest, source: src.id, target: dst.id, index, path: route?.path ?? path(l) ?? "", width, long };
   });
-  return { width, height, columns, spacing, lastLabelMax, sizes, nodes, links, crossings: layoutCrossings({ nodes, links }) };
+  return { width, height: routedHeight, columns, spacing, lastLabelMax, sizes, nodes, links, crossings: layoutCrossings({ nodes, links }) };
 }
 
 /** Пересечения лент готовой раскладки: колонки узлов и центры их полос. */

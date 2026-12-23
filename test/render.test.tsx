@@ -257,7 +257,9 @@ describe("таблица: количество, линии групп, заго�
     const groups = html.slice(start, html.indexOf("</tr>", start));
     expect(groups).toContain(`aria-label="${ru.colWorkersHint}"`);
     expect(groups).toContain(`rowspan="2"`);
-    expect(groups.split(`colspan="3"`).length - 1).toBe(2);
+    expect(groups).toContain('colspan="2"');
+    expect(groups).toContain('colspan="3"');
+    expect(groups).toContain(`aria-label="${ru.colSewageHint}"`);
     expect(groups).toContain(`aria-label="${ru.colGroupWaterHint}"`);
     expect(groups).toContain(`aria-label="${ru.colGroupPowerHint}"`);
     expect(groups).toContain("eletric");
@@ -280,7 +282,7 @@ describe("таблица: количество, линии групп, заго�
   it("подписи колонок воды — текстом (питьевая, техн., сточные), без иконок; полная подпись — в aria-label и подсказке", () => {
     const head = html.slice(html.indexOf("<thead"), html.indexOf("<tbody"));
     for (const [short, hint] of [[ru.colDrinkingShort, ru.colDrinkingHint], [ru.colTechnicalShort, ru.colTechnicalHint], [ru.colSewageShort, ru.colSewageHint]] as const) {
-      const th = head.slice(head.indexOf(`<th scope="col" aria-label="${hint}"`));
+      const th = head.slice(head.lastIndexOf(`<th scope="col" aria-label="${hint}"`));
       const cell = th.slice(0, th.indexOf("</th>"));
       expect(cell).toContain(`<span class="th-text">${short}</span>`);
       // Иконка воды — только у названия группы.

@@ -96,6 +96,7 @@ export function Select({ options: all, value, label, onPick, children, class: cl
   const [query, setQuery] = useState("");
   const options = search ? filterOptions(all, query) : all;
   const searchRef = useRef<HTMLInputElement>(null);
+  const hovered = useRef<string | null>(null);
   const [active, setActive] = useState(value);
   // Пункт, чья карточка показана: меняется сразу, а пропадает с задержкой (переход на пункт без карточки).
   const [shown, setShown] = useState<string | null>(null);
@@ -125,6 +126,7 @@ export function Select({ options: all, value, label, onPick, children, class: cl
   };
   const show = () => {
     const id = options.some((o) => o.id === value) ? value : options[0]?.id ?? "";
+    hovered.current = null;
     setActive(id);
     setShown(options.find((o) => o.id === id)?.detail ? id : null);
     setOpen(true);
@@ -227,7 +229,25 @@ export function Select({ options: all, value, label, onPick, children, class: cl
   }, [open, placed]);
 
   useEffect(() => {
-    if (open && pos) document.getElementById(`${uid}-${active}`)?.scrollIntoView({ block: "nearest" });
+    if (!open || !pos) return;
+    const box = list.current;
+    const row = document.getElementById(`${uid}-${active}`);
+    if (!box || !row) return;
+    if (hovered.current !== active) {
+      row.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (!row.matches(":hover")) return;
+      const bounds = box.getBoundingClientRect();
+      const item = row.getBoundingClientRect();
+      const top = bounds.top + box.clientTop;
+      const delta = Math.min(0, item.top - top) || Math.max(0, item.bottom - top - box.clientHeight);
+      if (delta && item.height <= box.clientHeight) {
+        box.scrollBy({ top: delta, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+      }
+    }, 160);
+    return () => window.clearTimeout(timer);
   }, [open, active, pos !== null]);
 
   const pick = (id: string) => {
@@ -256,10 +276,12 @@ export function Select({ options: all, value, label, onPick, children, class: cl
     } else return;
     e.preventDefault();
     const o = options[Math.max(0, next)];
+    hovered.current = null;
     if (o) setActive(o.id);
   };
 
   const onSearch = (q: string) => {
+    hovered.current = null;
     setQuery(q);
     const first = filterOptions(all, q)[0];
     setActive(first?.id ?? "");
@@ -335,10 +357,14 @@ export function Select({ options: all, value, label, onPick, children, class: cl
                   aria-selected={o.id === value}
                   class={(o.id === active ? "sel-opt active" : "sel-opt") + (o.muted ? " sel-muted" : "")}
                   title={o.title}
-                  onPointerMove={() => setActive(o.id)}
+                  onPointerMove={e => {
+                    if (e.pointerType === "touch") return;
+                    hovered.current = o.id;
+                    setActive(o.id);
+                  }}
                   onClick={() => pick(o.id)}
                 >
-                  {!noIcons && <Icon icon={o.icon} alt="" size={32} />}
+                  {!noIcons && o.icon && <Icon icon={o.icon} alt="" size={32} />}
                   <span class="sel-opt-text">
                     <span class="sel-opt-name">
                       <span>{o.name}</span>

@@ -4,9 +4,9 @@
  * workDays — трудодни на штуку; perDay — шт/сут на одной линии первого вида (vanilla). Нет bbox.bin — нет длины, модель в конце.
  */
 export const SORT_FIELDS = ["name", "cat", "from", "to", "capacity", "power", "weight", "speed", "length", "workDays", "perDay"] as const;
-export type PickerSort = (typeof SORT_FIELDS)[number];
+export type PickerSort = (typeof SORT_FIELDS)[number] | `skill:${string}`;
 export type SortDir = "asc" | "desc";
 export const DEFAULT_SORT: PickerSort = "name";
 export const DEFAULT_SORT_DIR: SortDir = "asc";
-export const isPickerSort = (v: unknown): v is PickerSort => SORT_FIELDS.includes(v as PickerSort);
+export const isPickerSort = (v: unknown): v is PickerSort => SORT_FIELDS.some((field) => field === v);
 export const isSortDir = (v: unknown): v is SortDir => v === "asc" || v === "desc";

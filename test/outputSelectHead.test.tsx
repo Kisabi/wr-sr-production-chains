@@ -1,3 +1,4 @@
+import { compactTableText, NumText } from "../src/ui/components/NumText";
 // M6.3-UI-2: значение «Выпуска» не обрезается, карточка списка — независимый слой, нет ссылки «изменить», иконки электричества.
 import { readFileSync } from "node:fs";
 import { render } from "preact-render-to-string";
@@ -39,6 +40,13 @@ describe("«Выпуск»: значение не обрезается", () => {
     const compact = main.filter((m) => m.text.includes(" / "));
     expect(compact.length).toBeGreaterThan(0);
     for (const m of compact) expect(m.text).not.toMatch(/,00/);
+    expect(compact.every(m => m.fullText?.includes(" из "))).toBe(true);
+    const large = vm.resources.filter(r => r.producedFull);
+    expect(large.length).toBeGreaterThan(0);
+    for (const r of large) {
+      expect(r.produced).not.toContain(",");
+      expect(r.producedFull).toMatch(/,\d{2}$/);
+    }
     expect(OUTPUT_FULL_CHARS).toBe(16);
   });
   it("formatTonsCompact: без хвостовых нулей", () => {
@@ -116,5 +124,18 @@ describe("заголовки электричества", () => {
   it("иконка не меняет ширину колонок: colgroup «Подробно» — 10, «Кратко» — 6", () => {
     expect(html.match(/<col /g)!.length).toBe(10);
     expect(brief.match(/<col /g)!.length).toBe(6);
+  });
+});
+
+describe("Крупные значения в числовых ячейках", () => {
+  it("сохраняет единицы и исходную точность в подсказке", () => {
+    expect(compactTableText("4 999,99")).toBe("4 999,99");
+    expect(compactTableText("5 000,00")).toBe("5 000");
+    expect(compactTableText("8,260.50")).toBe("8,261");
+    expect(compactTableText("10 000,00")).toBe("10 000");
+    expect(compactTableText("≥ 171 175,54 МВт")).toBe("≥ 171 176 МВт");
+    expect(compactTableText("10,999.50 t")).toBe("11,000 t");
+    expect(compactTableText("12,345,678")).toBe("12,345,678");
+    expect(render(<NumText text="10 000,43" />)).toContain('aria-label="10 000,43"');
   });
 });

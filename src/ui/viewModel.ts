@@ -48,7 +48,7 @@ import { utilitiesView, type UtilitiesView } from "./utilityView";
 import { wastePathView, type WastePathView } from "./wastePathView";
 import { wasteSchemeModel, type WasteSchemeModel } from "./wasteScheme";
 import { machineGroups, machineOptions, type MachineCard, type MachineOption } from "./machineCards";
-import { DASH, formatBuildings, formatInt, formatMW, formatMWh, formatNumber, formatPercent, formatTons, formatTonsCompact, formatWasteTons, formatWastePercent, formatWater, formatWaterOrDash } from "./format";
+import { TABLE_ROUND_FROM, DASH, formatBuildings, formatInt, formatMW, formatMWh, formatNumber, formatPercent, formatTons, formatTonsCompact, formatWasteTons, formatWastePercent, formatWater, formatWaterOrDash } from "./format";
 import { buildingLabels, dlcName, type Dlc, isSelectable, perDayUnit, resourceName, shortUnit } from "./names";
 import type { ResourceModes } from "./targets";
 import { buildingLevels } from "./levels";
@@ -179,13 +179,12 @@ export interface WasteRow {
   totalValue: number;
   /** Доля здания в мусоре цепочки (смешанные + опасные), «45,5 %»; мусора в цепочке нет — «—». */
   share: string;
-  /** Полоса «Доля» (2.2c, итерация 4): длина √(итого здания / максимум таблицы), поделена на смешанные и опасные. */
+  /** Доля от общего количества отходов цепочки. */
   bar: WasteBar;
 }
 
 /**
- * Полоса «Доля» во вкладке «Мусор»: части длины полосы (0–1) — смешанные и опасные. У здания длина = √(значение / максимум
- * таблицы), как толщина лент схемы; у «Итого» — состав во всю ширину (сумма 1). Процент рядом — линейная доля от итога.
+ * Полоса «Доля» во вкладке «Мусор»: части длины полосы (0–1) — смешанные и опасные. Сумма равна доле здания в общем объёме.
  */
 export interface WasteBar {
   mixed: number;
@@ -271,6 +270,7 @@ export interface BuildingCard {
 
 /** Один ресурс в колонке «Выпуск»: «210,00 т» или «200,00 из 210,00 т» (без излишков). */
 export interface OutputItem {
+  fullText?: string;
   resource: string;
   name: string;
   icon?: string;
@@ -340,7 +340,7 @@ export function pickSide(data: GameData, id: string, resource: string | undefine
   let output: PickSide["output"];
   if (flow && r !== undefined) {
     const m = resolveMachines(data, id, flow.machines?.[id]);
-    const v = buildingFlows(b, { year: flow.year, quality: restQuality(b, flow.quality, flow.deposits), machineSkill: groupMachine(data, id, m, flow.deposits?.[id]?.restMachine).skillTotal, noWorkers: m?.noWorkers ?? false, wellQuality: flow.wellQuality }).outputs.get(r) ?? 0;
+    const v = buildingFlows(b, { year: flow.year, quality: restQuality(b, flow.quality, flow.deposits), machineSkill: groupMachine(data, id, m, flow.deposits?.[id]?.restMachine).skillTotal, noWorkers: flow.deposits?.[id]?.restNoWorkers ?? m?.noWorkers ?? false, wellQuality: flow.wellQuality }).outputs.get(r) ?? 0;
     if (v > 0) output = { resource: r, name: resourceName(data, r, lang), icon: data.resources[r]?.icon, text: amountText(data, r, v, lang) };
   }
   return { workers: formatInt(outputWorkers(b), lang), ...(prof > 0 ? { professors: formatInt(prof, lang) } : {}), ...(output ? { output } : {}) };
@@ -416,6 +416,7 @@ export interface ResourceRow {
   need: string;
   /** Выпуск построенных зданий (все выходы, с загрузкой при «Без излишков»); 0 — «—». */
   produced: string;
+  producedFull?: string;
   /** Сырьё исключено («Исключить сырьё»): ресурс на входе, здания не строятся. */
   rawInput: boolean;
   existing?: ExistingCell;
@@ -585,6 +586,11 @@ export interface ViewOptions {
   dlcs?: readonly DlcId[];
 }
 
+function previewSlots(base: ReturnType<typeof resolveMachines>, choice: ReturnType<typeof groupMachine>["machine"]) {
+  if (Array.isArray(choice)) return choice.filter(Boolean);
+  return (base?.slots ?? []).filter(Boolean).map(id => choice ?? id);
+}
+
 export interface CardFlowOptions {
   year: number;
   /** Качество месторождения 0–1. */
@@ -613,7 +619,9 @@ export function buildingCard(data: GameData, id: string, _result: ChainResult | 
   if (!b) return undefined;
   const l = (labels ?? buildingLabels(data, lang))[id];
   const m = resolveMachines(data, id, opts.machines?.[id]);
-  const flows = buildingFlows(b, { year: opts.year, quality: restQuality(b, opts.quality, opts.deposits), machineSkill: groupMachine(data, id, m, opts.deposits?.[id]?.restMachine).skillTotal, noWorkers: m?.noWorkers ?? false, wellQuality: opts.wellQuality });
+  const rest = groupMachine(data, id, m, opts.deposits?.[id]?.restMachine);
+  const slots = previewSlots(m, rest.machine);
+  const flows = buildingFlows(b, { year: opts.year, quality: restQuality(b, opts.quality, opts.deposits), machineSkill: rest.skillTotal, noWorkers: opts.deposits?.[id]?.restNoWorkers ?? m?.noWorkers ?? false, wellQuality: opts.wellQuality });
   const flow = ([resource, perDay]: [string, number]): CardFlow => ({
     resource, name: resourceName(data, resource, lang), icon: data.resources[resource]?.icon, text: amountText(data, resource, perDay, lang),
   });
@@ -634,7 +642,7 @@ export function buildingCard(data: GameData, id: string, _result: ChainResult | 
     inputs: [...flows.inputs].filter(([, v]) => v > 0).map(flow),
     processMW: formatMW(b.electricity.processMW, lang),
     ...(rq !== undefined && rq > 0 ? { requiredQuality: formatPercent(rq, lang) } : {}),
-    ...(m ? { machines: { count: m.count, noWorkers: m.noWorkers, groups: machineGroups(data, m.slots, lang) } } : {}),
+    ...(m ? { machines: { count: slots.length, noWorkers: opts.deposits?.[id]?.restNoWorkers ?? m.noWorkers, groups: machineGroups(data, slots, lang) } } : {}),
   };
 }
 
@@ -697,12 +705,18 @@ function outputCell(id: string, b: ChainBuildingRow, result: ChainResult, data: 
   const main = mainIds.map((r) => {
     const value = formatTons(made(r), lang);
     const node = result.nodes[r]!;
-    if (!node.exactLoad) return item(r, value);
+    const actual = made(r);
+    const compact = (v: number) => v >= TABLE_ROUND_FROM ? formatInt(v, lang) : formatTonsCompact(v, lang);
+    if (!node.exactLoad) return actual >= TABLE_ROUND_FROM
+      ? { ...item(r, compact(actual)), fullText: item(r, value).text }
+      : item(r, value);
     // Залежи: у шахт разное богатство — выпуск всех шахт узла, а не ⌈n⌉ × выпуск одной.
     const capacity = node.deposits ? depositTypeCapacity(node.deposits, id) : node.built * node.outPerBuilding;
     const of = formatTons(capacity, lang);
     // Колонка рассчитана на «9 999,99 из 9 999,99 т»; длиннее — «375 / 480 т» без хвостовых нулей, но не обрезка многоточием.
-    if (value.length + of.length > OUTPUT_FULL_CHARS) return item(r, `${formatTonsCompact(made(r), lang)} / ${formatTonsCompact(capacity, lang)}`);
+    if (Math.max(actual, capacity) >= TABLE_ROUND_FROM || value.length + of.length > OUTPUT_FULL_CHARS) {
+      return { ...item(r, compact(actual) + " / " + compact(capacity)), fullText: item(r, fill(t.outputOf, { value, of })).text };
+    }
     return item(r, fill(t.outputOf, { value, of }));
   });
   const side = b.produced.filter((p) => !mainIds.includes(p.resource)).map((p) => item(p.resource, formatTons(p.perDay, lang)));
@@ -763,12 +777,14 @@ function producerPicks(
     .map((b): ProducerPick => {
       const l = labels[b.id] ?? { name: b.id, title: b.id };
       const m = resolveMachines(data, b.id, machines?.[b.id]);
-      const groups = m?.noWorkers ? machineGroups(data, m.slots, lang) : [];
+      const slots = previewSlots(m, groupMachine(data, b.id, m, flow?.deposits?.[b.id]?.restMachine).machine);
+      const noWorkers = flow?.deposits?.[b.id]?.restNoWorkers ?? m?.noWorkers;
+      const groups = noWorkers ? machineGroups(data, slots, lang) : [];
       const icon = groups[0]?.card.icon;
       return {
         id: b.id, name: l.short, dlc: l.dlc, horse: l.horse, recycling: b.recycling === true, title: l.title, icon: b.icon, workers: staffText(b, lang),
         ...(!dlcEnabled(buildingDlc(b), dlcs) ? { needsDlc: buildingDlc(b)! } : {}),
-        ...(m?.noWorkers ? { machines: { count: m.count, name: groups.map((g) => (groups.length > 1 ? `${g.card.name} ×${g.count}` : g.card.name)).join(", "), ...(icon ? { icon } : {}) } } : {}),
+        ...(noWorkers ? { machines: { count: slots.length, name: groups.map((g) => (groups.length > 1 ? `${g.card.name} ×${g.count}` : g.card.name)).join(", "), ...(icon ? { icon } : {}) } } : {}),
         ...(flow ? { card: buildingCard(data, b.id, undefined, flow, lang, labels) } : {}),
         side: pickSide(data, b.id, resource, flow, lang),
       };
@@ -1025,13 +1041,14 @@ export function resourceRows(result: ChainResult, data: GameData, lang: Lang, op
     }
     const reasons = [...new Set(imp.map((x) => importText(t, x, "reason")))];
     const shorts = [...new Set(imp.map((x) => importText(t, x, "short")))];
+    const output = produced.get(r) ?? 0;
     const surplus = sum(result.surplus, r);
     const raw = sum(result.rawInputs, r);
     const bar: ResourceBar = {
       need: node?.demand ?? 0,
       existing: ex?.used ?? 0,
       raw,
-      produced: Math.max(0, (produced.get(r) ?? 0) - surplus),
+      produced: Math.max(0, output - surplus),
       imported: sum(imp, r),
       surplus,
       ...(raw > EPS ? { rawText: formatTons(raw, lang) } : {}),
@@ -1044,7 +1061,8 @@ export function resourceRows(result: ChainResult, data: GameData, lang: Lang, op
       group,
       goal: goals.has(r),
       need: num(node?.demand ?? 0),
-      produced: num(produced.get(r) ?? 0),
+      produced: output >= TABLE_ROUND_FROM ? formatInt(output, lang) : num(output),
+      ...(output >= TABLE_ROUND_FROM ? { producedFull: num(output) } : {}),
       rawInput: node?.isRaw === true || result.rawInputs.some((x) => x.resource === r),
       ...(existing ? { existing } : {}),
       importText: num(sum(imp, r)),
@@ -1128,15 +1146,16 @@ function wasteView(result: ChainResult, buildings: readonly BuildingRow[], count
   const icon = (r: string) => data.resources[r]?.icon;
   const chainTotal = w.mixed + w.hazardous;
   const part = (v: number) => (chainTotal > 0 ? v / chainTotal : 0);
-  const maxRow = Math.max(0, ...buildings.filter((b) => b.id !== null).map((b) => {
-    const bw = result.buildings[b.id!]?.waste;
-    return bw ? bw.mixed + bw.hazardous : 0;
-  }));
+  const maxRow = buildings.reduce((max, b) => {
+    const bw = b.id === null ? undefined : result.buildings[b.id]?.waste;
+    return bw ? Math.max(max, bw.mixed + bw.hazardous) : max;
+  }, 0);
   const rowBar = (bw: { mixed: number; hazardous: number }): WasteBar => {
-    const v = bw.mixed + bw.hazardous;
-    if (!(v > 0) || !(maxRow > 0)) return { mixed: 0, hazardous: 0 };
-    const len = Math.sqrt(v / maxRow);
-    return { mixed: (len * bw.mixed) / v, hazardous: (len * bw.hazardous) / v };
+    const total = bw.mixed + bw.hazardous;
+    if (!(total > 0) || !(maxRow > 0)) return { mixed: 0, hazardous: 0 };
+    // Корень делает малые потоки заметнее. Процент рядом считается от всей цепочки.
+    const length = Math.sqrt(total / maxRow);
+    return { mixed: length * bw.mixed / total, hazardous: length * bw.hazardous / total };
   };
   const rows = buildings
     .filter((b) => b.id !== null && result.buildings[b.id]?.waste)

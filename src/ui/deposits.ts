@@ -1,6 +1,6 @@
 // Залежи по шахтам на панели «Параметры»: состояние полей (строки, как ввёл пользователь), перевод в хранилище и в расчёт,
 // правка, сводка строки и разбивка для таблицы и карточек. Чистые функции, без DOM.
-import { buildingDlc, depositTypes, dlcEnabled, outputWorkers, producersOf, professorsOf, usesDepositQuality, type Deposits, type DlcId, type GameData, type NodeDeposits } from "../core";
+import { resolveMachines, type MachineChoice, type DepositMachine, buildingDlc, depositTypes, dlcEnabled, outputWorkers, producersOf, professorsOf, usesDepositQuality, type Deposits, type DlcId, type GameData, type NodeDeposits } from "../core";
 import { dicts, fill, type Lang } from "../i18n";
 import { formatInt, formatNumber, formatPercent, formatTons } from "./format";
 import { buildingLabels, type Dlc, isSelectable, resourceName, shortUnit, vehicleName } from "./names";
@@ -13,7 +13,8 @@ export interface DepositGroupInput {
   count: string;
   quality: string;
   /** Модель машины группы (S-51); нет или "" — «как в Настройках». */
-  machine?: string;
+  noWorkers?: boolean;
+  machine?: DepositMachine;
 }
 
 /** Залежи одного типа в полях; rest "" — общее богатство. */
@@ -21,7 +22,8 @@ export interface DepositInput {
   groups: DepositGroupInput[];
   rest: string;
   /** Модель машины «остальных» шахт; нет или "" — «как в Настройках». */
-  restMachine?: string;
+  restNoWorkers?: boolean;
+  restMachine?: DepositMachine;
 }
 
 /** id здания → поля. Хранит и id модов, которых нет в данных («в ожидании»): они не показываются и в расчёт не идут. */
@@ -43,9 +45,9 @@ export function depositsFromSaved(s: SavedDeposits | undefined): DepositsInput {
   const out: DepositsInput = {};
   for (const [id, d] of Object.entries(s ?? {})) {
     out[id] = {
-      groups: d.groups.map((g) => ({ count: String(g.count), quality: String(g.quality), ...(g.machine ? { machine: g.machine } : {}) })),
+      groups: d.groups.map((g) => ({ count: String(g.count), quality: String(g.quality), ...(g.noWorkers !== undefined ? { noWorkers: g.noWorkers } : {}), ...(g.machine ? { machine: g.machine } : {}) })),
       rest: d.rest === undefined ? "" : String(d.rest),
-      ...(d.restMachine ? { restMachine: d.restMachine } : {}),
+      ...(d.restNoWorkers !== undefined ? { restNoWorkers: d.restNoWorkers } : {}), ...(d.restMachine ? { restMachine: d.restMachine } : {}),
     };
   }
   return out;
@@ -58,11 +60,11 @@ export function depositsToSaved(input: DepositsInput): SavedDeposits {
     const groups = d.groups.flatMap((g) => {
       const count = parseCount(g.count);
       const quality = parsePct(g.quality);
-      return count !== null && quality !== null ? [{ count, quality, ...(g.machine ? { machine: g.machine } : {}) }] : [];
+      return count !== null && quality !== null ? [{ count, quality, ...(g.noWorkers !== undefined ? { noWorkers: g.noWorkers } : {}), ...(g.machine ? { machine: g.machine } : {}) }] : [];
     });
     const rest = parsePct(d.rest);
-    if (groups.length === 0 && rest === null && !d.restMachine) continue;
-    out[id] = { groups, ...(rest === null ? {} : { rest }), ...(d.restMachine ? { restMachine: d.restMachine } : {}) };
+    if (groups.length === 0 && rest === null && d.restNoWorkers === undefined && !d.restMachine) continue;
+    out[id] = { groups, ...(rest === null ? {} : { rest }), ...(d.restNoWorkers !== undefined ? { restNoWorkers: d.restNoWorkers } : {}), ...(d.restMachine ? { restMachine: d.restMachine } : {}) };
   }
   return out;
 }
@@ -95,7 +97,7 @@ export function resolveDeposits(data: GameData, input: DepositsInput): { deposit
       const count = parseCount(g.count);
       const quality = parsePct(g.quality);
       e.groups.push({ count: count === null, quality: quality === null });
-      if (count !== null && quality !== null) groups.push({ count, quality: quality / 100, ...(g.machine ? { machine: g.machine } : {}) });
+      if (count !== null && quality !== null) groups.push({ count, quality: quality / 100, ...(g.noWorkers !== undefined ? { noWorkers: g.noWorkers } : {}), ...(g.machine ? { machine: g.machine } : {}) });
       else invalid = true;
     }
     const rest = d.rest.trim() === "" ? undefined : parsePct(d.rest);
@@ -104,8 +106,8 @@ export function resolveDeposits(data: GameData, input: DepositsInput): { deposit
       invalid = true;
     }
     errors[id] = e;
-    if (groups.length === 0 && (rest === undefined || rest === null) && !d.restMachine) continue;
-    deposits[id] = { groups, ...(rest === undefined || rest === null ? {} : { rest: rest / 100 }), ...(d.restMachine ? { restMachine: d.restMachine } : {}) };
+    if (groups.length === 0 && (rest === undefined || rest === null) && d.restNoWorkers === undefined && !d.restMachine) continue;
+    deposits[id] = { groups, ...(rest === undefined || rest === null ? {} : { rest: rest / 100 }), ...(d.restNoWorkers !== undefined ? { restNoWorkers: d.restNoWorkers } : {}), ...(d.restMachine ? { restMachine: d.restMachine } : {}) };
   }
   return { deposits, errors, invalid };
 }
@@ -132,7 +134,7 @@ export function buildingTargetResources(targets: readonly { resource: string; ta
 }
 
 /** Задано ли что-то у типа (хоть одна залежь, «остальные» или их машина). */
-export const isDepositSet = (d: DepositInput | undefined): boolean => d !== undefined && (d.groups.length > 0 || d.rest.trim() !== "" || !!d.restMachine);
+export const isDepositSet = (d: DepositInput | undefined): boolean => d !== undefined && (d.groups.length > 0 || d.rest.trim() !== "" || d.restNoWorkers !== undefined || !!d.restMachine);
 
 /**
  * Рецепт настроек для цепочки: тип шахты с заданными залежами важнее производителя по умолчанию из настроек —
@@ -158,13 +160,13 @@ const put = (input: DepositsInput, id: string, d: DepositInput): DepositsInput =
 };
 
 /** «Остальные шахты»: модель машины ("" — как в Настройках). */
-export const setRestMachine = (input: DepositsInput, id: string, machine: string): DepositsInput => {
+export const setRestMachine = (input: DepositsInput, id: string, machine: DepositMachine): DepositsInput => {
   const { restMachine: _drop, ...d } = entry(input, id);
   return put(input, id, machine === "" ? d : { ...d, restMachine: machine });
 };
 
 /** Машина залежи index ("" — как в Настройках). */
-export const setGroupMachine = (input: DepositsInput, id: string, index: number, machine: string): DepositsInput => {
+export const setGroupMachine = (input: DepositsInput, id: string, index: number, machine: DepositMachine): DepositsInput => {
   const d = entry(input, id);
   return put(input, id, {
     ...d,
@@ -194,6 +196,19 @@ export const setGroup = (input: DepositsInput, id: string, index: number, patch:
 };
 
 /** «Остальные шахты»: пусто — общее богатство. */
+export function setDepositStaff(input: DepositsInput, id: string, index: number | null, value: boolean | undefined) {
+  const d = entry(input, id);
+  if (index === null) {
+    const { restNoWorkers, ...base } = d;
+    return put(input, id, value === undefined ? base : { ...base, restNoWorkers: value });
+  }
+  return put(input, id, { ...d, groups: d.groups.map((g, i) => {
+    if (i !== index) return g;
+    const { noWorkers, ...base } = g;
+    return value === undefined ? base : { ...base, noWorkers: value };
+  }) });
+}
+
 export const setRest = (input: DepositsInput, id: string, rest: string): DepositsInput => put(input, id, { ...entry(input, id), rest });
 
 /** «Добавить шахту…»: тип с одной залежью (1 шахта, общее богатство). Уже есть — без изменений. */
@@ -211,11 +226,15 @@ const pctText = (pct: number, lang: Lang) => formatPercent(pct / 100, lang);
  * Сводка строки: «2 × 80 %, 1 × 40 %, остальные 60 %». Неверные залежи пропускаются; «остальные» — rest,
  * а если пусто (или неверно) — общее богатство general (%; неверное общее — без «остальных»).
  */
+function machineNames(choice: DepositMachine, name: (id: string) => string) {
+  return typeof choice === "string" ? name(choice) : choice.map(id => id ? name(id) : "—").join(" / ");
+}
+
 export function depositSummary(d: DepositInput | undefined, general: string, lang: Lang, machineName?: (id: string) => string): string {
   const t = dicts[lang];
   const parts: string[] = [];
   // Название машины — только у залежей со своей машиной (S-51).
-  const own = (id: string | undefined) => (id && machineName ? ` · ${machineName(id)}` : "");
+  const own = (id: DepositMachine | undefined) => (id && machineName ? " · " + machineNames(id, machineName) : "");
   for (const g of d?.groups ?? []) {
     const count = parseCount(g.count);
     const quality = parsePct(g.quality);
@@ -249,10 +268,10 @@ export interface DepositLine {
 export function depositLines(nd: NodeDeposits, data: GameData, resource: string, lang: Lang, buildingId?: string): DepositLine[] {
   const mine = (id: string) => buildingId === undefined || id === buildingId;
   const unit = shortUnit(data, resource, lang);
-  const line = (prefix: string, g: { count: number; quality: number; outPerBuilding: number; machine?: string }): DepositLine => ({
+  const line = (prefix: string, g: { count: number; quality: number; outPerBuilding: number; machine?: DepositMachine }): DepositLine => ({
     text: `${prefix}${formatNumber(g.count, 0, lang)} × ${formatPercent(g.quality, lang)}`,
     output: `${formatTons(g.count * g.outPerBuilding, lang)} ${unit}`,
-    ...(g.machine !== undefined ? { machine: vehicleName(data, g.machine, lang) } : {}),
+    ...(g.machine !== undefined ? { machine: machineNames(g.machine, id => vehicleName(data, id, lang)) } : {}),
   });
   const out = nd.groups.filter((g) => mine(g.buildingId)).map((g) => line("", g));
   if (nd.extra.count > 0 && mine(nd.extra.buildingId)) out.push(line(out.length > 0 ? "+" : "", nd.extra));
@@ -284,6 +303,8 @@ export interface DepositRowView {
   summary: string;
   /** Машины для выбора (здание считает технику; навык по убыванию); нет — выбора нет. */
   machines?: MachineOption[];
+  defaultNoWorkers?: boolean;
+  slots?: string[];
   input: DepositInput;
   errors?: DepositErrors;
 }
@@ -322,6 +343,7 @@ export function depositsView(
   dlcs?: readonly DlcId[],
   /** id типов из unused, у которых причина — цель «N зданий» (а не выбор другого здания). */
   byTarget: ReadonlySet<string> = new Set(),
+  choices: Record<string, MachineChoice> = {},
 ): DepositsView {
   const t = dicts[lang];
   const labels = buildingLabels(data, lang);
@@ -330,6 +352,7 @@ export function depositsView(
     const l = labels[id] ?? { name: id, title: id };
     const r = unused[id];
     const machines = machineOptions(data, b, lang);
+    const base = resolveMachines(data, id, choices[id]);
     return {
       id, name: l.short, workers: formatInt(outputWorkers(b), lang), ...(professorsOf(b) > 0 ? { professors: formatInt(professorsOf(b), lang) } : {}), title: l.title, ...(l.dlc ? { dlc: l.dlc } : {}), ...(l.horse ? { horse: true } : {}), ...(b.icon ? { icon: b.icon } : {}),
       inChain,
@@ -337,7 +360,7 @@ export function depositsView(
       ...(r !== undefined ? { unused: fill(byTarget.has(id) ? t.depositsUnusedTarget : t.depositsUnused, { resource: resourceName(data, r, lang) }) } : {}),
       ...(b.typeToken === "TYPE_MINE_WOOD" ? { forestry: t.depositsForestry } : {}),
       summary: depositSummary(input[id], general, lang, (m) => vehicleName(data, m, lang)),
-      ...(machines.length > 0 ? { machines } : {}),
+      ...(machines.length > 0 ? { machines, slots: base?.slots ?? [], defaultNoWorkers: base?.noWorkers ?? false } : {}),
       input: input[id] ?? { groups: [], rest: "" },
       ...(errors[id] ? { errors: errors[id] } : {}),
     };

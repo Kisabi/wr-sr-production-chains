@@ -102,6 +102,6 @@ export interface OutputOptions {
  */
 export function buildingOutput(data: GameData, b: Building, resource: string, opts: OutputOptions): number {
   const m = resolveMachines(data, b.id, opts.machines?.[b.id]);
-  const flowOpts = { year: opts.year, quality: restQuality(b, opts.quality, opts.deposits), machineSkill: groupMachine(data, b.id, m, opts.deposits?.[b.id]?.restMachine).skillTotal, noWorkers: m?.noWorkers ?? false, wellQuality: opts.wellQuality };
+  const flowOpts = { year: opts.year, quality: restQuality(b, opts.quality, opts.deposits), machineSkill: groupMachine(data, b.id, m, opts.deposits?.[b.id]?.restMachine).skillTotal, noWorkers: opts.deposits?.[b.id]?.restNoWorkers ?? m?.noWorkers ?? false, wellQuality: opts.wellQuality };
   return buildingFlows(b, flowOpts).outputs.get(resource) ?? 0;
 }

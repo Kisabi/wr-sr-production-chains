@@ -74,7 +74,7 @@ describe("fitLabel: метки и строки", () => {
     expect(wide.lines).toHaveLength(1);
     expect(wide.lines[0]!.badges).toEqual(src.badges);
     expect(wide.truncated).toBe(false);
-    const narrow = fitLabel(src, textWidth("Завод", 12) + 2);
+    const narrow = fitLabel(src, textWidth("Завод", 13) + 2);
     expect(narrow.lines[0]!.text).toBe("Завод");
     expect(narrow.lines[0]!.badges).toBeUndefined();
     expect(narrow.truncated).toBe(true);
@@ -83,7 +83,7 @@ describe("fitLabel: метки и строки", () => {
   it("мелкая строка «вид · значение» не помещается — только значение", () => {
     const src = { name: "Нефть", sub: "сырьё · 34,20 т/день", subShort: "34,20 т/день" };
     expect(fitLabel(src, 200).lines.map((l) => l.text)).toEqual(["Нефть", "сырьё · 34,20 т/день"]);
-    const l = fitLabel(src, textWidth("34,20 т/день", 11) + 1);
+    const l = fitLabel(src, textWidth("34,20 т/день", 12) + 1);
     expect(l.lines.map((x) => x.text)).toEqual(["Нефть", "34,20 т/день"]);
     expect(l.truncated).toBe(true);
     expect(l.nameTruncated).toBe(false);

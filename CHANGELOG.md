@@ -2,6 +2,36 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Русская версия — [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 2.6.0 — 2026-12-23 — Calculator interface
+
+- Mine cards have stronger contrast. Utilities now shows sewage and hazardous waste icons, processing staff waste in a tooltip, and a separate landfill forecast.
+
+- Pick the incinerator and landfill directly in their cards. The incinerator shows how much of its input comes from processing staff. The landfill shows ash inflow and time to fill.
+
+- The vehicle picker shows two columns of models and adds a Workshop filter beside search. Click a production-line model to replace it or use its remove button.
+- The landfill forecast highlights the number for continuous operation beside the selected landfill icon. Key metrics have stronger labels in the summary cards. The chain tooltip explains power demand, with incinerator information on its own row. The waste processing route has a divider and left-aligned connectors. Well output captions sit closer to their values. The waste summary connects sorting and hazardous waste treatment with a plus sign and the following stages with arrows. Switch help uses info icons. The resource grid starts with raw materials and fills down each column, from the leftmost to the rightmost, in both languages. The resource picker shows names beside icons, keeps search visible, highlights selection, hover and keyboard focus, and adjusts its grid to the window and resource count. Dropdowns gently reveal partially visible items on hover. The Add mine button is smaller and badges share the same alignment.
+
+- Quarry slots take less space in the deposit editor. Lists omit missing image placeholders. Power station cards show fuel consumption, and waste processing cards show load, throughput and spare capacity.
+
+- Quarry staffing can follow Settings or be set independently for each deposit group and the remaining mines. Well and water treatment cards sit side by side when space permits. Utility cards retain decimal precision for large values.
+
+- Each deposit group and the remaining quarries can now use different excavators in each slot. Electricity, water and sewage requirements now use building cards in Utilities.
+
+- Mine deposits are editable directly in a two-column grid that switches to one column on narrow screens. Mines outside the chain are grouped separately. Adding a mine focuses its count field.
+
+- Waste processing requirements now appear as building cards in Utilities. Hover over the flow to see utilization, total throughput and spare capacity.
+
+- Smoother dropdown scrolling and diagram highlighting. Table values of 5,000 or more are rounded to whole numbers, with full values in tooltips. The detailed building table has a separate sewage icon. Workers and workdays share one icon.
+
+- Wide screens have more room for names. Table headings and diagram labels are larger. Hover to highlight immediate connections or hide surplus on the production diagram without changing the calculation.
+- Power cards now include a capacity usage indicator below them. Sewage treatment and waste processing buildings show chemical use in matching tooltips. The resource legend explains the demand marker. Waste rows use the square-root scale to keep small flows visible. Percentages show each row’s share of the total.
+
+- Year, default deposit quality and individual mine settings now appear above the targets. Click an arrow to adjust a value by one or hold it down for progressively faster changes.
+- On desktop, the highlighted buttons for adding resources and vehicles share a row equally and stay above the targets as you scroll. The resource button opens a search. A target appears only after you choose a resource, with its quantity ready for editing.
+- Individual mine deposits now open in a separate dialog with live updates. The year and default deposit quality remain in the panel.
+- Choose a vehicle category to sort by numeric skills using the menu or quick buttons. Tooltips show truncated category names in full and explain why other tabs are unavailable for the selected factory. Quick sort buttons show the sort direction and keep their width.
+- Long flows in the diagram now bend around intermediate nodes. The diagram adjusts the order of neighboring nodes to reduce crossings.
+
 ## 2.5.1 — 2026-12-21 — Saved chains and performance
 
 ### Changed

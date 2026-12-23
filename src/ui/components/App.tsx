@@ -23,7 +23,7 @@ import { findModel, vehicleRows, vehicleWarnings } from "../vehicleRows";
 import { vehicleOutputs, vehicleShows } from "../vehicleOutput";
 import { useVehicleCatalog } from "../useVehicleCatalog";
 import { catLabel, DEFAULT_SORT, DEFAULT_SORT_DIR, type PickerSort, type SortDir } from "../vehiclePicker";
-import { RESOURCE_GROUPS, resourceGroups, type ResourceGroup } from "../resourceGroups";
+import { pickerGroups } from "../resourceGroups";
 import {
   emptySettings,
   loadSettings,
@@ -114,19 +114,12 @@ function parseField(raw: string, ok: (v: number) => boolean): number | null {
   return Number.isFinite(v) && ok(v) ? v : null;
 }
 
-const GROUP_TITLE: Record<ResourceGroup, "groupRaw" | "groupIntermediate" | "groupProduct"> = {
-  raw: "groupRaw",
-  intermediate: "groupIntermediate",
-  product: "groupProduct",
-};
-
 /** Группы сетки ресурсов; внутри группы — по названию на текущем языке. */
 function groupViews(d: GameData, lang: Lang, t: Dict): ResourceGroupView[] {
-  const g = resourceGroups(d);
-  return RESOURCE_GROUPS.map((key) => ({
+  return pickerGroups(d).map(({ key, ids }) => ({
     key,
-    title: t[GROUP_TITLE[key]],
-    options: g[key]
+    title: t[key],
+    options: ids
       .map((id) => ({ id, name: resourceName(d, id, lang), icon: d.resources[id]?.icon }))
       .sort((a, b) => a.name.localeCompare(b.name, lang)),
   })).filter((v) => v.options.length > 0);
@@ -481,8 +474,9 @@ export function App({ saved }: { saved: Saved }) {
     setVehTargets(merged);
     return merged.includes(row) ? row.key : (merged.find((v) => v.model === model)?.key ?? null);
   };
-  const onAddTarget = (): number | null => {
-    const tg = newTarget(targets.map((x) => ({ ...x, resource: resourceOf(x) })), allResources.map((o) => o.id));
+  const onAddTarget = (resource: string): number | null => {
+    if (!known(resource) || targets.some((target) => resourceOf(target) === resource)) return null;
+    const tg = newTarget(targets, [resource]);
     if (!tg) return null;
     const row = withKey(tg);
     setTargets((ts) => [...ts, row]);
@@ -752,8 +746,8 @@ export function App({ saved }: { saved: Saved }) {
   const depositPick = (id: string) =>
     data ? { side: pickSide(data, id, undefined, flow, lang), ...(flow ? { card: buildingCard(data, id, undefined, flow, lang, labels ?? undefined) } : {}) } : {};
   const depositsBlock = useMemo(
-    () => (data ? depositsView(data, depositsInput, depositChain.chainIds, inputs.quality, dep.errors, depositChain.unused, lang, settings.dlcs, depositChain.byTarget) : null),
-    [data, depositsInput, depositChain, inputs.quality, dep, lang, settings.dlcs],
+    () => (data ? depositsView(data, depositsInput, depositChain.chainIds, inputs.quality, dep.errors, depositChain.unused, lang, settings.dlcs, depositChain.byTarget, settings.machines) : null),
+    [data, depositsInput, depositChain, inputs.quality, dep, lang, settings.dlcs, settings.machines],
   );
 
   // Вкладка «Схема»: панель свёрнута в полосу, результаты — на всю ширину окна (M6.3); на «Таблице» — как раньше.

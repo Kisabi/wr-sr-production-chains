@@ -1,6 +1,6 @@
 // Карточка при наведении мышью, фокусе с клавиатуры или нажатии на сенсорном экране.
 // Рендерится в body (portal), position: fixed рядом с элементом, но не поверх него — курсор не перекрывается.
-import type { ComponentChildren, RefObject } from "preact";
+import type { ComponentChildren, JSX, RefObject } from "preact";
 import { createPortal } from "preact/compat";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 
@@ -186,5 +186,33 @@ export function InfoTip({ text, label }: { text: string | string[]; label: strin
     <Tip class="info-tip" text={lines} label={`${label}. ${lines.join(" ")}`}>
       <span aria-hidden="true">i</span>
     </Tip>
+  );
+}
+
+/** Подсказка на самой кнопке без дополнительной остановки Tab. */
+export function HintButton({ hint, clippedLabel, ...props }: JSX.IntrinsicElements["button"] & {
+  hint: string;
+  clippedLabel?: string;
+}) {
+  const { trigger, card } = useHoverCard(() => <p class="hcard-line">{hint}</p>, false);
+  function needed(button: HTMLButtonElement) {
+    if (!hint) return false;
+    if (!clippedLabel) return true;
+    const label = button.querySelector<HTMLElement>(clippedLabel);
+    return label && label.scrollWidth > label.clientWidth;
+  }
+  return (
+    <>
+      <button
+        {...props}
+        ref={trigger.ref as RefObject<HTMLButtonElement>}
+        aria-describedby={trigger["aria-describedby"]}
+        onPointerEnter={(e) => { if (needed(e.currentTarget)) trigger.onPointerEnter(e); }}
+        onPointerLeave={trigger.onPointerLeave}
+        onFocus={(e) => { if (needed(e.currentTarget)) trigger.onFocus(); }}
+        onBlur={trigger.onBlur}
+      />
+      {card}
+    </>
   );
 }

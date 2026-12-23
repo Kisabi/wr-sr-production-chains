@@ -27,3 +27,24 @@ export function resourceGroups(data: GameData): Record<ResourceGroup, string[]> 
   }
   return out;
 }
+
+// Только выбор цели. Группы потоков Sankey по-прежнему зависят от рецептов.
+const topics = {
+  groupExtraction: ["rawbauxite", "rawcoal", "rawgravel", "rawiron", "oil", "wood", "water", "drinking_water"],
+  groupConstruction: ["gravel", "cement", "asphalt", "concrete", "prefabpanels", "boards", "bricks", "bitumen"],
+  groupIndustry: ["iron", "steel", "bauxite", "alumina", "aluminium", "mcomponents", "ecomponents", "service_material"],
+  groupEnergy: ["coal", "chemicals", "fuel", "plastics", "explosives", "kerosene", "lox", "n2o4", "udmh", "heat", "eletric"],
+  groupFarming: ["plants", "livestock", "meat", "food", "fertiliser", "fertiliser_liquid"],
+  groupConsumer: ["alcohol", "fabric", "clothes", "eletronics"],
+  groupNuclear: ["uranium", "yellowcake", "uf6", "nuclearfuel", "nuclearfuelburned"],
+};
+
+export function pickerGroups(data: GameData) {
+  const available = new Set(Object.values(resourceGroups(data)).flat());
+  const groups: { key: keyof typeof topics | "groupOther"; ids: string[] }[] = [];
+  for (const key of Object.keys(topics) as (keyof typeof topics)[]) {
+    groups.push({ key, ids: topics[key].filter(id => available.delete(id)) });
+  }
+  groups.push({ key: "groupOther", ids: [...available] });
+  return groups.filter(g => g.ids.length);
+}

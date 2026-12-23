@@ -1,5 +1,5 @@
 // Вкладка «Утилизация» (этап 2.4.0, шаг 3б): схема пути мусора (модель, колонки, баланс лент), узел свалки (три числа),
-// выбор печи и свалки (Select, без <select>), «Нужды переработки» в стиле таблицы, ссылки между вкладками, тексты.
+// выбор печи и свалки (Select, без <select>), карточки «Нужды переработки», ссылки между вкладками, тексты.
 import { readFileSync } from "node:fs";
 import { render } from "preact-render-to-string";
 import { describe, expect, it } from "vitest";
@@ -7,7 +7,7 @@ import { calculateChain, dumpFill, type ChainInput, type GameData, type WasteCom
 import { dicts } from "../src/i18n";
 import { howGroups, WasteTab } from "../src/ui/components/Results";
 import { fitLabel } from "../src/ui/components/Scheme";
-import { DisposalTab, dumpNodeLines, WastePathOptions } from "../src/ui/components/WastePath";
+import { WasteNeedsBlock, DisposalTab, dumpNodeLines } from "../src/ui/components/WastePath";
 import { schemeColumns } from "../src/ui/sankey";
 import { layoutSankey } from "../src/ui/sankeyLayout";
 import { TABS } from "../src/ui/storage";
@@ -158,6 +158,7 @@ describe("узел свалки: три числа", () => {
     const r = calc(steel());
     const dumpB = data.wasteInfra!.find((b) => b.id === "vanilla:waste_storage_basic_big")!;
     const p = { ...r.wastePath!, dump: dumpFill(dumpB, 13.12) };
+    expect(wastePathView({ ...p, dump: dumpFill(dumpB, 2979.99) }, data, "ru").dump!.days).toBe(ru.wasteDumpUnderDay);
     const d = wastePathView(p, data, "ru").dump!;
     expect(d).toMatchObject({ name: "Средняя свалка", capacity: "220 т", loss: "0,27 т/день", inflow: "13,12 т/день", days: "Одна заполнится за 17 дн.", perYear: "В год ≈ 22 свалки", toNotFill: "Чтобы не заполнялись: 49" });
     expect(d.enough).toBeUndefined();
@@ -209,8 +210,17 @@ describe("вкладки «Мусор» и «Коммуникации»", () => 
     const vm = vmOf(chem());
     const html = render(<DisposalTab t={ru} lang="ru" data={data} path={vm.wastePath} scheme={vm.wasteScheme} options={DEFAULT_WASTE_OPTIONS} onOptions={noop} onByBuildings={noop} initialSize={SIZE} />);
     expect(html).not.toContain("<select");
+    const cards = html.match(/<article[\s\S]*?<\/article>/g) ?? [];
+    const stove = cards.find(c => c.includes(ru.wasteNeedsWorkersWasteNote));
+    expect(stove).toContain("info-tip");
+    expect(stove).not.toContain("processing-included");
+    expect(cards.some(c => c.includes(data.resources.waste_toxic!.icon!))).toBe(true);
+    expect(stove).toContain(ru.wasteIncineratorLabel + ":");
+    const dump = cards.find(c => c.includes("dump-card"));
+    expect(dump).toContain(ru.wasteDumpLabel + ":");
+    expect(dump).toContain(vm.wastePath!.dump!.inflow);
     expect(html.indexOf("waste-options")).toBeLessThan(html.indexOf("waste-needs"));
-    // Шаг 6г: схема — в конце, под таблицей нужд.
+    // Шаг 6г: схема — в конце, под карточками нужд.
     expect(html.indexOf("waste-needs")).toBeLessThan(html.indexOf("waste-scheme"));
     expect(html.split(ru.wasteByBuildings).length - 1).toBe(2);
     expect(html).toMatch(/<g[^>]*class="scheme-action"/);
@@ -282,7 +292,8 @@ describe("выбор печи и свалки", () => {
     expect(es.card.name).toBe("Малый мусоросжигательный завод");
     expect(es.workers).toBe("10");
     for (const d of o.dumps) expect([d.workers, d.card.workers]).toEqual([undefined, undefined]);
-    const html = render(<WastePathOptions t={ru} path={vmOf(steel({ incinerator: "dlc3:incinerator" })).wastePath!} options={{ ...DEFAULT_WASTE_OPTIONS, incinerator: "dlc3:incinerator" }} onOptions={noop} />);
+    const vm = vmOf(steel({ incinerator: "dlc3:incinerator" }));
+    const html = render(<DisposalTab t={ru} lang="ru" data={data} path={vm.wastePath} scheme={vm.wasteScheme} options={{ ...DEFAULT_WASTE_OPTIONS, incinerator: "dlc3:incinerator" }} onOptions={noop} />);
     expect(html).toContain(">ES<");
     expect(html).not.toContain("раб.)");
   });
@@ -300,7 +311,7 @@ describe("выбор печи и свалки", () => {
 });
 
 describe("нужды переработки", () => {
-  it("по зданиям с иконками: число, поток и загрузка, работники, МВт; химикаты и мусор работников — строками", () => {
+  it("по зданиям с иконками: число, поток и загрузка, работники, МВт; химикаты у потребителя и отдельная строка для мусора работников", () => {
     const n = vmOf(chem()).wastePath!.needs;
     expect(n.rows.map((r) => [r.name, r.count])).toEqual([
       ["Мусоросортировочный завод", "1"],
@@ -315,10 +326,25 @@ describe("нужды переработки", () => {
     expect([s.flow, s.load]).toEqual(["11,97", "23,9 %"]);
     const vm = vmOf(chem());
     const html = render(<DisposalTab t={ru} lang="ru" data={data} path={vm.wastePath} scheme={vm.wasteScheme} initialSize={SIZE} />);
-    expect(html).toContain("dt buildings brief waste-needs-table");
+    expect(html).not.toContain("waste-needs-table");
+    expect(html.match(/class="card processing-card"/g)).toHaveLength(3);
+    expect(html).toContain('class="processing-total"');
+    expect(html).toContain('<dl class="processing-capacity">');
+    expect(html).toContain('<dt>' + ru.wasteSpare + '</dt>');
+    expect([s.capacity, s.spare]).toEqual(["50,00", "38,03"]);
+    const path = vm.wastePath!;
+    const one = render(<WasteNeedsBlock t={ru} path={{ ...path, needs: { ...n, rows: [n.rows[0]!] } }} />);
+    expect(one).toContain("processing-card");
+    expect(one).not.toContain("processing-total");
     expect(html).toContain(ru.wasteNeedsNote);
-    expect(html).toContain(ru.wasteNeedsWorkersWasteNote);
-    expect(html).toContain(ru.wasteNeedsChemicalsNote);
+    expect(html).not.toContain('class="col-load"');
+    const furnace = html.split("</article>").find(part => part.includes(ru.wasteNeedsWorkersWasteNote));
+    expect(furnace).toContain(ru.wasteIncluded);
+    expect(furnace).toContain("processing-flow");
+    expect(html).toContain("dump-card");
+    const consumer = html.split("<article").find(row => row.includes(ru.wasteNeedsChemicalsNote));
+    expect(consumer).toContain("badge-warn");
+    expect(consumer).toContain(vm.wastePath!.needs.rows.find(r => r.chemicals)!.name);
   });
 });
 

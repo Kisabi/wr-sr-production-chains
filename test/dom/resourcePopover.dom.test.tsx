@@ -36,11 +36,46 @@ describe("ResourcePopover в DOM", () => {
   it("слой — потомок <body>, а не панели; виден; фокус в поле поиска", async () => {
     await mount();
     const pop = document.getElementById("pop")!;
+    expect(pop.querySelector("label")).toBeNull();
+    expect(pop.querySelector("input")?.getAttribute("aria-label")).toBe(dicts.ru.inputResource);
     expect(pop.parentElement).toBe(document.body);
     expect(host!.contains(pop)).toBe(false);
     expect(pop.style.visibility).toBe("visible");
     expect(document.activeElement?.getAttribute("type")).toBe("search");
   });
+  it("при нехватке высоты уплотняет сетку и возвращает подписи при расширении", async () => {
+    await mount();
+    const pop = document.getElementById("pop")!;
+    let available = 400;
+    Object.defineProperties(pop, {
+      clientHeight: { get: () => available },
+      scrollHeight: { get: () => pop.dataset.density === "icons" ? 140 : pop.dataset.density === "compact" ? 380 : 480 },
+    });
+    const resize = () => window.dispatchEvent(new Event("resize"));
+    resize();
+    expect(pop.dataset.density).toBe("compact");
+    available = 300;
+    resize();
+    expect(pop.dataset.density).toBe("icons");
+    expect(pop.querySelectorAll(".rpick-item")).toHaveLength(2);
+    available = 500;
+    resize();
+    expect(pop.dataset.density).toBeUndefined();
+  });
+
+  it("повторяет замер после загрузки списка ресурсов", async () => {
+    const { anchor, mountPoint } = await mount();
+    const pop = document.getElementById("pop")!;
+    Object.defineProperties(pop, {
+      clientHeight: { get: () => 400 },
+      scrollHeight: { get: () => pop.dataset.density ? 380 : 480 },
+    });
+    const many = [{ ...groups[0]!, options: Array.from({ length: 41 }, (_, i) => ({ id: String(i), name: String(i) })) }];
+    await act(() => render(<ResourcePopover t={dicts.ru} id="pop" anchor={{ current: anchor }} groups={many} value="steel" onPick={vi.fn()} onClose={vi.fn()} />, mountPoint));
+    expect(pop.dataset.density).toBe("compact");
+    expect(pop.querySelectorAll(".rpick-item")).toHaveLength(41);
+  });
+
   it("Esc закрывает с возвратом фокуса на кнопку (onClose(true))", async () => {
     const { onClose } = await mount();
     await act(() => { press(document.activeElement!, "Escape"); });

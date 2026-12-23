@@ -93,6 +93,15 @@ describe("снимок", () => {
     expect(f.ok && f.value[0]).toEqual(s);
   });
 
+  it("слоты залежей и остальных шахт сохраняют порядок и пустые места", () => {
+    const a = "vanilla:service_exvacator_e10011";
+    const b = "vanilla:service_caterpilar_big";
+    const deposits = { "vanilla:bauxite_mine": { groups: [{ count: 1, quality: 60, machine: [b, "", a], noWorkers: false }], restNoWorkers: true, restMachine: ["", a, ""] } };
+    const p = parseSnapshot(roundTrip(makeSnapshot(state({ deposits }), "Карьеры", ctx())), ctx());
+    expect(p.ok && p.value.state.deposits).toEqual(deposits);
+    expect(p.ok && p.warnings).toEqual([]);
+  });
+
   it("S-51: машина группы залежей переживает круг; снимок без поля читается молча, version остаётся 3", () => {
     const deposits = { "vanilla:bauxite_mine": { groups: [{ count: 2, quality: 80, machine: "vanilla:service_caterpilar_big" }, { count: 1, quality: 40 }], rest: 60, restMachine: "vanilla:service_exvacator_e10011" } };
     const s = makeSnapshot(state({ deposits }), "Бокситы", ctx());
