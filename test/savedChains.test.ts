@@ -74,7 +74,7 @@ const roundTrip = (s: ChainSnapshot) => JSON.parse(JSON.stringify(s)) as unknown
 describe("снимок", () => {
   it("поля снимка: format, version, id, имя, даты ISO, dataBuild из data.json, requiredMods, state", () => {
     const s = makeSnapshot(state(), "  Сталь  ", ctx());
-    expect(s).toMatchObject({ format: CHAIN_FORMAT, version: 3, name: "Сталь", createdAt: NOW.toISOString(), updatedAt: NOW.toISOString(), dataBuild: data.gameBuild });
+    expect(s).toMatchObject({ format: CHAIN_FORMAT, version: 4, name: "Сталь", createdAt: NOW.toISOString(), updatedAt: NOW.toISOString(), dataBuild: data.gameBuild });
     expect(s.requiredMods).toEqual(["999"]);
     expect(makeSnapshot(state(), "x", { now: NOW, newId: () => "a" })).not.toHaveProperty("dataBuild");
   });
@@ -102,10 +102,10 @@ describe("снимок", () => {
     expect(p.ok && p.warnings).toEqual([]);
   });
 
-  it("S-51: машина группы залежей переживает круг; снимок без поля читается молча, version остаётся 3", () => {
+  it("S-51: машина группы залежей переживает круг; снимок без поля читается молча, version 4", () => {
     const deposits = { "vanilla:bauxite_mine": { groups: [{ count: 2, quality: 80, machine: "vanilla:service_caterpilar_big" }, { count: 1, quality: 40 }], rest: 60, restMachine: "vanilla:service_exvacator_e10011" } };
     const s = makeSnapshot(state({ deposits }), "Бокситы", ctx());
-    expect(s.version).toBe(3);
+    expect(s.version).toBe(4);
     const p = parseSnapshot(roundTrip(s), ctx());
     expect(p.ok && p.value.state.deposits).toEqual(deposits);
     expect(p.ok && p.warnings).toEqual([]);
@@ -132,15 +132,15 @@ describe("requiredMods", () => {
 });
 
 describe("разбор: отказы", () => {
-  it("version 4 — отказ с понятным текстом", () => {
-    const s = { ...(roundTrip(makeSnapshot(state(), "x", ctx())) as object), version: 4 };
+  it("version 5 — отказ с понятным текстом", () => {
+    const s = { ...(roundTrip(makeSnapshot(state(), "x", ctx())) as object), version: 5 };
     const p = parseSnapshot(s, ctx());
-    expect(p).toEqual({ ok: false, error: { kind: "version", version: 4 } });
+    expect(p).toEqual({ ok: false, error: { kind: "version", version: 5 } });
     const f = parseImportText(JSON.stringify(s), data, ctx());
     expect(f.ok).toBe(false);
-    if (!f.ok) expect(parseErrorText(f.error, "ru")).toContain("3");
-    const b = parseImportText(JSON.stringify({ format: BUNDLE_FORMAT, version: 4, chains: [] }), data, ctx());
-    expect(b).toEqual({ ok: false, error: { kind: "version", version: 4 } });
+    if (!f.ok) expect(parseErrorText(f.error, "ru")).toContain("4");
+    const b = parseImportText(JSON.stringify({ format: BUNDLE_FORMAT, version: 5, chains: [] }), data, ctx());
+    expect(b).toEqual({ ok: false, error: { kind: "version", version: 5 } });
   });
 
   it("файл не того формата — отказ с текстом; не JSON — отказ", () => {
@@ -307,11 +307,30 @@ describe("действия", () => {
     expect(removeChain(chains, snapshot.id)).toEqual([]);
   });
 
-  it("имя по умолчанию — названия целей через «, », до 40 символов", () => {
+  it("имя по умолчанию — две цели и число остальных, до 40 символов", () => {
     expect(defaultChainName(data, [{ resource: "steel" }, { resource: "ecomponents" }], "ru")).toBe("Сталь, Электродетали");
     const long = defaultChainName(data, ["steel", "ecomponents", "eletronics", "plastics", "chemicals"].map((resource) => ({ resource })), "ru");
     expect(long.length).toBeLessThanOrEqual(40);
-    expect(long.endsWith("…")).toBe(true);
+    expect(long).toBe("Сталь, Электродетали +3");
+    expect(defaultChainName(data, [], "ru", ["А".repeat(60), "Б".repeat(55), "В"])).toMatch(/^А+…, Б+… \+1$/);
+  });
+
+  it("имя одной цели учитывает режим и единицы", () => {
+    const steel = { resource: "steel", targetMode: "perDay" as const, perDay: "45,5" };
+    expect(defaultChainName(data, [steel], "ru")).toBe("Сталь — 45,5 т/сут.");
+    expect(defaultChainName(data, [steel], "en")).toBe("Steel — 45.5 t/day");
+    expect(defaultChainName(data, [{ ...steel, perDay: "1.125" }], "ru")).toBe("Сталь — 1,125 т/сут.");
+    expect(defaultChainName(data, [{ ...steel, perDay: "1e90" }], "ru").length).toBeLessThanOrEqual(40);
+    expect(defaultChainName(data, [{ ...steel, resource: "water" }], "ru")).toBe("Вода — 45,5 м³/сут.");
+    expect(defaultChainName(data, [{ ...steel, perDay: "" }], "ru")).toBe("Сталь");
+    const buildings = { resource: "steel", targetMode: "buildings" as const, buildings: "2" };
+    expect(defaultChainName(data, [buildings], "ru")).toBe("Сталь — 2 завода");
+    expect(defaultChainName(data, [{ ...buildings, resource: "oil" }], "ru")).toBe("Нефть — 2 здания");
+    const model = { model: "test", period: "month" as const, amount: "3" };
+    expect(defaultChainName(data, [], "ru", ["Ф-125П"], [model])).toBe("Ф-125П — 3 шт/мес");
+    const name = defaultChainName(data, [], "ru", ["А".repeat(80)], [{ ...model, period: "year" }]);
+    expect(name.length).toBe(40);
+    expect(name.endsWith("… — 3 шт/год")).toBe(true);
   });
 
   it("импорт: совпал id — новый id; совпало имя — «Имя (2)», «Имя (3)»", () => {
@@ -413,14 +432,14 @@ describe("экспорт", () => {
     expect(bundleFileName(new Date(2026, 11, 5, 23, 59))).toBe("wrsr-chains-2026-12-05.json");
   });
 
-  it.each([1, 2, 3])("S-127: импорт снимка и пакета версии %i, повторная запись в версии 3", version => {
+  it.each([1, 2, 3])("S-127: импорт снимка и пакета версии %i, повторная запись в версии 4", version => {
     const snapshot = { ...makeSnapshot(state(), "A", ctx()), version };
     for (const payload of [snapshot, { format: BUNDLE_FORMAT, version, chains: [snapshot] }]) {
       const parsed = parseImportText(JSON.stringify(payload), data, ctx());
       if (!parsed.ok) throw new Error(parsed.error.kind);
       expect(parsed.value).toHaveLength(1);
-      expect(JSON.parse(exportChainText(parsed.value[0]!)).version).toBe(3);
-      expect(JSON.parse(exportBundleText(parsed.value)).version).toBe(3);
+      expect(JSON.parse(exportChainText(parsed.value[0]!)).version).toBe(4);
+      expect(JSON.parse(exportBundleText(parsed.value)).version).toBe(4);
     }
   });
 
@@ -429,7 +448,7 @@ describe("экспорт", () => {
     const b = makeSnapshot(state({ year: "2000" }), "B", ctx());
     expect(JSON.parse(exportChainText(a))).toEqual(roundTrip(a));
     const bundle = JSON.parse(exportBundleText([a, b])) as { format: string; version: number; chains: unknown[] };
-    expect(bundle).toMatchObject({ format: BUNDLE_FORMAT, version: 3 });
+    expect(bundle).toMatchObject({ format: BUNDLE_FORMAT, version: 4 });
     expect(bundle.chains).toHaveLength(2);
     const f = parseImportText(exportBundleText([a, b]), data, ctx());
     expect(f.ok && f.value).toEqual([a, b]);
@@ -481,9 +500,9 @@ describe("цели-техника в снимке", () => {
     expect(s.state.vehicleTargets).toEqual([veh(F125, "2", "buildings")]);
   });
 
-  it("снимок пишет vehicleTargets той же формы, что targets.v2.vehicles (лишние поля строк отбрасываются); версия формата — 3", () => {
+  it("снимок пишет vehicleTargets той же формы, что targets.v2.vehicles (лишние поля строк отбрасываются); версия формата — 4", () => {
     const s = makeSnapshot(withVeh([{ ...veh(F125), key: 7 } as VehicleTargetInput]), "A", ctx());
-    expect(s.version).toBe(3);
+    expect(s.version).toBe(4);
     expect(s.state.vehicleTargets).toEqual([veh(F125)]);
     expect(JSON.parse(applySnapshot({}, s).targetsV2)).toMatchObject({ vehicles: [veh(F125)] });
   });
@@ -587,9 +606,9 @@ describe("цели-техника в снимке", () => {
   });
 
   it("имя по умолчанию: названия целей-ресурсов, затем моделей, через «, »; только техника — модели", () => {
-    expect(defaultChainName(data, [{ resource: "steel" }], "ru", ["Ф-125П", "Т-813"])).toBe("Сталь, Ф-125П, Т-813");
+    expect(defaultChainName(data, [{ resource: "steel" }], "ru", ["Ф-125П", "Т-813"])).toBe("Сталь, Ф-125П +1");
     expect(defaultChainName(data, [], "ru", ["Ф-125П"])).toBe("Ф-125П");
-    expect(defaultChainName(data, [{ resource: "steel" }, { resource: "ecomponents" }], "ru", ["Ф-125П", "Т-813 6х6 (бортовой)"])).toBe("Сталь, Электродетали, Ф-125П, Т-813 6х6…");
+    expect(defaultChainName(data, [{ resource: "steel" }, { resource: "ecomponents" }], "ru", ["Ф-125П", "Т-813 6х6 (бортовой)"])).toBe("Сталь, Электродетали +2");
   });
 });
 
@@ -621,12 +640,12 @@ describe("путь переработки мусора в снимке (форм
     return s;
   };
 
-  it("миграция: снимок формата 1 без wastePath — значения по умолчанию, без предупреждений; после сохранения — версия 3", () => {
+  it("миграция: снимок формата 1 без wastePath — значения по умолчанию, без предупреждений; после сохранения — версия 4", () => {
     const p = parseSnapshot(v1Snapshot(), ctx());
     expect(p.ok).toBe(true);
     if (!p.ok) return;
     expect(p.warnings).toEqual([]);
-    expect(p.value.version).toBe(3);
+    expect(p.value.version).toBe(4);
     expect(p.value.state.wastePath).toEqual({ incinerator: "vanilla:incinerator_big", dump: "vanilla:waste_storage_basic_big", primarySorting: false, primarySortingBio: false });
     // Старое сохранение не выглядит изменённым: путь по умолчанию совпадает с текущим по умолчанию.
     expect(isChainModified(p.value.state, state())).toBe(false);
@@ -679,7 +698,7 @@ describe("здания сводки «Что подключить» в сним�
     expect(p.ok).toBe(true);
     if (!p.ok) return;
     expect(p.warnings).toEqual([]);
-    expect(p.value.version).toBe(3);
+    expect(p.value.version).toBe(4);
     expect(p.value.state.utilities).toEqual(DEF);
     expect(isChainModified(p.value.state, state())).toBe(false);
     expect(parseSavedChains(JSON.stringify({ chains: [v2Snapshot()] }), ctx()).unreadable).toBe(false);

@@ -288,7 +288,9 @@ if (vm.skippedChemicals) console.log(`! ${vm.skippedChemicals.label}\n`);
 
 console.log(`${t.buildingsTitle}`);
 console.log(
-  table([t.colBuilding, t.colCount, t.colWorkers, t.colDrinking, t.colTechnical, t.colProcessMW, t.colTotalMW, t.colTotalMWh], [...vm.buildings.map(bRow), bRow(vm.total)]),
+  table([t.colBuilding, t.colCount, t.colWorkers, t.colDrinking, t.colTechnical, t.colProcessMW, t.colTotalMW, t.colTotalMWh], [...vm.buildings.filter(r => !r.well && !r.treatment).map(bRow), bRow(vm.total)]),
+  ...(vm.buildings.some(r => r.well || r.treatment) ? [t.staffWater,
+    table([t.colBuilding, t.colCount, t.colWorkers, t.colDrinking, t.colTechnical, t.colProcessMW, t.colTotalMW, t.colTotalMWh], vm.buildings.filter(r => r.well || r.treatment).map(bRow))] : []),
 );
 if (vm.notCounted) console.log(`${fill(t.notCountedRow, { n: vm.notCounted.count })}: ${vm.notCounted.items.map((x) => `${x.name} [${x.id}] × ${x.count}`).join(", ")}`);
 console.log(`≥ — ${t.powerMinNote}`);

@@ -119,13 +119,13 @@ describe("режим по умолчанию у ресурса без произ
     expect(effectiveMode({ modes: {}, stats: {} }, "plants")).toBe("build");
   });
 
-  it("кнопка у зерна — «Импорт»; предупреждения «нет производителя» нет, в «Ресурсах» — справка «нет производителя в игре»", () => {
+  it("кнопка у зерна — «Импорт»; предупреждения «нет производителя» нет, в «Ресурсах» — пояснение об ограничении расчёта", () => {
     const html = render(<ModeButton t={ru} actions={base} resource="plants" name="Зерно" unit="т/день" labeled />);
     expect(html).toContain(`>${ru.modeImport}</span>`);
     const meat = calculateChain(data, { targets: [{ resource: "meat", perDay: 1 }], year: 1990, quality: 1, recipe: {}, imports: [] });
     const vm = toViewModel(meat, data, "ru");
     expect(vm.warningItems.some((w) => w.resource === "plants")).toBe(false);
-    expect(vm.resources.find((r) => r.resource === "plants")?.importReason).toBe("нет производителя в игре");
+    expect(vm.resources.find((r) => r.resource === "plants")?.importReason).toBe("Калькулятор пока не поддерживает производство этого ресурса.");
   });
 });
 

@@ -14,6 +14,7 @@ import { downloadText } from "./download";
 import {
   bundleFileName,
   chainFileName,
+  chainQuantity,
   defaultChainName,
   exportBundleText,
   exportChainText,
@@ -36,6 +37,7 @@ import {
   type ChainSnapshotState,
   type ChainWarning,
 } from "./savedChains";
+import { defaultTarget } from "./targets";
 
 type DialogAction = "list" | "saveAs" | "saveAndNew";
 
@@ -48,12 +50,14 @@ interface LibraryOptions {
   ensureVehicles: () => Promise<VehiclesFile | null>;
   initialId?: string;
   chainState: ChainSnapshotState;
+  availableStock?: ChainSnapshotState["fixedStock"];
+  setStock: (stock: ChainSnapshotState["fixedStock"]) => void;
   pruneRecipe?: (recipe: Record<string, string>) => Record<string, string>;
   applySnapshot: (state: ChainSnapshotState) => void;
 }
 
 export function useChainLibrary({
-  data, lang, mods, onToggleMod, vehicleCatalog, ensureVehicles, initialId, chainState, pruneRecipe, applySnapshot,
+  data, lang, mods, onToggleMod, vehicleCatalog, ensureVehicles, initialId, chainState, availableStock, setStock, pruneRecipe, applySnapshot,
 }: LibraryOptions) {
   const t = dicts[lang];
   // Сохранённые цепочки (v2, этап 2): список (wrsr-chains:saved.v1) пишется только по действию пользователя.
@@ -70,15 +74,19 @@ export function useChainLibrary({
   const chainSaveRef = useRef<HTMLButtonElement>(null);
   const railChainsRef = useRef<HTMLButtonElement>(null);
   // Каталог нужен и списку «Цепочки», если в сохранённых цепочках есть техника (названия и иконки моделей).
-  const listNeedsVehicles = chainsDialog !== null && savedChains.chains.some((c) => c.state.vehicleTargets.length > 0);
+  const listNeedsVehicles = savedChains.chains.some(c => (chainsDialog !== null || c.id === currentChainId) && c.state.vehicleTargets.length > 0);
   const currentChain = currentChainId !== undefined ? savedChains.chains.find((c) => c.id === currentChainId) : undefined;
-  // Без текущей цепочки состояние сравнивается с пустым («Новая цепочка»): точка «изменено» горит, только если есть что терять.
+  const empty = !chainState.targets.length && !chainState.vehicleTargets.length;
+  // И стартовый пример, и новый пустой черновик не требуют подтверждения без правок.
+  const baseline = currentChain?.state ?? (empty ? emptyChainState() : { ...emptyChainState(), targets: [defaultTarget()] });
   const chainModified = (pendingSaveId !== undefined && pendingSaveId === currentChain?.id)
-    || isChainModified(chainState, currentChain ? currentChain.state : emptyChainState(), pruneRecipe);
-  const chainSlotNow = chainSlot(currentChain, chainModified);
+    || isChainModified(chainState, baseline, pruneRecipe);
+
   /** Название модели на языке интерфейса; каталог не загружен или модели нет — id. */
   const vehNameIn = (catalog: VehiclesFile | null) => (id: string) => pickName(findModel(catalog, id), id, lang);
-  const chainDefaultName = defaultChainName(data, chainState.targets, lang, chainState.vehicleTargets.flatMap((v) => factoryModelsOf(v).map((m) => vehNameIn(vehicleCatalog)(m.model))));
+  const modelName = vehNameIn(vehicleCatalog);
+  const chainDefaultName = defaultChainName(data, chainState.targets, lang,
+    chainState.vehicleTargets.flatMap(v => factoryModelsOf(v).map(m => modelName(m.model))), chainState.vehicleTargets);
   // «Сохранено: …» для скринридера — до следующей правки.
   useEffect(() => {
     if (chainModified) setChainStatus("");
@@ -124,37 +132,43 @@ export function useChainLibrary({
     setChainMessages([]);
     setChainsDialog({ opener, action });
   };
-  /** «Новая цепочка»: состояние как при первом запуске; настройки, моды и сохранённые цепочки не трогаются. */
+  /** «Новая цепочка»: пустой черновик; настройки, моды и сохранённые цепочки не трогаются. */
   const resetChain = () => {
     applyChainState(emptyChainState());
     setChainStatus("");
   };
-  const onSaveAsChain = async (name: string) => {
+  const onSaveAsChain = async (name: string, freeze = false) => {
+    const fixedStock = freeze ? chainState.fixedStock ?? availableStock : undefined;
+    if (freeze && !fixedStock) return;
+    if (empty) return;
     const id = newChainId();
-    const ok = await persistChains(list => saveAsNew(list, chainState, name, { ...saveCtx(), newId: () => id }, t.chainUntitled).chains, id);
+    const ok = await persistChains(list => saveAsNew(list, { ...chainState, fixedStock }, name, { ...saveCtx(), newId: () => id }, t.chainUntitled).chains, id);
     if (ok && chainsDialog?.action === "saveAndNew") {
-      // «Сохранить и продолжить» у «Новой цепочки» без текущей: после сохранения — пустой лист.
+      // «Сохранить» у «Новой цепочки» без текущей: после сохранения — пустой лист.
       resetChain();
       setChainsDialog(null);
     } else {
+      setStock(fixedStock);
       setCurrentChainId(id);
       setChainMessages([ok ? { tone: "ok", text: fill(t.chainSaved, { name: ok.find(c => c.id === id)?.name || t.chainUntitled }) } : writeFailedMsg()]);
     }
   };
-  /** Перезапись текущей цепочки без вопроса: снимок меняется только явным действием («Обновить», «Сохранить и продолжить»). Возвращает, записано ли. */
+  /** Перезапись текущей цепочки без вопроса: снимок меняется только явным действием («Обновить», «Сохранить»). Возвращает, записано ли. */
   const overwriteCurrent = async () => {
-    if (!currentChain) return false;
+    if (!currentChain || empty) return false;
     const ok = await persistChains(list => overwriteChain(list, currentChain.id, chainState, saveCtx()), currentChain.id);
     setChainStatus(ok ? fill(t.chainSaved, { name: currentChain.name || t.chainUntitled }) : "");
     return !!ok;
   };
   /** «Обновить»; текущей цепочки нет («Сохранить») — открыть «Сохранить как…». */
   const onBarUpdate = () => {
+    if (empty) return;
     if (currentChain) overwriteCurrent();
     else openChains(chainSaveRef, "saveAs");
   };
-  /** «Сохранить и продолжить» у «Новой цепочки»: перезапись текущей и сброс; текущей нет — «Сохранить как…», сброс после сохранения. */
+  /** «Сохранить» у «Новой цепочки»: перезапись текущей и сброс; текущей нет — «Сохранить как…», сброс после сохранения. */
   const onSaveAndNew = async () => {
+    if (empty) return;
     if (!currentChain) {
       openChains(chainSaveRef, "saveAndNew");
     } else if (await overwriteCurrent()) {
@@ -167,7 +181,8 @@ export function useChainLibrary({
     let chains = savedChains.chains;
     const msgs: DialogMessage[] = [];
     if (saveFirst) {
-      // «Сохранить и продолжить» — перезаписывает текущую (подтверждение бывает только при текущей цепочке).
+      if (empty) return;
+      // Без текущей цепочки сохраняем отдельную запись.
       const saved = await persistChains(list => currentChain
         ? overwriteChain(list, currentChain.id, chainState, saveCtx())
         : saveAsNew(list, chainState, chainDefaultName, saveCtx(), t.chainUntitled).chains, currentChain?.id);
@@ -252,8 +267,14 @@ export function useChainLibrary({
     [data, savedChains, currentChain, chainModified, lang, vehicleCatalog],
   );
 
+  const savedRow = chainListRows.find(row => row.current);
+  const chainSlotNow = {
+    ...chainSlot(currentChain, chainModified),
+    targets: savedRow?.targets,
+    quantity: currentChain ? chainQuantity(data, currentChain.state.targets, currentChain.state.vehicleTargets, lang) : "",
+  };
   const dialog: ChainsDialogProps | null = chainsDialog && {
-    t, rows: chainListRows, currentId: currentChain?.id, modified: chainModified,
+    t, empty, frozen: !!chainState.fixedStock, canFreeze: !!availableStock, rows: chainListRows, currentId: currentChain?.id, modified: chainModified,
     unreadable: savedChains.unreadable,
     messages: libraryConflict ? [{ tone: "warn", text: t.chainsConflict }, ...chainMessages] : chainMessages,
     defaultName: chainDefaultName, initialFocus: chainsDialog.action === "list" ? undefined : "saveAs", returnFocusTo: chainsDialog.opener,
@@ -265,7 +286,7 @@ export function useChainLibrary({
     currentChainId, listNeedsVehicles, dialog,
     rail: { slot: chainSlotNow, onOpen: () => openChains(railChainsRef), openRef: railChainsRef },
     bar: {
-      slot: chainSlotNow, status: chainStatus, error: chainError ? t.chainsWriteFailed : libraryConflict ? t.chainsConflict : "",
+      empty, slot: chainSlotNow, status: chainStatus, error: chainError ? t.chainsWriteFailed : libraryConflict ? t.chainsConflict : "",
       onSaveAs: () => openChains(chainSaveRef, "saveAs"), onUpdate: onBarUpdate, onNew: resetChain, onSaveAndNew,
       onOpen: () => openChains(chainsBtnRef), openRef: chainsBtnRef, saveRef: chainSaveRef,
     },

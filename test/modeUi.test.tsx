@@ -101,7 +101,7 @@ describe("вкладка «Ресурсы»", () => {
   });
 
   it("«Импорт» с причиной; кнопка с подписью режима", () => {
-    expect(html).toContain("выбрано");
+    expect(html).toContain("Выбрано игроком");
     expect(html).toContain(`aria-label="${label("gravel", "Импорт")}"`);
     expect(html).toContain("mode-btn mode-btn-text on");
   });
@@ -109,7 +109,7 @@ describe("вкладка «Ресурсы»", () => {
   it("сырьё на входе — пометка в колонке «Производим» и сноска об электричестве", () => {
     const raw = vm.resources.filter((r) => r.rawInput);
     expect(raw.length).toBeGreaterThan(0);
-    expect(html).toContain("сырьё на входе");
+    expect(html).toContain("Сырьё извне");
     expect(html).toContain(ru.rawPowerNote);
   });
 

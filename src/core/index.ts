@@ -72,6 +72,8 @@ export { fCons, fProd } from "./yearFactors";
 export type { ConsumptionYearFactor, ProductionYearFactor } from "./yearFactors";
 export { buildingFlows, buildingOutput, clampQuality } from "./flows";
 export type { BuildingFlows, FlowOptions } from "./flows";
+export { emptyStaffing } from "./staffing";
+export type { Staffing, StaffGroup, StaffRun, StaffSection, StaffTotals, Headcount } from "./staffing";
 export { outputWorkers, professorsOf, staff, withoutStaff } from "./staff";
 export { buildingPower, BASE_MW_PER_WORKER, MWH_PER_MW_DAY, WATER_PER_WORKER_DAY } from "./power";
 export type { Accuracy, BuildingPower } from "./power";

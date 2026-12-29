@@ -30,8 +30,8 @@ export const WORKERS_SEWAGE_POLLUTION = 0.52;
 export const isWaterTreatment = (b: Building): boolean => b.kind === "waterTreatment";
 
 /** Вода работникам одного здания, м³/день: люди (workers + professors) × 0.02; у зданий с $WATERSEWAGE_DISABLE — 0. */
-export function workersWaterPerDay(b: Building): number {
-  return b.water?.disabled ? 0 : staff(b) * WATER_PER_WORKER_DAY;
+export function workersWaterPerDay(b: Building, people = staff(b)): number {
+  return b.water?.disabled ? 0 : people * WATER_PER_WORKER_DAY;
 }
 
 /** Нужна ли заводу доочистка технической воды при качестве скважин wellQuality (0–1). */
@@ -110,8 +110,8 @@ export const NO_SEWAGE: Sewage = { perDay: 0, pollutant: 0, knownPerDay: 0 };
  * Техническая вода не идёт в сточные воды у зданий с $WATER_NOT_PRODUCE_SEWAGE_FROM_PRODUCTION и у станции водоподготовки
  * (её вход проходной). Нет $PRODUCTION_SEWAGE_POLLUTION — объём считается, в среднюю загрязненность не входит.
  */
-export function sewageOf(b: Building, count: number, techWaterPerDay: number): Sewage {
-  const workers = count * workersWaterPerDay(b);
+export function sewageOf(b: Building, count: number, techWaterPerDay: number, people = count * staff(b)): Sewage {
+  const workers = workersWaterPerDay(b, people);
   const tech = isWaterTreatment(b) || b.water?.noSewageFromProduction ? 0 : techWaterPerDay;
   const pollution = b.water?.sewagePollution;
   const techKnown = pollution !== undefined ? tech : 0;

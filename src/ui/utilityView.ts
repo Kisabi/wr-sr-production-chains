@@ -118,7 +118,7 @@ export interface WaterSectionView {
   limit: string;
   count: string;
   needs: UtilityNeedsView | null;
-  /** Водоочистные станции цепочки (показываются здесь, не в таблице «Здания»); входят в итоги цепочки. */
+  /** Водоочистные станции водоснабжения без целевого производства. */
   treatment: TreatmentRowView[];
   /** Сколько воды очистить, м³/день: всего, работникам, производству (высокого качества); нет очистки — нет поля. */
   need?: { total: string; purify: string; dirty: string; noteWorkersProduction: string | null; treated: boolean };

@@ -1,3 +1,4 @@
+import { readFixedStock, type FixedStock } from "./fixedStock";
 import { isDepositMachine as isMachineId, type DepositMachine } from "../core";
 // Состояние интерфейса в localStorage. Любая ошибка доступа — работаем без запоминания.
 import type { MachineChoice } from "../core";
@@ -73,6 +74,7 @@ export interface Saved {
   deposits?: SavedDeposits;
   /** Текущая цепочка — id загруженного или последнего сохранённого снимка (wrsr-chains:saved.v1); нет — «Без названия». */
   currentChainId?: string;
+  fixedStock?: FixedStock;
   /** Карточка модели в окне выбора техники: расход «на штуку» / «в сутки» (нет поля → на штуку). */
   vehCostView?: VehicleCostView;
   /** Сортировка окна выбора техники: поле и направление (нет полей → по названию, по возрастанию). */
@@ -175,6 +177,7 @@ export function parseSaved(raw: string | null): Saved {
     utilitiesSection: isUtilitiesSection(o.utilitiesSection) ? o.utilitiesSection : undefined,
     machines,
     deposits: parseSavedDeposits(o.deposits),
+    fixedStock: readFixedStock(o.fixedStock),
     currentChainId: typeof o.currentChainId === "string" && o.currentChainId !== "" ? o.currentChainId : undefined,
     vehCostView: isVehicleCostView(o.vehCostView) ? o.vehCostView : undefined,
     vehSort: isPickerSort(o.vehSort) ? o.vehSort : undefined,

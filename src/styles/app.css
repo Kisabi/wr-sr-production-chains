@@ -7,6 +7,9 @@ a { color: var(--accent); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .muted { color: var(--text-muted); }
+.chain-start { padding: clamp(32px, 10vh, 112px) 16px; text-align: center; }
+.chain-start h2 { margin: 0 0 10px; font-size: clamp(22px, 3vw, 30px); }
+.chain-start p { margin: 0; font-size: 16px; }
 .error { color: var(--danger); font-weight: 600; }
 
 /* --- Шапка ------------------------------------------------------------- */
@@ -550,6 +553,8 @@ table.buildings.compact .dep-breakdown { padding-left: 0; }
 /* Строка текущей цепочки: под заголовком панели, вне свёртываемого тела. */
 .chain-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 16px 0; }
 .chain-label { display: inline-flex; align-items: center; gap: 6px; flex: 1 1 100%; min-width: 0; font-weight: 600; }
+.chain-saved-meta { display: flex; flex-wrap: wrap; flex: 1 1 100%; gap: 4px 8px; align-items: center; font-size: 12px; }
+.chain-label > .chain-icons { flex: none; align-items: center; font-size: 12px; }
 .chain-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 /* Четыре кнопки — две колонки одинаковой ширины и высоты (в панели 300 px: два ряда по две, без «рваного» края). */
 .chain-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; flex: 1 1 100%; min-width: 0; }
@@ -595,6 +600,8 @@ table.buildings.compact .dep-breakdown { padding-left: 0; }
 .chain-rename { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; }
 .chain-rename input { flex: 1 1 160px; min-width: 0; }
 .chains-saveas { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+.stock-notice { padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; margin-bottom: 10px; }
+.stock-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .chains-saveas-row { display: flex; gap: 6px; }
 .chains-saveas-row input { flex: 1; min-width: 0; }
 .chains-foot { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -657,7 +664,21 @@ table.buildings.compact .dep-breakdown { padding-left: 0; }
 .card { padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow);
   white-space: nowrap; min-width: 0; text-align: center; }
 .card-main { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
-.card-main.hc-trigger { cursor: help; }
+.staff-card { color: var(--text); font: inherit; cursor: pointer; white-space: normal; }
+.staff-card:hover, .staff-card[aria-expanded="true"] { border-color: var(--accent); }
+.staff-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.staff-card .card-note { display: inline-flex; align-items: center; gap: 5px; }
+.staff-card .card-note svg { flex: none; width: 15px; height: 15px; }
+.staff-card[aria-expanded="true"] .card-note svg { transform: rotate(180deg); }
+.staff-breakdown { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; }
+.staff-breakdown table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.staff-breakdown th, .staff-breakdown td { padding: 7px 4px; text-align: right; overflow-wrap: anywhere; }
+.staff-breakdown th:first-child { text-align: left; }
+.staff-breakdown tbody th { font-weight: normal; }
+.staff-breakdown thead, .staff-breakdown p { font-size: 12px; color: var(--text-muted); }
+.staff-breakdown tr { border-bottom: 1px solid var(--line); }
+.staff-breakdown tfoot { font-weight: 700; }
+.staff-breakdown p { margin: 8px 4px 4px; }
 .card-line { display: flex; align-items: baseline; justify-content: center; gap: 5px; max-width: 100%; }
 .card-value { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
 .card-unit { font-size: 12px; font-weight: 600; color: var(--text-muted); }
@@ -670,6 +691,8 @@ table.buildings.compact .dep-breakdown { padding-left: 0; }
 @media (max-width: 600px) {
   .summary, .summary-row { gap: 8px; }
   .summary-row > .card { flex-basis: 140px; }
+  .summary-row > .staff-card { flex-basis: 200px; }
+  .staff-breakdown { padding-inline: 5px; }
   .card { padding: 10px 12px; }
   .card-value { font-size: 20px; }
 }
@@ -995,6 +1018,9 @@ table.res-table .mode-btn-text { width: 100%; justify-content: flex-start; }
 .flow-intermediate { stroke: var(--flow-intermediate); }
 .flow-product { stroke: var(--flow-product); }
 .flow-water { stroke: var(--flow-water); }
+/* Фокус следует форме потока, без прямоугольника вокруг всего SVG-пути. */
+.scheme-link:focus { outline: none; }
+.scheme-link:focus-visible { stroke: var(--accent); stroke-opacity: 1; filter: drop-shadow(0 0 2px var(--accent)); }
 .scheme-node { cursor: pointer; outline: none; transition: opacity 0.32s; }
 .scheme-node.dim { opacity: 0.32; }
 @media (prefers-reduced-motion: reduce) { .scheme-node, .scheme-link { transition: none; } }
@@ -1051,21 +1077,20 @@ table.res-table .mode-btn-text { width: 100%; justify-content: flex-start; }
 .res-reset-outside { margin-inline-start: 12px; font-weight: 400; }
 .stats-settings { margin-inline-start: auto; text-decoration: none; }
 /* «Ресурсы» (2.2c, итерация 3): колонки есть всегда, ширины фиксированы — статистика и режимы их не меняют.
-   Сумма фиксированных 760 px + название от 130 px: при 1280 px таблица помещается без горизонтальной прокрутки. */
-table.res-table { --w-fixed: 812px; table-layout: fixed; width: 100%; min-width: calc(var(--w-fixed) + 130px); }
+   Сумма фиксированных колонок плюс название от 130 px. В импорте оставлено место для причины. */
+table.res-table { --w-fixed: 892px; table-layout: fixed; width: 100%; min-width: calc(var(--w-fixed) + 130px); }
 table.res-table col.col-bal { width: 128px; }
 table.res-table col.col-need { width: 88px; }
 table.res-table col.col-produced { width: 104px; }
 table.res-table col.col-existing { width: 160px; }
-table.res-table col.col-import { width: 104px; }
+table.res-table col.col-import { width: 160px; }
 table.res-table col.col-surplus { width: 84px; }
 table.res-table col.col-mode { width: 168px; }
 /* Подпись переключателя «Покрывает нужды» переносится, а не обрезается у края колонки. */
+.chains-saveas .switch-sm,
 table.res-table td.res-mode .switch-sm { white-space: normal; line-height: 1.2; }
 table.res-table td { vertical-align: middle; }
 table.res-table td.num { white-space: normal; overflow-wrap: break-word; }
-/* «сырьё на входе» в узкой колонке переносится на две строки: плотная строка, чтобы высота строки не росла. */
-table.res-table td.num .tip.muted { display: inline-block; line-height: 15px; }
 table.res-table th.name { white-space: normal; }
 /* Ячейка ресурса (итерация 5, п. 5): flex в границах колонки; название в одну строку с многоточием (полное — в title),
    иконка и бейдж «цель» не сжимаются и не выходят за колонку. */

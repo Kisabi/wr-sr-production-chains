@@ -16,8 +16,8 @@ import { perDayFieldValue, resolveTarget, type Target } from "./target";
 export const TARGETS_KEY = "wrsr-chains:targets.v2";
 /** Только цели (`{ targets: [...] }`); читается для переноса в targets.v2. */
 export const TARGETS_KEY_V1 = "wrsr-chains:targets.v1";
-/** Всего целей (ресурсы + техника) не меньше одной: у единственной строки любого вида удаление выключено. */
-export const MIN_TARGETS = 1;
+/** Локальный черновик может быть пустым. */
+export const MIN_TARGETS = 0;
 export const MAX_TARGETS = 10;
 /** Целей-техника — до 10, отдельно от целей-ресурсов (S-76). */
 export const MAX_VEHICLE_TARGETS = 10;
@@ -55,7 +55,7 @@ export function parseTarget(v: unknown): TargetInput | null {
 
 /**
  * Цели из targets.v1. Ключа нет → перенос старой одной цели (resource/targetMode/perDay/buildings из wrsr-chains:v1),
- * а без неё — цель по умолчанию. Ключ есть, но испорчен (не JSON, не список, нет ни одной верной цели) → цель по умолчанию.
+ * а без неё — цель по умолчанию. Ключ есть, но испорчен (не JSON, не список, нет ни одной верной цели) → пустой черновик.
  * Неверные элементы отбрасываются, больше MAX_TARGETS — обрезаются.
  */
 export function parseTargets(raw: string | null, old: Saved = {}): TargetInput[] {
@@ -68,10 +68,9 @@ export function parseTargets(raw: string | null, old: Saved = {}): TargetInput[]
   try {
     s = JSON.parse(raw);
   } catch {
-    return [defaultTarget()];
+    return [];
   }
-  const targets = targetList(s);
-  return targets.length > 0 ? targets : [defaultTarget()];
+  return targetList(s);
 }
 
 /** Верные цели-ресурсы из объекта хранилища (без цели по умолчанию); больше MAX_TARGETS — обрезаются. */
@@ -99,6 +98,8 @@ export type ResourceMode = "build" | ModeEntry["mode"];
 
 /** Цепочка в хранилище: цели и переопределения только для неё. */
 export interface ChainState {
+  /** Не удалось восстановить цели локального черновика. В хранилище не пишется. */
+  damaged?: boolean;
   targets: TargetInput[];
   /** Производитель: ресурс → id здания. */
   recipe: Record<string, string>;
@@ -114,22 +115,27 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 
 /**
  * Цепочка из targets.v2. Ключа нет → цели из targets.v1 (или старой одной цели, см. parseTargets), переопределений нет.
- * Ключ испорчен → цель по умолчанию; неверные записи recipe (не строка) отбрасываются, с данными игры не сверяются.
+ * Ключ испорчен → пустой черновик с предупреждением; неверные записи recipe (не строка) отбрасываются, с данными игры не сверяются.
  */
 export function parseChain(rawV2: string | null, rawV1: string | null = null, old: Saved = {}): ChainState {
-  if (rawV2 === null) return { targets: parseTargets(rawV1, old), recipe: {}, exactLoad: {}, modes: {} };
+  const damaged: ChainState = { damaged: true, targets: [], recipe: {}, exactLoad: {}, modes: {} };
+  if (rawV2 === null) {
+    const targets = parseTargets(rawV1, old);
+    return targets.length ? { targets, recipe: {}, exactLoad: {}, modes: {} } : damaged;
+  }
   let s: unknown;
   try {
     s = JSON.parse(rawV2);
   } catch {
-    return { targets: [defaultTarget()], recipe: {}, exactLoad: {}, modes: {} };
+    return damaged;
   }
   const recipe = isObj(s) && isObj(s.recipe) ? Object.fromEntries(Object.entries(s.recipe).filter(([, id]) => typeof id === "string")) : {};
   const exactLoad = isObj(s) && isObj(s.exactLoad) ? Object.fromEntries(Object.entries(s.exactLoad).filter(([, v]) => typeof v === "boolean")) : {};
   const vehicles = isObj(s) ? parseVehicleTargets(s.vehicles) : [];
-  // Цепочка может состоять только из техники: тогда целей-ресурсов нет. Нет ни тех, ни других — цель по умолчанию.
-  const list = targetList(s);
-  const targets = list.length > 0 || vehicles.length > 0 ? list : [defaultTarget()];
+  const targets = targetList(s);
+  const intentionallyEmpty = isObj(s) && Array.isArray(s.targets) && s.targets.length === 0 &&
+    (s.vehicles === undefined || (Array.isArray(s.vehicles) && s.vehicles.length === 0));
+  if (!targets.length && !vehicles.length && !intentionallyEmpty) return damaged;
   return { targets, recipe: recipe as Record<string, string>, exactLoad: exactLoad as Record<string, boolean>, modes: isObj(s) ? parseModes(s.modes) : {}, ...(vehicles.length > 0 ? { vehicles } : {}) };
 }
 

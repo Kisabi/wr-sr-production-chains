@@ -88,14 +88,14 @@ describe("строка цели-техники", () => {
     expect(html).not.toMatch(/type="number"[^>]*disabled/);
   });
 
-  it("удаление выключено только у единственной цели любого вида", () => {
+  it("A4 — можно удалить последнюю цель обоих типов", () => {
     const removeBtns = (html: string) => [...html.matchAll(/<button [^>]*class="target-remove"[^>]*>/g)].map((m) => m[0]);
     // Только техника, одна строка.
-    expect(removeBtns(panel(0, vehProps([row()])))).toEqual([expect.stringContaining("disabled")]);
+    expect(removeBtns(panel(0, vehProps([row()])))).toEqual([expect.not.stringContaining("disabled")]);
     // Ресурс + техника — обе удаляются.
     for (const b of removeBtns(panel(1, vehProps([row()])))) expect(b).not.toContain("disabled");
-    // Один ресурс без техники — как раньше.
-    expect(removeBtns(panel(1, vehProps([])))[0]).toContain("disabled");
+    // Один ресурс без техники.
+    expect(removeBtns(panel(1, vehProps([])))[0]).not.toContain("disabled");
   });
 
   it("«+ Ресурс» и «+ Техника»; без блока техники — прежняя «+ Добавить цель»", () => {

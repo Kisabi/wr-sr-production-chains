@@ -215,10 +215,9 @@ export function ModePopover({ t, id, anchor, name, icon, unit, entry, defaultMod
   const [last, setLast] = useState<{ amount: string; all: boolean }>({ amount: existing?.amount ?? "", all: existing?.all ?? false });
   const pick = (m: ResourceMode) => {
     if (m === mode) return;
-    // Режим, совпавший с действующим без записи, записи не требует; «Производить» поверх статистики или умолчания «Импорт» —
-    // ручная запись, иначе статистика вернёт число, а умолчание — импорт.
+    // Явный импорт сохраняем и после возврата производителя. «Производить» может перекрывать статистику или автоматический импорт.
     if (m === "build") onChange(statsValue !== undefined || byDefault !== "build" ? { mode: "build" } : null);
-    else if (m === "import") onChange(statsValue === undefined && byDefault === "import" ? null : { mode: "import" });
+    else if (m === "import") onChange({ mode: "import" });
     else if (statsValue !== undefined && last.amount === "" && !last.all) onChange(null);
     else onChange({ mode: "existing", ...last });
     if (m === "existing") setTimeout(() => amountRef.current?.focus(), 0);

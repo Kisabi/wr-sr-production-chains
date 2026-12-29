@@ -41,9 +41,9 @@ describe("parseTargets: targets.v1 и перенос старой цели", () 
     expect(parseTargets(null, { resource: "steel" })).toEqual([T("steel")]);
   });
 
-  it("испорченный ключ → цель по умолчанию (старое сохранение не используется)", () => {
+  it("испорченный ключ → пустой черновик (старое сохранение не используется)", () => {
     for (const raw of ["{oops", "42", "null", '{"targets":5}', '{"targets":[]}', '{"targets":[{"resource":1}]}']) {
-      expect(parseTargets(raw, { resource: "steel" }), raw).toEqual([defaultTarget()]);
+      expect(parseTargets(raw, { resource: "steel" }), raw).toEqual([]);
     }
   });
 
@@ -99,11 +99,16 @@ describe("parseChain: targets.v2 (цели + переопределения пр
     expect(parseChain(raw, v1)).toEqual({ targets: [T("iron")], recipe: { iron: "dlc3:iron_processing" }, exactLoad: {}, modes: {} });
   });
 
-  it("испорченный v2 → цель по умолчанию, переопределений нет", () => {
+  it("испорченный v2 → предупреждение, переопределений нет", () => {
     for (const raw of ["{oops", "42", "null", '{"recipe":{"a":"b"}}', '{"targets":[T],"recipe":[]}']) {
-      expect(parseChain(raw, v1).targets, raw).toEqual([defaultTarget()]);
+      expect(parseChain(raw, v1), raw).toMatchObject({ damaged: true, targets: [] });
     }
     expect(parseChain('{"targets":[{"resource":"steel"}],"recipe":["x"]}').recipe).toEqual({});
+  });
+
+  it("A4 — пустой v2 имеет приоритет над прежними целями, повреждённый v1 отличается от первого запуска", () => {
+    expect(parseChain(serializeChain([], {}), v1)).toEqual({ targets: [], recipe: {}, exactLoad: {}, modes: {} });
+    expect(parseChain(null, "{")).toMatchObject({ targets: [], damaged: true });
   });
 
   it("serializeChain → parseChain без потерь", () => {
@@ -210,9 +215,9 @@ describe("targets.v2: поле vehicles", () => {
     expect(st.vehicles![9]!.model).toBe("m9");
   });
 
-  it("цепочка только из техники: целей-ресурсов нет; нет ни тех, ни других — цель по умолчанию", () => {
+  it("цепочка только из техники: целей-ресурсов нет; повреждённая модель — предупреждение", () => {
     expect(parseChain(JSON.stringify({ targets: [], vehicles: [V("a")] }))).toMatchObject({ targets: [], vehicles: [V("a")] });
-    expect(parseChain(JSON.stringify({ targets: [], vehicles: [{ model: "a" }] }))).toEqual({ targets: [defaultTarget()], recipe: {}, exactLoad: {}, modes: {} });
+    expect(parseChain(JSON.stringify({ targets: [], vehicles: [{ model: "a" }] }))).toEqual({ damaged: true, targets: [], recipe: {}, exactLoad: {}, modes: {} });
   });
 
   it("количество: пусто, ≤ 0, не число → null; запятая допустима; период → шт/сут", () => {

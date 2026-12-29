@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { calculateChain, type DlcId, type GameData } from "../../src/core";
 import { dicts } from "../../src/i18n";
 import { ResourcesTab } from "../../src/ui/components/Results";
-import type { ModeActions } from "../../src/ui/components/ResourceMode";
+import { ModeButton, type ModeActions } from "../../src/ui/components/ResourceMode";
 import { buildChainInput } from "../../src/ui/chainInput";
 import { formatTons } from "../../src/ui/format";
 import { emptySettings, setDlc } from "../../src/ui/settings";
@@ -127,16 +127,29 @@ describe("строка статистики в одну строку (Q15а)", (
   });
 });
 
+it("A3 — явный импорт сохраняется, даже если без DLC он был бы автоматическим", async () => {
+  const targets = [{ resource: "kerosene", perDay: 5 }];
+  const onMode = vi.fn();
+  const { actions } = await mount({ dlcs: ["dlc3"], modes: { kerosene: { mode: "build" } } }, { onMode });
+  expect(actions.noProducer?.has("kerosene")).toBe(true);
+  await act(() => { render(<ModeButton t={ru} actions={actions} resource="kerosene" name="Керосин" unit="т/день" labeled />, host!); });
+  await act(() => document.querySelector<HTMLButtonElement>(".mode-btn")!.click());
+  await act(() => document.querySelectorAll<HTMLButtonElement>(".mode-seg button")[2]!.click());
+  expect(onMode).toHaveBeenCalledWith("kerosene", { mode: "import" });
+  const restored = build({ targets, dlcs: ["dlc3", "dlc5"], modes: { kerosene: onMode.mock.calls[0]![1] } });
+  expect(restored.result.imports).toContainEqual({ resource: "kerosene", reason: "user", perDay: 5 });
+});
+
 describe("цель ввозится из-за выключенного DLC (S-111, S-113)", () => {
   const ES: DlcId[] = ["dlc3"];
   const targets = [{ resource: "kerosene", perDay: 5, coversChain: true }];
 
-  it("S-113: подпись причины — «нужен DLC Space Program», у зерна (производителя нет вовсе) — «нет в игре»", async () => {
+  it("S-113: подпись причины — «нужен DLC Space Program», у зерна (производителя нет вовсе) — «Нет в расчёте»", async () => {
     const { vm } = await mount({ dlcs: ES, targets });
     const k = vm.resources.find((r) => r.resource === "kerosene")!;
     expect(k.importShort).toBe(ru.importShortDlc.replace("{dlc}", ru.dlcSpaceProgram));
     expect(k.importReason).toContain(ru.dlcSpaceProgram);
-    expect(k.importReason).not.toContain("нет производителя в игре");
+    expect(k.importReason).not.toContain("Калькулятор пока не поддерживает производство этого ресурса.");
     const cell = [...document.querySelectorAll(".res-cap")].map((e) => e.textContent).join("|");
     expect(cell).toContain("нужен DLC Space Program");
     const grain = build({ dlcs: ES, targets: [{ resource: "plants", perDay: 3 }] }).vm.resources.find((r) => r.resource === "plants");

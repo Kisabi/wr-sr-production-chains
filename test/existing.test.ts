@@ -338,11 +338,11 @@ describe("реальная цепочка глинозёма", () => {
     const vm = toViewModel(r.result, data, "ru");
     const text = vm.warnings.join("\n");
     expect(text).not.toContain("Бокситы");
-    expect(vm.imports.find((x) => x.resource === "bauxite")!.reasonText).toBe("выбрано");
-    expect(vm.imports.find((x) => x.resource === "plants")!.reasonText).toBe("нет производителя в игре");
+    expect(vm.imports.find((x) => x.resource === "bauxite")!.reasonText).toBe("Выбрано игроком");
+    expect(vm.imports.find((x) => x.resource === "plants")!.reasonText).toBe("Калькулятор пока не поддерживает производство этого ресурса.");
     // 2.2c, итерация 3: «нет производителя» — не предупреждение (режим по умолчанию «Импорт»), а справка в «Ресурсах».
     expect(vm.warningItems.some((w) => w.resource === "plants")).toBe(false);
-    expect(vm.resources.find((x) => x.resource === "plants")!.importReason).toBe("нет производителя в игре");
+    expect(vm.resources.find((x) => x.resource === "plants")!.importReason).toBe("Калькулятор пока не поддерживает производство этого ресурса.");
   });
 
   it("таблица: «Уже есть» (в наличии / использовано) и «Всё»", () => {
@@ -405,7 +405,7 @@ describe("хранение режимов", () => {
 
   it("снимок: круг сохранить → загрузить", () => {
     const snap = makeSnapshot(state(), "x", { now: new Date("2026-12-07T00:00:00Z"), newId: () => "id" });
-    expect(snap.version).toBe(3);
+    expect(snap.version).toBe(4);
     const back = parseSnapshot(JSON.parse(JSON.stringify(snap)), { now: new Date(), newId: () => "n" });
     expect(back.ok && back.value.state.modeByResource).toEqual(modes);
     expect(back.ok && back.warnings).toEqual([]);

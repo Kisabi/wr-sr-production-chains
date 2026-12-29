@@ -69,14 +69,14 @@ describe("1. одна модель: F 125p, 30 шт/мес", () => {
     expect(inputOf(r, "line:vehicle", "steel")).toBeCloseTo(0.98630137 * 1.1275, 4);
   });
 
-  it("400 + 100 человек, вода 10 м³/сут, электричество — оценка (погрузка), процесса нет", () => {
+  it("88 + 22 человека, вода 2,2 м³/сут, электричество — оценка (погрузка), процесса нет", () => {
     const row = r.buildings[V_CAR]!;
     expect(row.count).toBe(1);
-    expect(row.workers).toBe(500);
-    expect(row.professors).toBe(100);
-    expect(row.waterPerDay).toBeCloseTo(10, 12);
+    expect(row.workers).toBe(110);
+    expect(row.professors).toBe(22);
+    expect(row.waterPerDay).toBeCloseTo(2.2, 12);
     expect(row.processMW).toBe(0);
-    expect(row.maxMW).toBeCloseTo(500 * 0.0005 * 6, 12);
+    expect(row.maxMW).toBeCloseTo(110 * 0.0005 * 6, 12);
     expect(row.accuracy).toBe("estimate");
     expect(r.totals.accuracy).toBe("estimate");
   });
@@ -232,11 +232,11 @@ describe("6. режимы ресурсов", () => {
 describe("7. мусор линии", () => {
   const materials = (d: VehicleDemand) => Object.values(d.resources).reduce((s, x) => s + x, 0);
 
-  it("производство = 0.0125 × Σ материалов × шт/сут, профиль автозавода; работники — от ⌈n⌉ × (400 + 100)", () => {
+  it("производство = 0.0125 × Σ материалов × шт/сут, профиль автозавода; работники — 89 + 23", () => {
     const d = demand(F125, 1);
     const w = run([d]).buildings[V_CAR]!.waste!;
     expect(w.production).toBeCloseTo(0.0125 * materials(d), 12);
-    expect(w.workers).toBeCloseTo((0.6 * 500) / 1000, 12);
+    expect(w.workers).toBeCloseTo((0.6 * 112) / 1000, 12);
     expect(w.hazardous).toBe(0);
     expect(w.mixed).toBeCloseTo(w.production + w.workers, 12);
     expect(w.mixedComposition.metal).toBeCloseTo(0.5 * w.production, 12);
@@ -248,9 +248,9 @@ describe("7. мусор линии", () => {
     const r = run([d]);
     expect(materials(d) * 9.0422).toBeCloseTo(13.491, 3);
     expect(r.buildings[V_CAR]!.waste!.production).toBeCloseTo(0.1686, 4);
-    // 9.0422 × 88.3 = 798 трудодней → 2 линии: мусор работников от двух.
+    // 9.0422 × 88.3 = 798,43 трудодня → 799 рабочих и 200 инженеров.
     expect(r.buildings[V_CAR]!.count).toBe(2);
-    expect(r.buildings[V_CAR]!.waste!.workers).toBeCloseTo((2 * 500 * 0.6) / 1000, 12);
+    expect(r.buildings[V_CAR]!.waste!.workers).toBeCloseTo((999 * 0.6) / 1000, 12);
   });
 
   it("авиазавод — профиль с ломом алюминия", () => {
@@ -264,7 +264,7 @@ describe("7. мусор линии", () => {
     const r = calculateChain(data, { ...base, vehicles: [demand(F125, 1)] });
     const w = r.buildings[V_CAR]!.waste!;
     expect(w.production).toBe(0);
-    expect(w.workers).toBeCloseTo(0.3, 12);
+    expect(w.workers).toBeCloseTo(112 * 0.0006, 12);
   });
 });
 

@@ -98,7 +98,9 @@ const LINES_KEY = { one: "linesOne", few: "linesFew", many: "linesMany", other: 
 const DUMPS_KEY = { one: "dumpsOne", few: "dumpsFew", many: "dumpsMany", other: "dumpsOther" } as const;
 const MINES_KEY = { one: "minesOne", few: "minesFew", many: "minesMany", other: "minesOther" } as const;
 const MINE_TYPES_KEY = { one: "mineTypesOne", few: "mineTypesFew", many: "mineTypesMany", other: "mineTypesOther" } as const;
-type PluralKeys = typeof PLURAL_KEY | typeof LINES_KEY | typeof DUMPS_KEY | typeof MINES_KEY | typeof MINE_TYPES_KEY;
+const FACTORIES_KEY = { one: "factoriesOne", few: "factoriesFew", many: "factoriesMany", other: "factoriesOther" } as const;
+const GOALS_KEY = { one: "goalsOne", few: "goalsFew", many: "goalsMany", other: "goalsOther" } as const;
+type PluralKeys = typeof FACTORIES_KEY | typeof GOALS_KEY | typeof PLURAL_KEY | typeof LINES_KEY | typeof DUMPS_KEY | typeof MINES_KEY | typeof MINE_TYPES_KEY;
 
 /** Число со словом в нужной форме: форма — по числу так, как оно напечатано (digits знаков), Intl.PluralRules. */
 function formatCount(n: number, lang: Lang, keys: PluralKeys, digits: number): string {
@@ -117,6 +119,8 @@ export const formatMineTypes = (n: number, lang: Lang): string => formatCount(n,
 /** «1 свалка», «22 свалки», «5 свалок» / «1 dump», «22 dumps». */
 export const formatDumps = (n: number, lang: Lang): string => formatCount(n, lang, DUMPS_KEY, 0);
 
+export const formatFactories = (n: number, lang: Lang) => formatCount(n, lang, FACTORIES_KEY, 0);
+export const formatGoals = (n: number, lang: Lang) => formatCount(n, lang, GOALS_KEY, 0);
 /** «1 линия», «3 линии», «5 линий» / «1 line», «2 lines». */
 export const formatLines = (n: number, lang: Lang): string => formatCount(n, lang, LINES_KEY, 0);
 

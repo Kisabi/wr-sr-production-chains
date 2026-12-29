@@ -14,6 +14,7 @@ export const STATS_ANCHOR = "settings-stats";
 export interface SaveStatsProps {
   t: Dict;
   view: StatsView | null;
+  yearChoice?: { current: number; saved: number; onChoose: (accept: boolean) => void } | undefined;
   loading: boolean;
   /** Ошибка последней загрузки (уже текст). */
   error?: string;
@@ -23,7 +24,7 @@ export interface SaveStatsProps {
   onForget: () => void;
 }
 
-export function SaveStats({ t, view, loading, error, autofill, onAutofill, onFile, onForget }: SaveStatsProps) {
+export function SaveStats({ t, view, yearChoice, loading, error, autofill, onAutofill, onFile, onForget }: SaveStatsProps) {
   const [over, setOver] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const input = (
@@ -57,7 +58,7 @@ export function SaveStats({ t, view, loading, error, autofill, onAutofill, onFil
           </div>
           <span class="stats-actions">
             <button type="button" class="btn btn-sm" disabled={loading} onClick={() => picker.current?.click()}>{t.statsOther}</button>
-            <button type="button" class="btn btn-sm" onClick={onForget}>{t.statsForget}</button>
+            <button type="button" class="btn btn-sm" disabled={loading} onClick={onForget}>{t.statsForget}</button>
           </span>
           {input}
         </div>
@@ -88,6 +89,18 @@ export function SaveStats({ t, view, loading, error, autofill, onAutofill, onFil
       <p class="sr-only" role="status">{loading ? t.statsLoading : ""}</p>
       {loading && <p class="hint" aria-hidden="true">{t.statsLoading}</p>}
       {error && <p class="mods-warn" role="alert">{error}</p>}
+      {yearChoice && (
+        <div class="stats-head stats-year" role="group" aria-label={t.statsYearTitle}>
+          <div role="status">
+            <strong>{t.statsYearTitle}</strong>
+            <div>{fill(t.statsYearHint, { current: yearChoice.current, saved: yearChoice.saved })}</div>
+          </div>
+          <span class="stats-actions">
+            <button type="button" class="btn btn-sm" onClick={() => yearChoice.onChoose(true)}>{fill(t.statsYearUse, { year: yearChoice.saved })}</button>
+            <button type="button" class="btn btn-sm" onClick={() => yearChoice.onChoose(false)}>{fill(t.statsYearKeep, { year: yearChoice.current })}</button>
+          </span>
+        </div>
+      )}
       {view?.shortWarning && <p class="mods-warn">{view.shortWarning}</p>}
 
       <SettingSwitch label={t.statsAutofill} hint={t.statsAutofillHint} checked={autofill} disabled={!view} onChange={onAutofill} />

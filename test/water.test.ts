@@ -201,7 +201,7 @@ describe("реальные данные: пищевой завод 50 т, 1960",
     expect(r.drinkingWater!.technicalPerDay).toBeCloseTo(25.5, 9);
     expect(r.buildings["vanilla:water_treatment_big"]!.count).toBe(1);
     // Рабочие станции (10 × 0,02) пьют свою воду.
-    expect(r.drinkingWater!.workersPerDay).toBeCloseTo(r.totals.waterPerDay - 0.2 + (125 + 20) * 0.02, 9);
+    expect(r.drinkingWater!.workersPerDay).toBeCloseTo(r.totals.waterPerDay - 0.2 + (r.wastePath!.processing.workers + 20) * 0.02, 9);
     expect(r.warnings.some((w) => w.code === "lowWaterQuality")).toBe(false);
   });
 

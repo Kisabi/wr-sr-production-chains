@@ -111,7 +111,7 @@ describe("консоль = сайт", () => {
     const site = calculateChain(data, buildChainInput({ targets: [{ resource: "alumina", perDay: 5 * outputPerBuilding(data, "vanilla:alumina_plant", "alumina", { year: 1960, quality: 0.6 }) }], year: 1960, quality: 0.6, settings: emptySettings(), recipe: { alumina: "vanilla:alumina_plant" } }));
     const vm = toViewModel(site, data, "en");
     for (const row of vm.buildings) expect(text, row.id ?? "").toContain(`[${row.id}]`);
-    expect(text).toMatch(new RegExp(`Total \\*\\s+${vm.total.count}\\s+3,030`));
+    expect(text).toMatch(new RegExp(`Total \\*\\s+${vm.total.count}\\s+${vm.total.workers}`));
     expect(vm.rawInputs.length).toBeGreaterThan(0);
     for (const r of vm.rawInputs) expect(text).toContain(`[${r.resource}]`);
   }, 30000);

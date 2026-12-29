@@ -78,11 +78,11 @@ describe("производитель по умолчанию пропускае�
     expect(defaultProducer([surface], "water")).toBeUndefined();
   });
 
-  it("выпуск ≤ 0 у всех — выбор как раньше, расчёт предупреждает zeroOutput", () => {
+  it("выпуск ≤ 0 у всех — выбор как раньше, при богатстве 0 предупреждает zeroExtraction", () => {
     expect(defaultProducer(all, "water", () => 0)?.id).toBe("vanilla:water_well_big");
     const r = calculateChain(data, { targets: [{ resource: "oil", perDay: 1 }], year: 1960, quality: 0, recipe: {}, imports: [] });
     expect(r.nodes.oil).toMatchObject({ producerId: null, isImport: true });
-    expect(r.warnings.map((w) => w.code)).toContain("zeroOutput");
+    expect(r.warnings.map((w) => w.code)).toContain("zeroExtraction");
   });
 
   it("q 0: шахта с нулевым выпуском пропускается, если есть другой производитель", () => {

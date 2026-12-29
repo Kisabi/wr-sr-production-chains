@@ -25,13 +25,13 @@ export interface BuildingPower {
 }
 
 /**
- * Электричество и вода одного здания при полном штате.
+ * Электричество и вода для одного полного процесса и указанного штата (по умолчанию все места).
  * Ничего «с панели» к процессу не прибавляется: max = процесс + базовая (+ погрузка = 0).
  */
-export function buildingPower(b: Building): BuildingPower {
+export function buildingPower(b: Building, people = staff(b)): BuildingPower {
   const processMW = b.electricity.processMW;
   // Базовая мощность — от всех людей здания (работники + с высшим образованием).
-  const baseMW = staff(b) * BASE_MW_PER_WORKER * b.electricity.workerFactors.living;
+  const baseMW = people * BASE_MW_PER_WORKER * b.electricity.workerFactors.living;
   const loadingMW = 0;
   const maxMW = processMW + baseMW + loadingMW;
   return {
@@ -41,7 +41,7 @@ export function buildingPower(b: Building): BuildingPower {
     maxMW,
     processMWhPerDay: processMW * MWH_PER_MW_DAY,
     maxMWhPerDay: maxMW * MWH_PER_MW_DAY,
-    waterPerDay: workersWaterPerDay(b),
+    waterPerDay: workersWaterPerDay(b, people),
     accuracy: b.electricity.totalAccuracy,
   };
 }

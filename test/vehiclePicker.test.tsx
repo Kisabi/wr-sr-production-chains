@@ -129,14 +129,24 @@ describe("поиск, вид, год, сортировка", () => {
     // Найдено на другой вкладке: список текущей пуст, число — на вкладке «Авиация».
     expect(ruQ.list).toHaveLength(0);
     expect(filterPicker(itemsRu, f({ query: "TU104", tab: "air" })).list.map((i) => i.id)).toEqual(["vanilla:tu104"]);
-    expect(filterPicker(itemsEn, f({ query: "f 125P", lang: "en" })).list.map((i) => i.id)).toEqual(["vanilla:personal_f125"]);
+    expect(filterPicker(itemsEn, f({ query: "f 125P", lang: "en" })).list.map((i) => i.id).sort()).toEqual(["vanilla:personal_f125", "vanilla:z_police_f125"]);
     const raw = catalog.vehicles.find((v) => v.nameRaw && !v.names.en && !v.names.ru);
     if (raw) expect(filterPicker(itemsRu, f({ query: raw.nameRaw!.slice(0, 8), tab: itemsRu.find((i) => i.id === raw.id)!.tab })).list.some((i) => i.id === raw.id)).toBe(true);
     expect(filterPicker(itemsRu, f({ query: "personal_f125" })).list.map((i) => i.id)).toEqual(["vanilla:personal_f125"]);
   });
 
+  it("A4 — написания ЗиЛ-130 равнозначны с фильтрами года и вида", () => {
+    const ids = (query: string, extra: Partial<PickerFilter> = {}) => filterPicker(itemsRu, f({ query, ...extra })).list.map(i => i.id);
+    expect(ids("ЗИЛ-130")).toContain("vanilla:gravel_zil_130");
+    for (const q of ["зил  130", "ЗиЛ130", "ЗИЛ‑130", "ZIL 130"]) {
+      expect(ids(q)).toEqual(ids("ЗИЛ-130"));
+      expect(ids(q, { year: 1975 })).toEqual(ids("ЗИЛ-130", { year: 1975 }));
+      expect(ids(q, { cat: "personalCar" })).toEqual([]);
+    }
+  });
+
   it("«ё» и «е» не различаются (в запросе и в названии)", () => {
-    expect(searchKey("Ёлка Самолёт")).toBe("елка самолет");
+    expect(searchKey("Ёлка Самолёт")).toBe("елкасамолет");
     expect(filterPicker(itemsRu, f({ query: "Чёркесия", tab: "dock" })).list.map((i) => i.id)).toEqual(["dlc3:cherkessia"]);
     const synthetic: PickerItem[] = [{ id: "x", name: "Самолёт", tab: "air", cats: ["planePass"], yearsText: "—", years: null, search: searchKey("Самолёт") }];
     expect(filterPicker(synthetic, f({ tab: "air", query: "самолет" })).list).toHaveLength(1);

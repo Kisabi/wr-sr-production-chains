@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { calculateChain, type ChainBuildingTotals, type ChainInput, type ChainResult, type GameData } from "../src/core";
+import { calculateChain, emptyStaffing, type ChainBuildingTotals, type ChainInput, type ChainResult, type GameData } from "../src/core";
 import { dicts } from "../src/i18n";
 import { DASH, formatWater } from "../src/ui/format";
 import * as names from "../src/ui/names";
@@ -35,6 +35,7 @@ function result(buildings: Record<string, ChainBuildingTotals>): ChainResult {
     if (b.accuracy === "estimate") sum.accuracy = "estimate";
   }
   return {
+    staffing: emptyStaffing(),
     nodes: {},
     targets: [],
     trees: [],
@@ -92,7 +93,7 @@ describe("toViewModel", () => {
 
   it("импорт и излишки с названиями и запасными вариантами", () => {
     const vm = toViewModel(result({ "vanilla:mill": mill }), data, "ru");
-    expect(vm.imports).toMatchObject([{ resource: "iron", name: "Iron", perDay: "12,35", unit: "т/день", reason: "noProducer", reasonText: "нет производителя в игре" }]);
+    expect(vm.imports).toMatchObject([{ resource: "iron", name: "Iron", perDay: "12,35", unit: "т/день", reason: "noProducer", reasonText: "Калькулятор пока не поддерживает производство этого ресурса." }]);
     expect(vm.surplus).toEqual([
       { resource: "steel", name: "Сталь", perDay: "0,50", unit: "т/день" },
       { resource: "coal", name: "coal", perDay: "105,00", unit: "т/день" },

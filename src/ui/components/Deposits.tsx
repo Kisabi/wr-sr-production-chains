@@ -88,7 +88,7 @@ export function DepositRow({ t, row, general, onChange }: {
             <span class="dep-summary">
               <span class="dep-workers">
                 <WorkerIcon />
-                <span class="sr-only">{t.colWorkersHint}: </span>
+                <span class="sr-only">{t.colWorkers}: </span>
                 {row.workers}
                 {row.professors && <span class="dep-prof">+{" "}{row.professors}</span>}
               </span>

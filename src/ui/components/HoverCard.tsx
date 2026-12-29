@@ -57,7 +57,7 @@ export interface HoverTriggerProps {
  * Логика карточки без разметки триггера: показ по наведению мышью (150 мс), фокусу и нажатию,
  * закрытие — уход мыши, потеря фокуса, Esc, нажатие мимо, прокрутка. card — portal в body (или null).
  */
-export function useHoverCard(content: () => ComponentChildren, focusable = true): { trigger: HoverTriggerProps; card: ComponentChildren; open: boolean; hide: () => void } {
+export function useHoverCard(content: () => ComponentChildren, focusable = true): { trigger: HoverTriggerProps; card: ComponentChildren; open: boolean; show: () => void; hide: () => void } {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<Pos | null>(null);
@@ -108,6 +108,7 @@ export function useHoverCard(content: () => ComponentChildren, focusable = true)
 
   return {
     open,
+    show,
     hide,
     trigger: {
       ref: trigger,

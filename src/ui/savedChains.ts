@@ -2,12 +2,14 @@
 // Чистые функции, без DOM; исключение — readSavedChains / writeSavedChains (обёртки над localStorage).
 // Внутри снимка — те же формы и единицы, что в хранилище (строки полей, проценты): разбор идёт существующими
 // parseChain / parseSaved / parseSavedDeposits, второго парсера нет.
+import { readFixedStock, type FixedStock } from "./fixedStock";
 import { isLineResource, producersOf, resolveVehicleTargets, type GameData, type VehicleCatalog } from "../core";
 import { dicts, fill, type Lang } from "../i18n";
 import { choiceStatus, isPendingVehicleModel, requiredMods } from "./mods/pending";
 import { checkUtilityOptions, DEFAULT_UTILITY_OPTIONS, parseUtilityOptions, type UtilityOptions } from "./utilityOptions";
 import { checkWasteOptions, DEFAULT_WASTE_OPTIONS, parseWasteOptions, type WasteOptions } from "./wasteOptions";
-import { resourceName } from "./names";
+import { formatBuildings, formatFactories, formatGoals, formatSignificant } from "./format";
+import { perDayUnit, resourceName } from "./names";
 import {
   DEFAULT_EXACT_LOAD,
   DEFAULT_EXCLUDE_RAW,
@@ -23,6 +25,7 @@ import {
   defaultTarget,
   MAX_TARGETS,
   MAX_VEHICLE_TARGETS,
+  parseAmount, vehicleAmount,
   parseChain,
   parseTarget,
   parseVehicleTarget,
@@ -43,15 +46,16 @@ export const CHAIN_FORMAT = "wrsr-chains/chain";
 export const BUNDLE_FORMAT = "wrsr-chains/bundle";
 /**
  * Версия формата снимка и пачки. 2 (2.4.0): в состоянии — wastePath (настройки пути переработки мусора). 3 (2.4.0, шаг 6):
- * utilities (электростанция, очистные, скважина сводки «Что подключить»). Снимки версий 1 и 2 читаются: недостающие поля
+ * utilities (электростанция, очистные, скважина сводки «Что подключить»). 4 — фиксированные остатки. Снимки версий 1–3 читаются: недостающие поля
  * по умолчанию, без предупреждения. Файл новее CHAIN_VERSION — отказ.
  */
-export const CHAIN_VERSION = 3;
+export const CHAIN_VERSION = 4;
 /** Имя по умолчанию — названия целей (ресурсы, затем модели) через «, », не длиннее (с многоточием). */
 export const DEFAULT_NAME_MAX = 40;
 
 /** Состояние цепочки в снимке: формы и единицы — как в targets.v2 и wrsr-chains:v1. */
 export interface ChainSnapshotState {
+  fixedStock?: FixedStock;
   targets: TargetInput[];
   /** Переопределения производителя: ресурс → id здания (targets.v2.recipe). */
   recipe: Record<string, string>;
@@ -256,8 +260,8 @@ export function normalizeState(raw: Obj): { state: ChainSnapshotState; warnings:
 
   return {
     state: {
-      // parseChain без целей-ресурсов и без техники подставляет цель по умолчанию; с техникой — список как есть (может быть пуст).
-      targets: chain.targets,
+      // Снимки библиотеки сохраняют прежнюю совместимость, в отличие от локального черновика.
+      targets: chain.targets.length || vehicleTargets.length ? chain.targets : [defaultTarget()],
       recipe: chain.recipe,
       exactLoadByResource: chain.exactLoad,
       modeByResource: chain.modes,
@@ -361,6 +365,11 @@ export function parseSnapshot(v: unknown, ctx: ParseContext): ParseResult<ChainS
   const o = v as Obj;
   if (!isObj(o.state)) return { ok: false, error: { kind: "format" } };
   const { state, warnings } = normalizeState(o.state);
+  if ("fixedStock" in o.state) {
+    const fixed = readFixedStock(o.state.fixedStock);
+    if (o.version !== 4 || !fixed) return { ok: false, error: { kind: "format" } };
+    state.fixedStock = fixed;
+  }
   const now = ctx.now.toISOString();
   const createdAt = isDate(o.createdAt) ? o.createdAt : now;
   const snapshot: ChainSnapshot = {
@@ -504,6 +513,7 @@ const cleanState = (s: ChainSnapshotState): ChainSnapshotState => ({
   vehicleTargets: (s.vehicleTargets ?? []).map(serializeVehicle),
   wastePath: { ...(s.wastePath ?? DEFAULT_WASTE_OPTIONS) },
   utilities: { ...(s.utilities ?? DEFAULT_UTILITY_OPTIONS) },
+  ...(s.fixedStock ? { fixedStock: { ...s.fixedStock, amounts: { ...s.fixedStock.amounts } } } : {}),
 });
 
 export function makeSnapshot(state: ChainSnapshotState, name: string, ctx: SaveContext): ChainSnapshot {
@@ -522,13 +532,44 @@ export function makeSnapshot(state: ChainSnapshotState, name: string, ctx: SaveC
   };
 }
 
-/**
- * Имя по умолчанию: названия целей-ресурсов, затем моделей целей-техника, через «, », не длиннее DEFAULT_NAME_MAX (иначе обрезка с «…»).
- * vehicleNames — названия моделей на языке интерфейса (каталог не загружен — id).
- */
-export function defaultChainName(data: GameData | null, targets: readonly { resource: string }[], lang: Lang, vehicleNames: readonly string[] = []): string {
-  const full = [...targets.map((t) => (data ? resourceName(data, t.resource, lang) : t.resource)), ...vehicleNames].join(", ");
-  return full.length <= DEFAULT_NAME_MAX ? full : `${full.slice(0, DEFAULT_NAME_MAX - 1).trimEnd()}…`;
+type NameTarget = Pick<TargetInput, "resource"> & Partial<TargetInput>;
+
+/** Та же величина в предлагаемом имени и у сохранённой цели с собственным именем. */
+export function chainQuantity(data: GameData | null, targets: readonly NameTarget[], vehicles: readonly VehicleTargetInput[], lang: Lang): string {
+  const count = targets.length + vehicles.reduce((sum, v) => sum + factoryModelsOf(v).length, 0);
+  if (count > 1) return formatGoals(count, lang);
+  const v = vehicles[0];
+  if (v) {
+    const n = vehicleAmount(v);
+    if (n === null) return "";
+    if (v.period === "buildings") return formatFactories(n, lang);
+    return formatSignificant(n, 12, lang) + " " + (v.period === "month" ? dicts[lang].vehUnitMonth : dicts[lang].vehUnitYear);
+  }
+  const t = targets[0];
+  if (!t?.targetMode) return "";
+  const n = parseAmount((t.targetMode === "buildings" ? t.buildings : t.perDay) ?? "");
+  if (n === null) return "";
+  if (t.targetMode === "buildings") {
+    if (!Number.isInteger(n)) return "";
+    const producers = data ? producersOf(data, t.resource) : [];
+    return producers.length && producers.every(b => b.kind === "factory") ? formatFactories(n, lang) : formatBuildings(n, lang);
+  }
+  if (!data) return "";
+  const unit = data.resources[t.resource]?.unit === "t" ? dicts[lang].chainMassPerDay : perDayUnit(data, t.resource, lang);
+  return formatSignificant(n, 12, lang) + " " + unit;
+}
+
+/** Сохраняем количество или +N при сокращении длинных названий. */
+export function defaultChainName(data: GameData | null, targets: readonly NameTarget[], lang: Lang, vehicleNames: readonly string[] = [], vehicles: readonly VehicleTargetInput[] = []): string {
+  const names = [...targets.map(t => data ? resourceName(data, t.resource, lang) : t.resource), ...vehicleNames];
+  const amount = names.length === 1 ? chainQuantity(data, targets, vehicles, lang) : "";
+  const suffix = amount ? " — " + amount : names.length > 2 ? " +" + (names.length - 2) : "";
+  const budget = DEFAULT_NAME_MAX - suffix.length;
+  const shorten = (name: string, limit: number) => name.length <= limit ? name : name.slice(0, limit - 1).trimEnd() + "…";
+  const [a = "", b] = names;
+  if (!b) return budget < 2 ? shorten(a, DEFAULT_NAME_MAX) : shorten(a, budget) + suffix;
+  const first = shorten(a, Math.max(Math.floor((budget - 2) / 2), budget - 2 - b.length));
+  return first + ", " + shorten(b, budget - 2 - first.length) + suffix;
 }
 
 /** Занятые имена: пустое имя в списке показывается запасным (untitled), поэтому занимает его. */
@@ -540,6 +581,7 @@ const takenNames = (chains: readonly ChainSnapshot[], untitled: string | undefin
  * при заданном запасном (untitled, «Без названия») получает запасное, тоже с номером (P-15).
  */
 export function saveAsNew(chains: readonly ChainSnapshot[], state: ChainSnapshotState, name: string, ctx: SaveContext, untitled?: string): { chains: ChainSnapshot[]; snapshot: ChainSnapshot } {
+  if (!state.targets.length && !state.vehicleTargets.length) throw new Error("Cannot save an empty chain");
   const trimmed = name.trim();
   const base = trimmed === "" ? untitled ?? "" : trimmed;
   const unique = base === "" ? "" : uniqueName(base, takenNames(chains, untitled));
@@ -549,6 +591,7 @@ export function saveAsNew(chains: readonly ChainSnapshot[], state: ChainSnapshot
 
 /** Перезаписать: тот же id, имя и createdAt; новое состояние и updatedAt. Нет такого id — список без изменений. */
 export function overwriteChain(chains: readonly ChainSnapshot[], id: string, state: ChainSnapshotState, ctx: SaveContext): ChainSnapshot[] {
+  if (!state.targets.length && !state.vehicleTargets.length) return [...chains];
   return chains.map((c) => {
     if (c.id !== id) return c;
     const next = makeSnapshot(state, c.name, { ...ctx, newId: () => c.id });
@@ -628,10 +671,11 @@ export const isChainModified = (current: ChainSnapshotState, saved: ChainSnapsho
 
 /** Состояние цепочки из полей wrsr-chains:v1 и targets.v2 (как их держит интерфейс). */
 export function chainStateOf(
-  v1: Pick<Saved, "year" | "quality" | "excludeRaw" | "exactLoad" | "excludeTreatmentChemicals" | "deposits" | "wastePath" | "utilities">,
+  v1: Pick<Saved, "fixedStock" | "year" | "quality" | "excludeRaw" | "exactLoad" | "excludeTreatmentChemicals" | "deposits" | "wastePath" | "utilities">,
   chain: { targets: readonly TargetInput[]; recipe: Record<string, string>; exactLoad: Record<string, boolean>; modes?: ResourceModes; vehicles?: readonly VehicleTargetInput[] },
 ): ChainSnapshotState {
   return cleanState({
+    fixedStock: v1.fixedStock,
     targets: [...chain.targets],
     recipe: chain.recipe,
     exactLoadByResource: chain.exactLoad,
@@ -649,11 +693,11 @@ export function chainStateOf(
 }
 
 /**
- * Состояние «Новой цепочки» — то, с чем приложение стартует при первом запуске: цель по умолчанию, год и богатство залежей
+ * Состояние «Новой цепочки» — без целей, год и богатство залежей
  * по умолчанию, залежей по шахтам и выбора производителей нет, переключатели таблицы по умолчанию.
  */
 export const emptyChainState = (): ChainSnapshotState =>
-  chainStateOf({}, { targets: [defaultTarget()], recipe: {}, exactLoad: {} });
+  chainStateOf({}, { targets: [], recipe: {}, exactLoad: {} });
 
 /**
  * Загрузка снимка в хранилище текущей цепочки: wrsr-chains:v1 — меняются только поля снимка и currentChainId,
@@ -673,6 +717,7 @@ export function applySnapshot(v1: Saved, s: ChainSnapshot): { v1: Saved; targets
       wastePath: st.wastePath,
       utilities: st.utilities,
       currentChainId: s.id,
+      fixedStock: st.fixedStock,
     },
     targetsV2: serializeChain(st.targets, st.recipe, st.exactLoadByResource, st.modeByResource, st.vehicleTargets),
   };

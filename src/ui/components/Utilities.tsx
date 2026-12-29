@@ -170,7 +170,7 @@ function PowerSection({ t, v, value, onPick, icons }: { t: Dict; v: UtilitiesVie
             <strong>{v.capacityShare.text}</strong>
           </div>
         )}
-        <StationCard amount={v.capacity} unit={t.summaryPowerMWhUnit} caption={t.utilPlantCapacity} t={t} n={v.needs} icons={icons} title={t.utilNeedsTitle} note={t.connectNeedsNotInTotals} pick={{ label: t.utilPlantLabel, opts: v.options, value, onPick }} />
+        <StationCard amount={v.capacity} unit={t.summaryPowerMWhUnit} caption={t.utilPlantCapacity} t={t} n={v.needs} icons={icons} title={t.utilNeedsTitle} note={t.staffStationNote} pick={{ label: t.utilPlantLabel, opts: v.options, value, onPick }} />
         <p class="muted util-note">{t.utilPowerWindNote}</p>
         {v.wastePower && (
           <section class="card util-wastepower" aria-label={t.utilWastePowerTitle}>
@@ -243,7 +243,7 @@ function WaterSection({ t, v, value, onPick, icons, wells, treatment }: { t: Dic
           <Tile value={v.pollution ?? "—"} label={t.utilTilePollution} icon={icons?.sewage} {...(v.pollution ? { note: t.connectSewageGuide } : {})} />
           <Tile value={`×${v.count}`} label={t.utilTileSewageCount} note={v.limit} icon={icons?.sewage} />
         </div>
-        <StationCard flowIcon={icons?.sewage} amount={v.flow} unit={t.colPerDayM3} caption={t.utilTileFlow} t={t} n={v.needs} icons={icons} title={t.utilSewageTitle} note={t.connectNeedsNotInTotals} pick={{ label: t.utilSewageLabel, opts: v.options, value, onPick }} />
+        <StationCard flowIcon={icons?.sewage} amount={v.flow} unit={t.colPerDayM3} caption={t.utilTileFlow} t={t} n={v.needs} icons={icons} title={t.utilSewageTitle} note={t.staffStationNote} pick={{ label: t.utilSewageLabel, opts: v.options, value, onPick }} />
       </section>
     </div>
   );

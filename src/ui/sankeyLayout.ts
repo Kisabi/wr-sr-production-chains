@@ -93,11 +93,56 @@ export interface SankeyLayout {
   crossings: number;
 }
 
-/** Проход между блоками с запасом на обе половины штриха SVG. */
-function routeLongLink(columns: LaidNode[][], source: LaidNode, target: LaidNode,
-  start: number, end: number, width: number, height: number): { path: string; requiredHeight: number } {
-  let requiredHeight = height;
-  const radius = width / 2 + 1;
+interface Passage {
+  left: number;
+  right: number;
+  y: number;
+  radius: number;
+  ideal: number;
+}
+
+interface Gap {
+  top: number;
+  bottom: number;
+  lanes: Passage[];
+}
+
+/** Ближайшее к исходному расположение в том же зазоре без пересечений по толщине.
+ * Вычитаем накопленную толщину, тогда достаточно упорядочить оставшиеся отступы.
+ * Соседние конфликтующие группы объединяем по среднему отступу (изотоническая регрессия). */
+function separatePassages({ top, bottom, lanes }: Gap) {
+  if (lanes.length < 2) return;
+  const free = bottom - top - lanes.reduce((sum, p) => sum + 2 * p.radius, 0);
+  // Тесный проход оставляем исходным: не меняем колонку обхода и не растим SVG.
+  if (free < 0) return;
+  lanes.sort((a, b) => a.y - b.y || a.ideal - b.ideal);
+  const groups: { offset: number; count: number }[] = [];
+  let edge = top;
+  for (const p of lanes) {
+    let offset = p.y - edge - p.radius;
+    let count = 1;
+    edge += 2 * p.radius;
+    while (groups.length && groups[groups.length - 1]!.offset > offset) {
+      const prev = groups.pop()!;
+      offset = (prev.offset * prev.count + offset * count) / (prev.count + count);
+      count += prev.count;
+    }
+    groups.push({ offset, count });
+  }
+  if (groups.length === lanes.length) return;
+  edge = top;
+  let index = 0;
+  for (const group of groups) {
+    const shift = Math.max(0, Math.min(free, group.offset));
+    for (let i = 0; i < group.count; i++) {
+      const p = lanes[index++]!;
+      p.y = edge + p.radius + shift;
+      edge += 2 * p.radius;
+    }
+  }
+}
+
+function longPath(source: LaidNode, target: LaidNode, start: number, end: number, passages: Passage[]) {
   let x = source.x1;
   let y = start;
   let path = `M${x},${y}`;
@@ -107,17 +152,37 @@ function routeLongLink(columns: LaidNode[][], source: LaidNode, target: LaidNode
     x = toX;
     y = toY;
   };
+  for (const p of passages) {
+    curve(p.left, p.y);
+    x = p.right;
+    path += "H" + x;
+  }
+  curve(target.x0, end);
+  return path;
+}
+
+/** Выбор проходов не зависит от порядка обработки лент. */
+function routeLongLink(columns: LaidNode[][], source: LaidNode, target: LaidNode,
+  start: number, end: number, width: number, height: number, gaps: Map<number, Gap>[]) {
+  const passages: Passage[] = [];
+  let requiredHeight = height;
+  const radius = width / 2 + 1;
+  let y = start;
   for (let layer = source.layer + 1; layer < target.layer; layer++) {
     const blocks = columns[layer]!;
     if (!blocks.length) continue;
     const ideal = y + (end - y) / (target.layer - layer + 1);
+    let gapIndex = -1;
     let best: number | undefined;
     let top = radius;
     for (let i = 0; i <= blocks.length; i++) {
       const bottom = (blocks[i]?.by0 ?? height) - radius;
       if (bottom >= top) {
         const candidate = Math.max(top, Math.min(ideal, bottom));
-        if (best === undefined || Math.abs(candidate - ideal) < Math.abs(best - ideal)) best = candidate;
+        if (best === undefined || Math.abs(candidate - ideal) < Math.abs(best - ideal)) {
+          best = candidate;
+          gapIndex = i;
+        }
       }
       if (blocks[i]) top = blocks[i]!.by1 + radius;
     }
@@ -127,12 +192,19 @@ function routeLongLink(columns: LaidNode[][], source: LaidNode, target: LaidNode
       requiredHeight = Math.max(requiredHeight, Math.ceil(top + radius));
     }
     const block = blocks[0]!;
-    curve(block.x0 - radius, best);
-    x = block.x1 + radius;
-    path += "H" + x;
+    const p = { left: block.x0 - radius, right: block.x1 + radius, y: best, radius, ideal };
+    passages.push(p);
+    y = best;
+    if (gapIndex >= 0) {
+      const column = gaps[layer]!;
+      const gap = column.get(gapIndex) ?? {
+        top: blocks[gapIndex - 1]?.by1 ?? 0, bottom: blocks[gapIndex]?.by0 ?? height, lanes: [],
+      };
+      gap.lanes.push(p);
+      column.set(gapIndex, gap);
+    }
   }
-  curve(target.x0, end);
-  return { path, requiredHeight };
+  return { requiredHeight, draw: () => longPath(source, target, start, end, passages) };
 }
 
 /** Узел до раскладки: модель и суммы лент — всё, что нужно для текста подписи. */
@@ -245,16 +317,19 @@ export function layoutSankey(
   for (const node of nodes) obstacles[node.layer]!.push(node);
   for (const col of obstacles) col.sort((a, b) => a.by0 - b.by0);
   let routedHeight = height;
-  const links: LaidLink[] = g.links.map((l, index) => {
+  const gaps = obstacles.map(() => new Map<number, Gap>());
+  const routes = g.links.map((l, index) => {
     const { source: _s, target: _t, value: _v, width: w, y0: _y0, y1: _y1, index: _i, ...rest } = l;
     const src = l.source as DNode;
     const dst = l.target as DNode;
     const long = (layer.get(dst.id) ?? 0) - (layer.get(src.id) ?? 0) > 1;
     const width = Math.max(MIN_LINK_PX, w ?? 0);
-    const route = long ? routeLongLink(obstacles, byId.get(src.id)!, byId.get(dst.id)!, _y0!, _y1!, width, height) : null;
+    const route = long ? routeLongLink(obstacles, byId.get(src.id)!, byId.get(dst.id)!, _y0!, _y1!, width, height, gaps) : null;
     if (route) routedHeight = Math.max(routedHeight, route.requiredHeight);
-    return { ...rest, source: src.id, target: dst.id, index, path: route?.path ?? path(l) ?? "", width, long };
+    return { ...rest, source: src.id, target: dst.id, index, path: route?.draw ?? path(l) ?? "", width, long };
   });
+  for (const column of gaps) for (const gap of column.values()) separatePassages(gap);
+  const links: LaidLink[] = routes.map(l => ({ ...l, path: typeof l.path === "string" ? l.path : l.path() }));
   return { width, height: routedHeight, columns, spacing, lastLabelMax, sizes, nodes, links, crossings: layoutCrossings({ nodes, links }) };
 }
 

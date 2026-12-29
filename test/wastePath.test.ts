@@ -82,19 +82,21 @@ describe("wastePath: пример 1 §2.3 — vanilla:steel_mill_v2 (500 раб�
     near(bare.ash + bare.ashInComposition, 2.221);
   });
 
-  it("с мусором работников переработки (сортировка 50 чел. × 0.6 кг = 0.03 т): в печь 10.289, зола 2.2255; 1 большая печь", () => {
-    near(r.processing.workersWaste, 0.03);
-    expect(r.processing.workersWasteComposition).toEqual({ bio: 0.005, burnable: 0.01, other: 0.015 });
+  it("с мусором работников переработки (сортировка 12 чел. × 0.6 кг = 0.0072 т): в печь 10.266, зола 2.2221; 1 большая печь", () => {
+    near(r.processing.workersWaste, 0.0072, 1e-10);
+    near(r.processing.workersWasteComposition.bio, 0.0012, 1e-10);
+    near(r.processing.workersWasteComposition.burnable, 0.0024, 1e-10);
+    near(r.processing.workersWasteComposition.other, 0.0036, 1e-10);
     expect(r.incinerator!.id).toBe("vanilla:incinerator_big");
     expect(r.incinerator!.count).toBe(1);
-    near(r.incinerator!.inputPerDay, 10.289);
-    near(r.ash.total, 2.2255);
+    near(r.incinerator!.inputPerDay, 10.266);
+    near(r.ash.total, 2.2221);
     near(r.ash.inComposition, 0.553);
     expect(r.incinerator!.residue).toEqual({});
     expect(r.hazardousPlant!.count).toBe(0);
   });
 
-  it("свалка по умолчанию — средняя 220 т: потеря 0.27 (C2 + C12), дней до заполнения 220 / (2.2255 − 0.27)", () => {
+  it("свалка по умолчанию — средняя 220 т: потеря 0.27 (C2 + C12), дней до заполнения 220 / (2.2221 − 0.27)", () => {
     expect(r.dump!.id).toBe("vanilla:waste_storage_basic_big");
     expect(r.dump!.capacity).toBe(220);
     expect(r.dump!.lossPerDay).toBe(0.27);
@@ -121,6 +123,20 @@ describe("wastePath: C11А — первичная сортировка у steel_
   const f = m15.primarySorting;
   const steel = one(f.producer, false);
   const r = wastePath(steel, infra, model, { primarySorting: true });
+
+  it("A9 C1 — при остановленном производстве отделяется био работников, уменьшается зола", () => {
+    const b = buildingWaste(data.buildings["vanilla:steel_mill_v2"]!, model, 485);
+    const waste = splitWaste(0, b.shares, b.workers, model, 0, b.workerShares);
+    const mixed = wastePath(waste, infra, model, { primarySorting: true });
+    const sorted = wastePath(waste, infra, model, { primarySorting: true, primarySortingBio: true });
+    expect(mixed.incinerator!.input.bio).toBeCloseTo(0.0485, 6);
+    expect(sorted.primarySorted.bio).toBeCloseTo(0.0485, 6);
+    expect(sorted.incinerator!.input.bio ?? 0).toBe(0);
+    expect(sum(sorted.incinerator!.input)).toBeCloseTo(0.2425, 6);
+    expect(sum(sorted.incinerator!.input) + sum(sorted.primarySorted)).toBeCloseTo(waste.workers, 6);
+    expect(mixed.incinerator!.ash).toBeCloseTo(0.04365, 6);
+    expect(sorted.incinerator!.ash).toBeCloseTo(0.0291, 6);
+  });
 
   it("лом 1.965 ≈ 1.97; смешанный горючие 1.29 / прочие 7.86 / зола 0.55; био нет", () => {
     near(r.primarySorted.metal!, f.sorted.waste_steel, 0.01);
@@ -162,32 +178,32 @@ describe("wastePath: пример 2 §2.3 — vanilla:chemical_plant, по пр�
     expect(r.hazardousPlant!.output.ash).toBeUndefined();
   });
 
-  it("печь: вход 1.253 без мусора работников переработки, 1.313 с ним; зола 0.114; 1 + 1 + 1 здание; химикаты 0.0218", () => {
+  it("печь: вход 1.253 без мусора работников переработки, 1.25454 с ним; зола 0.10522; 1 + 1 + 1 здание; химикаты 0.0218", () => {
     near(r.incinerator!.inputPerDay - r.processing.workersWaste, 1.253);
-    near(r.processing.workersWaste, 0.06);
-    near(r.incinerator!.inputPerDay, 1.313);
-    near(r.incinerator!.burned, 1.199);
-    near(r.ash.total, 0.114);
+    near(r.processing.workersWaste, 0.0012, 1e-10);
+    near(r.incinerator!.inputPerDay, 1.25454);
+    near(r.incinerator!.burned, 1.14932);
+    near(r.ash.total, 0.10522);
     expect([r.sorting!.count, r.hazardousPlant!.count, r.incinerator!.count]).toEqual([1, 1, 1]);
     expect(r.processing.consumables).toHaveLength(1);
     expect(r.processing.consumables[0]!.resource).toBe("chemicals");
     near(r.processing.consumables[0]!.perDay, 0.442 * 0.037 * 50 / 37.5);
   });
 
-  it("с первичной сортировкой: строительные 0.156 у производства, общей сортировки нет, завод опасных как без неё; в печь 1.229, зола 0.099", () => {
+  it("с первичной сортировкой: строительные 0.156 у производства, общей сортировки нет, завод опасных как без неё; в печь 1.19947, зола 0.09423", () => {
     const p = wastePath(chem, infra, model, { primarySorting: true });
     near(p.sorted.atProduction.construction!, 0.156);
     expect(p.sorting).toBeNull();
     expect(p.hazardousPlant).toEqual(r.hazardousPlant);
     near(p.sorted.total.construction!, 0.156 + 0.043);
-    // Мусор работников — только завода опасных (0.03).
-    near(p.processing.workersWaste, 0.03);
-    near(p.incinerator!.inputPerDay, 1.229);
-    near(p.ash.total, 0.099);
+    // Мусор работников — только завода опасных (1 человек).
+    near(p.processing.workersWaste, 0.0006, 1e-10);
+    near(p.incinerator!.inputPerDay, 1.19947);
+    near(p.ash.total, 0.09423);
     expect(p.dump!.notFilling).toBe(true);
   });
 
-  it("зола 0.114 < потери средней свалки 0.27 — «не заполняется»", () => {
+  it("зола 0.10522 < потери средней свалки 0.27 — «не заполняется»", () => {
     expect(r.dump!.notFilling).toBe(true);
     expect(r.dump!.daysToFill).toBeNull();
   });
@@ -231,7 +247,7 @@ describe("wastePath: печь — C9 (incinerator_powerplant, вход 30 т)", 
     near(r.residue.aluminium!, f.output.waste_aluminium);
   });
 
-  it("выбор печи по параметру; число печей = ⌈вход / пропускная⌉, загрузка — для показа", () => {
+  it("выбор печи по параметру; число печей = ⌈вход / пропускная⌉, загрузка определяет штат обычной печи", () => {
     const r = wastePath(withMixed({ other: 100 }), infra, model, { incinerator: "dlc3:incinerator" });
     expect(r.incinerator!.id).toBe("dlc3:incinerator");
     // Сортировка: 100 т → 2 здания (2 × 50 работников × 0.6 кг = 0.06 т мусора работников в печь).
@@ -314,14 +330,25 @@ describe("wastePath: свалка — дней до заполнения", () =>
 });
 
 describe("wastePath: нужды зданий переработки (B2)", () => {
-  it("работники и электричество — на здание целиком; у печи токена нет — только база работников (S-119)", () => {
+  it("A6.4 — 25 т на сортировке и порог второй печи с учётом отходов персонала", () => {
+    const path = (other: number) => wastePath(withMixed({ other }), infra, model, { incinerator: "dlc3:incinerator" });
+    const half = path(25).processing.buildings[0]!;
+    expect(half.workers).toBe(25);
+    near(half.maxMW, 0.015 + 0.0125, 1e-10);
+    near(half.workersWaste, 0.015, 1e-10);
+    // 20 работников сортировки дают 0,012 т, пропускная печи 20 т.
+    expect(path(19.988).incinerator!.count).toBe(1);
+    expect(path(19.989).incinerator!.count).toBe(2);
+  });
+
+  it("работники и электричество — по массе; у печи токена нет — только база работников (S-119)", () => {
     const r = wastePath(one("vanilla:chemical_plant"), infra, model);
     const by = Object.fromEntries(r.processing.buildings.map((b) => [b.id, b]));
-    // Сортировка: 0.03 МВт процесса (ini) + 50 × 0.0005.
-    near(by["vanilla:waste_generalseparation"]!.maxMW, 0.055);
-    near(by["vanilla:waste_generalseparation"]!.maxMWhPerDay, 3.3);
-    near(by["vanilla:incinerator_big"]!.maxMWhPerDay, 25 * 0.0005 * 60);
-    expect(r.processing.workers).toBe(50 + 50 + 25);
+    const mw = 0.03 * r.sorting!.inputPerDay / 50 + 0.0005;
+    near(by["vanilla:waste_generalseparation"]!.maxMW, mw, 1e-10);
+    near(by["vanilla:waste_generalseparation"]!.maxMWhPerDay, mw * 60, 1e-10);
+    near(by["vanilla:incinerator_big"]!.maxMWhPerDay, 0.0005 * 60);
+    expect(r.processing.workers).toBe(3);
     // У печи мусора работников нет ($WASTE_WORKERS_DISABLE).
     expect(by["vanilla:incinerator_big"]!.workersWaste).toBe(0);
   });

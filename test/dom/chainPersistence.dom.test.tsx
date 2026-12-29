@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { defaultVehicleTarget } from "../../src/ui/targets";
+import { defaultTarget, defaultVehicleTarget } from "../../src/ui/targets";
 import * as vehicles from "../../src/ui/vehiclesData";
 import { App } from "../../src/ui/components/App";
 import { dicts } from "../../src/i18n";
@@ -12,7 +12,7 @@ import {
 } from "../../src/ui/savedChains";
 
 const t = dicts.en;
-const snap = (name: string) => makeSnapshot(emptyChainState(), name, { newId: () => name, now: new Date("2026-01-01") });
+const snap = (name: string) => makeSnapshot({ ...emptyChainState(), targets: [defaultTarget()] }, name, { newId: () => name, now: new Date("2026-01-01") });
 const disk = () => readSavedChains().chains;
 const names = () => disk().map(c => c.name);
 const button = (label: string) => Array.from(document.querySelectorAll("button")).find(b => b.textContent === label)!;
@@ -59,6 +59,44 @@ it("S-125: запись из другого окна и совпавшие им�
   await finish("Other");
   await vi.waitFor(() => expect(names().sort()).toEqual(["Alpha", "Beta", "Other", "Other (2)"]));
   expect(new Set(disk().map(c => c.id)).size).toBe(4);
+});
+
+it("A4 — пустой черновик сохраняет библиотеку, отмена сохраняет черновик", async () => {
+  await load("Alpha");
+  await click(document.querySelector(".modal-close")!);
+  const before = localStorage.getItem(SAVED_CHAINS_KEY);
+  await click(document.querySelector(".target-remove")!);
+  expect(button(t.chainUpdate).disabled).toBe(true);
+  expect(button(t.chainSaveAs).disabled).toBe(true);
+  expect(host.textContent).toContain(t.emptySaveHint);
+  await click(button(t.chainNew));
+  expect(document.querySelector<HTMLButtonElement>(".chain-confirm button")!.disabled).toBe(true);
+  await click(button(t.chainCancel));
+  await click(button(t.chainsOpen));
+  expect(document.querySelector<HTMLInputElement>(".chains-saveas input")!.disabled).toBe(true);
+  await act(async () => { document.querySelector(".chains-saveas")!.dispatchEvent(new Event("submit", { cancelable: true })); });
+  await load("Beta");
+  expect(document.querySelector<HTMLButtonElement>(".chain-confirm button")!.disabled).toBe(true);
+  await click(button(t.chainCancel));
+  expect(host.querySelector(".chain-start")).toBeTruthy();
+  await load("Beta");
+  await click(button(t.chainReplace));
+  await vi.waitFor(() => expect(host.querySelector(".chain-title")?.textContent).toBe("Beta"));
+  expect(localStorage.getItem(SAVED_CHAINS_KEY)).toBe(before);
+});
+
+it("A4 — загрузка не стирает правки безымянной цепочки без подтверждения", async () => {
+  await click(document.querySelector(".modal-close")!);
+  await click(document.querySelector(".target-add")!);
+  await click(document.querySelector(".rpick-item")!);
+  await click(button(t.chainsOpen));
+  await load("Alpha");
+  await click(button(t.chainCancel));
+  expect(host.querySelectorAll(".target-res")).toHaveLength(2);
+  await load("Beta");
+  await click(document.querySelector<HTMLButtonElement>(".chain-confirm button")!);
+  await vi.waitFor(() => expect(host.querySelector(".chain-title")?.textContent).toBe("Beta"));
+  expect(disk()[0]!.state.targets).toHaveLength(2);
 });
 
 async function editAlpha() {
@@ -112,7 +150,7 @@ it.each(["update", "new", "saveAs"])("S-126: %s не теряет чернови
   const restore = failWrites();
   if (action === "new") {
     await click(button(t.chainNew));
-    await click(button(t.chainSaveContinue));
+    await click(document.querySelector<HTMLButtonElement>(".chain-confirm button")!);
   } else if (action === "saveAs") {
     await click(button(t.chainSaveAs));
     await act(() => {
@@ -137,14 +175,14 @@ it("S-126: отказ записи оставляет Alpha открытой, п
   await click(button(t.chainsOpen));
   await load("Beta");
   const restore = failWrites();
-  await click(button(t.chainSaveContinue));
+  await click(document.querySelector<HTMLButtonElement>(".chain-confirm button")!);
   await vi.waitFor(() => expect(document.querySelector(".chains-messages")?.textContent).toContain(t.chainsWriteFailed));
   expect(document.querySelector(".chain-title")?.textContent).toBe("Alpha");
   expect(document.querySelector(".chain-mod")).toBeTruthy();
   expect(disk()[0]!.state.targets).toHaveLength(1);
   restore();
   await load("Beta");
-  await click(button(t.chainSaveContinue));
+  await click(document.querySelector<HTMLButtonElement>(".chain-confirm button")!);
   await vi.waitFor(() => expect(document.querySelector(".chain-title")?.textContent).toBe("Beta"));
   expect(disk()[0]!.state.targets).toHaveLength(2);
 });
@@ -154,7 +192,7 @@ it.each([true, false])("Новая цепочка без имени. Отмен�
   await click(document.querySelector(".target-add")!);
   await click(document.querySelector(".rpick-item")!);
   await click(button(t.chainNew));
-  await click(button(t.chainSaveContinue));
+  await click(document.querySelector<HTMLButtonElement>(".chain-confirm button")!);
   if (cancel) {
     await click(document.querySelector(".modal-close")!);
     await click(button(t.chainSaveAs));
@@ -164,7 +202,7 @@ it.each([true, false])("Новая цепочка без имени. Отмен�
   });
   await vi.waitFor(() => expect(disk()).toHaveLength(3));
   expect(disk()[0]!.state.targets).toHaveLength(2);
-  expect(document.querySelectorAll(".target-res")).toHaveLength(cancel ? 2 : 1);
+  expect(document.querySelectorAll(".target-res")).toHaveLength(cancel ? 2 : 0);
 });
 
 it("Импорт цепочки с техникой запрашивает каталог и сохраняет модель", async () => {

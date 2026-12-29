@@ -558,7 +558,7 @@ describe("мусор работников (кг/чел/сут по карточ�
     expect(buildingWaste(data.buildings["vanilla:water_well_big"]!, model).workers).toBeCloseTo((0.2 * staff(data.buildings["vanilla:water_well_big"]!)) / 1000, 12);
   });
 
-  it("работники — в смешанный, от построенных зданий; производство — по загрузке (Без излишков)", () => {
+  it("работники — в смешанный, от требуемого штата; производство — по загрузке (Без излишков)", () => {
     const b = data.buildings["vanilla:plastics_factory"]!;
     const half = 6.6 / 2;
     const base: ChainInput = { targets: [{ resource: "plastics", perDay: half }], year: 1990, quality: 1, recipe: {}, imports: ["chemicals", "oil"] };
@@ -567,8 +567,8 @@ describe("мусор работников (кг/чел/сут по карточ�
     const per = buildingWaste(b, model);
     expect(full.production).toBeCloseTo(per.production, 9);
     expect(exact.production).toBeCloseTo(per.production / 2, 9);
-    expect(exact.workers).toBeCloseTo(per.workers, 12);
-    expect(exact.mixed).toBeCloseTo(exact.production - exact.hazardous + per.workers, 9);
+    expect(exact.workers).toBeCloseTo(per.workers / 2, 12);
+    expect(exact.mixed).toBeCloseTo(exact.production - exact.hazardous + per.workers / 2, 9);
   });
 
   it("станция водоподготовки: производства нет, работники остаются", () => {

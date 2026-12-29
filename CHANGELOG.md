@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Русская версия — [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## Unreleased
+
+## 2.7.0 — 2026-12-29 — Staffing, refineries and shared chains
+
+- Updated the calculation guide to explain when workers’ bio waste is collected separately and why power, water and sewage facilities are planned with full staffing.
+- Resource and waste diagrams now have smoother ribbon joins. Long ribbons run separately where there is enough space between blocks.
+- Clicking or tapping a flow now keeps the building selected. Keyboard focus highlights the ribbon itself without a rectangular outline. Enter and Space toggle its details.
+- The left panel shows saved target icons. Suggested names include the amount for a single target, or the first two names and a count of the remaining targets. Replacing frozen amounts now reports how many resources changed or confirms that the amounts already match.
+- Saved chains can now include frozen daily amounts for resources used in the calculation. These snapshots work without local statistics and warn about differences in catalogs, DLC and settings. New chains and bundles use format 4. Import supports formats 1–4.
+- Building totals now match the visible rows. Water supply appears in Utilities and has separate staffing and power rows. When water is a target, its producer stays in Buildings.
+- Fuel, bitumen and kerosene assigned to the same refinery now share its capacity, oil and staff. One load switch controls all orders for that refinery. Orders assigned to different refineries stay separate.
+- Expand Complex staff to compare required staff with available positions across the chain and services. The Buildings table shows how to distribute staff evenly or fill buildings in sequence.
+- Staff water, sewage, electricity and waste now follow the workers and engineers needed for planned output. Waste processing also accounts for actual tonnage. Critical services retain full staff.
+- Mining machines keep producing even when demand is lower. The calculator shows the excess as surplus even with “No surplus” enabled.
+- When switching chains or starting a new one, the prompt names the current chain and shows Save, Don’t save and Cancel below the question.
+- The chain library and the current chain header show the in-game year of each saved version.
+- When you load save statistics from a different year, you can use the save year or keep the calculation year. This choice is available even when autofill is off.
+- A new chain starts empty. You can remove the last target and return to the empty draft after reloading. Add a target before saving to the library.
+- Search for resources and vehicles in Russian or English. Search ignores case, spaces, hyphens and the difference between е and ё.
+- The Resources tab now explains why a resource is imported, including zero extraction and insufficient deposits. When raw materials are excluded, External supply shows how much you still need after using your own stock.
+
 ## 2.6.5 — 2026-12-29 — Water, power and resource balances
 
 ### Fixed

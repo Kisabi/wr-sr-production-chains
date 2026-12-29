@@ -212,7 +212,7 @@ describe("импорт", () => {
     const data = game({ "vanilla:a": { out: { A: 1 }, in: { Z: 1 } }, "vanilla:z": { kind: "mine", out: { Z: 1 } } });
     const r = run(data, "A", 1, { quality: 0 });
     expect(r.nodes.Z).toMatchObject({ isImport: true, producerId: null });
-    expect(r.warnings).toEqual([expect.objectContaining({ code: "zeroOutput", resource: "Z" })]);
+    expect(r.warnings).toEqual([expect.objectContaining({ code: "zeroExtraction", resource: "Z" })]);
     expect(importOf(r, "Z")).toBe(1);
   });
 });

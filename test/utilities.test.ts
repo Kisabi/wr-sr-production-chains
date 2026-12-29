@@ -170,6 +170,26 @@ describe("расчёт: N станций, очистных, мусорной Э�
     expect(result.share).toBe(0);
   });
 
+  it("A9 C1–C2 — энергия по входу в печь после сортировки и обезвреживания", () => {
+    const run = (primarySortingBio: boolean) => calculateChain(data, {
+      targets: [{ resource: "chemicals", perDay: 1 }], year: 1960, quality: 1, imports: [], recipe: {},
+      exactLoad: true, excludeRaw: true, utilities: {},
+      wastePath: { incinerator: "vanilla:incinerator_powerplant", primarySorting: true, primarySortingBio },
+    });
+    const mixed = run(false);
+    const sorted = run(true);
+    const removed = sorted.wastePath!.primarySorted.bio!;
+    expect(removed).toBeGreaterThan(0);
+    expect(sorted.waste!.hazardous).toBeGreaterThan(0);
+    const input = sorted.wastePath!.incinerator!.input;
+    expect(input.bio).toBeGreaterThan(0);
+    expect(mixed.wastePath!.incinerator!.input.bio! - input.bio!).toBeCloseTo(removed, 8);
+    const energy = sorted.utilities!.wastePower!.averageMWhPerDay;
+    expect(energy).toBeCloseTo(input.burnable! * 11 + input.other! * 3.52 + input.bio! * 7.7, 8);
+    expect(mixed.utilities!.wastePower!.averageMWhPerDay - energy).toBeCloseTo(removed * 7.7, 8);
+    expect(sorted.utilities!.power!.demandMWhPerDay).toBeCloseTo(sorted.totals.maxMWhPerDay + sorted.wastePath!.processing.maxMWhPerDay, 8);
+  });
+
   it("выбор: по умолчанию угольная vanilla, большая очистная, большая скважина; неизвестный id — по умолчанию", () => {
     const d = { powerMWhPerDay: 3000, sewagePerDay: 200, sewagePollution: 0.52, incinerator: null };
     const def = utilities(data, d)!;

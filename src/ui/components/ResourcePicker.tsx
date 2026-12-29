@@ -3,6 +3,7 @@
 // Home/End — края, Enter/пробел — выбор. Из поля поиска: ↓ — в сетку, Enter — первый найденный.
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { fill, type Dict } from "../../i18n";
+import { searchKey } from "../names";
 import { Icon } from "./Icon";
 import { useHoverCard } from "./HoverCard";
 import type { JSX } from "preact";
@@ -10,6 +11,7 @@ import type { JSX } from "preact";
 export interface ResourceOption {
   id: string;
   name: string;
+  otherName?: string;
   icon?: string;
 }
 
@@ -63,10 +65,10 @@ export function ResourcePicker({ t, label, groups, value, onChange, autoFocus }:
   }, []);
 
   const shown = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase();
+    const q = searchKey(query.trim());
     if (!q) return groups;
     return groups
-      .map((g) => ({ ...g, options: g.options.filter((o) => o.name.toLocaleLowerCase().includes(q) || o.id.includes(q)) }))
+      .map((g) => ({ ...g, options: g.options.filter((o) => [o.name, o.otherName, o.id].some((value) => value && searchKey(value).includes(q))) }))
       .filter((g) => g.options.length > 0);
   }, [groups, query]);
   const flat = shown.flatMap((g) => g.options);

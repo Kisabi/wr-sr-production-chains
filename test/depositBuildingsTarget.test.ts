@@ -59,6 +59,8 @@ describe("расчёт цепочки при цели «N зданий»", () =>
     expect(per).toBeGreaterThan(0);
     expect(n.producerId).toBe(COAL);
     expect(n.built).toBe(3);
+    expect(r.staffing.chain.required.total).toBe(3 * 220);
+    expect(r.staffing.chain.required).toEqual(r.staffing.chain.places);
     expect(n.deposits?.groups ?? []).toHaveLength(0);
     expect(n.outPerBuilding).toBeCloseTo(per, 9);
     // С залежами тот же спрос построил бы только заданные шахты (3 × выпуск «остальной» меньше выпуска двух по 100 %).

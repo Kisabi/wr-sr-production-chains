@@ -148,7 +148,7 @@ export function PanelRail({ t, rows, labels, open, controls, onOpen, openRef, ch
       </button>
       {chains && (
         <button ref={chains.openRef} type="button" class="rail-btn rail-chains" aria-haspopup="dialog" title={chainsLabel} aria-label={chainsLabel} onClick={chains.onOpen}>
-          <FolderIcon />
+          {chains.slot.targets?.[0]?.icon ? <Icon icon={chains.slot.targets[0].icon} alt="" size={28} /> : <FolderIcon />}
           {chainSlot?.modified && <span class="chain-dot rail-dot" aria-hidden="true" />}
         </button>
       )}
@@ -586,7 +586,8 @@ export function InputPanel(p: Props) {
   const veh = p.vehicles;
   const vehRows = veh?.rows ?? [];
   const canAddVeh = vehRows.length < MAX_VEHICLE_TARGETS;
-  // Всего целей ≥ 1: у единственной строки любого вида удаление выключено.
+  const empty = !rows.length && !vehRows.length;
+  useEffect(() => { if (empty) setCollapsed(false); }, [empty]);
   const canRemove = rows.length + vehRows.length > MIN_TARGETS;
   const first = rows[0] ?? vehRows[0];
   // Окно выбора модели — одно на панель: row — ключ строки, у которой меняют модель (null — новая цель «+ Техника»).
@@ -622,7 +623,7 @@ export function InputPanel(p: Props) {
         <button type="button" class="panel-toggle" aria-expanded={!collapsed} aria-controls={bodyId} onClick={() => setCollapsed((c) => !c)}>
           <Icon icon={first?.icon} alt={first?.name ?? ""} size={22} />
           <span class="toggle-text">
-            {t.panelTitle}: {p.targetsShort || "…"}
+            {t.panelTitle}: {p.targetsShort || t.firstTarget}
           </span>
           <ChevronIcon />
         </button>

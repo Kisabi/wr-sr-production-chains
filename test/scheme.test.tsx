@@ -39,7 +39,7 @@ describe("схема: электроника, настройки по умолч
   const { html, model } = draw();
 
   it("есть svg с role img и подписью", () => {
-    expect(html).toMatch(/<svg[^>]*role="img"/);
+    expect(html).toMatch(/<svg[^>]*role="group"/);
     expect(html).toMatch(/aria-label="Схема цепочки: \d+ здани[йяе]?, потоков: \d+"/);
   });
 
@@ -171,6 +171,24 @@ describe("Обход промежуточных блоков (2.6.0)", () => {
     },
     simple: { targets: [{ resource: "steel", perDay: 10 }] },
   };
+  it("A8.3 · уголь и бокситы проходят раздельно без изменения блоков и высоты", () => {
+    const model = sankeyModel(calculateChain(real, input({ ...cases.city, producerMode: "fixed" })), real, { showWater: false });
+    for (const height of [600, 800]) {
+      const layout = layoutSankey(model, 1100, height);
+      expect(layout.height).toBe(height);
+      const [coal, bauxite] = ["coal", "bauxite"].map(resource => {
+        const link = layout.links.find(l => l.resource === resource && l.long)!;
+        const span = link.path.match(/([\d.]+),([\d.]+)H([\d.]+)/)!;
+        return { y: Number(span[2]), width: link.width, length: Number(span[3]) - Number(span[1]) };
+      });
+      const gap = coal!.y - bauxite!.y - (coal!.width + bauxite!.width) / 2;
+      if (height === 600) {
+        expect(coal!.length).toBeCloseTo(67.68, 2);
+        expect(gap).toBeCloseTo(2);
+      } else expect(gap).toBeGreaterThan(2);
+    }
+  });
+
   for (const [name, params] of Object.entries(cases)) {
     it(name, () => {
       const model = sankeyModel(calculateChain(real, input(params)), real, { showWater: true });

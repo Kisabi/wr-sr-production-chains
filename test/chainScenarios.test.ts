@@ -11,10 +11,10 @@ import { toViewModel } from "../src/ui/viewModel";
 
 const data = JSON.parse(readFileSync("public/data/data.json", "utf8")) as GameData;
 const cases = [
-  { resource: "ecomponents", perDay: 3.75, workers: 1870, furnaces: 2, stations: 1, rows: 14, nodes: 25, links: 26, energy: 354.55068 },
-  { resource: "alumina", perDay: 199.8, workers: 4215, furnaces: 2, stations: 1, rows: 8, nodes: 21, links: 20, energy: 587.31366 },
+  { resource: "ecomponents", perDay: 3.75, workers: 1870, furnaces: 2, stations: 1, rows: 14, nodes: 25, links: 26, energy: 354.32119349 },
+  { resource: "alumina", perDay: 199.8, workers: 4215, furnaces: 2, stations: 1, rows: 8, nodes: 21, links: 20, energy: 587.02781798 },
   // Вода служб требует ещё двух станций водоподготовки, их персонал также даёт отходы.
-  { resource: "steel", perDay: 17200, workers: 406260, furnaces: 312, stations: 38, rows: 7, nodes: 9, links: 8, energy: 83342.14536 },
+  { resource: "steel", perDay: 17200, workers: 406260, furnaces: 312, stations: 38, rows: 7, nodes: 9, links: 8, energy: 83342.10107692 },
 ];
 
 it("глинозём и малый химзавод — единственный узел цели с реальным остатком", () => {
@@ -59,10 +59,12 @@ describe("Контрольные цепочки с мусорной электр
       wastePath: { incinerator: "vanilla:incinerator_powerplant", dump: "vanilla:waste_storage_basic_big", primarySorting: true, primarySortingBio: false },
     });
     const result = calculateChain(data, { ...input, imports: ["wood"] });
-    expect(result.nodes.water!.demand).toBeCloseTo(487, 9);
-    expect(result.nodes.drinking_water!.demand).toBeCloseTo(105.4, 9);
-    expect(result.utilities!.sewage!.flowPerDay).toBeCloseTo(487.1, 9);
-    expect(result.utilities!.sewage!.pollution).toBeCloseTo((result.totals.sewagePollution! * 484.1 + 3 * 0.52) / 487.1, 9);
+    // 60 человек на трёх мусорных ЭС и 22 на заводе опасных отходов.
+    expect(result.wastePath!.processing.workers).toBe(82);
+    expect(result.nodes.water!.demand).toBeCloseTo(486.44, 9);
+    expect(result.nodes.drinking_water!.demand).toBeCloseTo(104.84, 9);
+    expect(result.utilities!.sewage!.flowPerDay).toBeCloseTo(486.54, 9);
+    expect(result.utilities!.sewage!.pollution).toBeCloseTo((result.totals.sewagePollution! * 484.1 + 2.44 * 0.52) / 486.54, 9);
     const vm = toViewModel(result, data, "ru");
     const water = vm.connect.cards.find((c) => c.id === "water")!.rows;
     expect(vm.total.water).toBe("102,40");
@@ -72,23 +74,117 @@ describe("Контрольные цепочки с мусорной электр
     expect(water.find((x) => x.id === "need")!.value).toBe(vm.total.waterTotal);
     expect(water.find((x) => x.id === "sewage")!.value).toBe(vm.total.sewage);
     const estimates = vm.waterEstimates!;
-    expect(estimates.consumption.rows.map((r) => r.value)).toEqual(["484,00", "0,10", "0,80", "2,20", "3,10", "487,10"]);
-    expect(estimates.sewage.rows.at(-1)!.value).toBe("487,10");
-    expect(estimates.drinking.rows.at(-1)!.value).toBe("105,50");
-    expect(estimates.purified.rows.at(-1)!.value).toBe("105,40");
-    expect(toViewModel(result, data, "en").waterEstimates!.consumption.rows.at(-1)!.value).toBe("487.10");
+    expect(estimates.consumption.rows.map((r) => r.value)).toEqual(["484,00", "0,10", "0,80", "1,64", "2,54", "486,54"]);
+    expect(estimates.sewage.rows.at(-1)!.value).toBe("486,54");
+    expect(estimates.drinking.rows.at(-1)!.value).toBe("104,94");
+    expect(estimates.purified.rows.at(-1)!.value).toBe("104,84");
+    expect(toViewModel(result, data, "en").waterEstimates!.consumption.rows.at(-1)!.value).toBe("486.54");
     const direct = calculateChain(data, { ...input, imports: ["wood"], water: { ...input.water!, quality: 1 } });
     expect(direct.drinkingWater).toBeNull();
-    expect(direct.nodes.water!.demand).toBeCloseTo(487);
-    expect(direct.utilities!.sewage!.flowPerDay).toBeCloseTo(487);
+    expect(direct.nodes.water!.demand).toBeCloseTo(486.44);
+    expect(direct.utilities!.sewage!.flowPerDay).toBeCloseTo(486.44);
     const workers = sankeyModel(direct, data, { showWater: true }).links.filter((l) => l.target === "workers");
     expect(workers).toHaveLength(1);
-    expect(workers[0]!.perDay).toBeCloseTo(105.4);
+    expect(workers[0]!.perDay).toBeCloseTo(104.84);
     const chemicals = calculateChain(data, { ...input, imports: ["wood"], water: { ...input.water!, skipTreatmentConsumables: false } });
     expect(chemicals.utilities!.sewage!.chemicalsInDemand).toBe(true);
-    expect(chemicals.utilities!.sewage!.flowPerDay).toBeCloseTo(509.9);
-    expect(chemicals.nodes.water!.demand).toBeCloseTo(509.8);
+    expect(chemicals.utilities!.sewage!.flowPerDay).toBeCloseTo(509.36);
+    expect(chemicals.nodes.water!.demand).toBeCloseTo(509.26);
     expect(chemicals.warnings.some((w) => w.code.endsWith("NotConverged"))).toBe(false);
+  });
+
+  it("A6.4 — штат, вода, электричество и химикаты служб сходятся вместе", () => {
+    for (const skip of [true, false]) {
+      const input = buildChainInput({
+        targets: [{ resource: "fabric", perDay: 7.5 }], year: 1960, quality: 0.6, settings: emptySettings(),
+        excludeRaw: true, exactLoad: true, excludeTreatmentChemicals: skip,
+      });
+      const r = calculateChain(data, input);
+      expect(r.warnings.some(w => w.code.endsWith("NotConverged"))).toBe(false);
+      const proc = r.wastePath!.processing, sewage = r.utilities!.sewage!;
+      expect(r.totals.workers).toBe(skip ? 212 : 221);
+      expect(proc.workers).toBe(skip ? 7 : 8);
+      expect(proc.workers).toBe(r.staffing.processing.required.total);
+      expect(r.waterServices!.waste).toBeCloseTo(0.02 * proc.workers, 10);
+      expect(sewage.flowPerDay).toBeCloseTo(r.totals.sewagePerDay + 0.02 * (proc.workers + r.staffing.sewage.required.total), 9);
+      expect(r.utilities!.power!.demandMWhPerDay).toBeCloseTo(r.totals.maxMWhPerDay + proc.maxMWhPerDay, 9);
+      const treatment = r.nodes.drinking_water.inputs.find(x => x.resource === "chemicals")?.perDay ?? 0;
+      expect(treatment).toBeCloseTo(skip ? 0 : 0.008446153846, 9);
+      const extra = treatment + sewage.chemicalsPerDay + (proc.consumables.find(x => x.resource === "chemicals")?.perDay ?? 0);
+      expect(r.nodes.chemicals.demand).toBeCloseTo(0.75 + (skip ? 0 : extra), 7);
+    }
+  });
+
+  it("A6.4 — предупреждение при неустойчивом спросе на химикаты", () => {
+    const input = buildChainInput({
+      targets: [{ resource: "fabric", perDay: 7.5 }], year: 1960, quality: 0.6, settings: emptySettings(),
+      excludeRaw: true, exactLoad: true, excludeTreatmentChemicals: false,
+    });
+    // Условный завод расходует на переработку больше химикатов, чем можно вернуть за один шаг.
+    const wasteInfra = data.wasteInfra!.map(b => ({ ...b, consumables: b.consumables?.map(c =>
+      c.resource === "chemicals" ? { ...c, perDay: c.perDay * 100 } : c) }));
+    const r = calculateChain({ ...data, wasteInfra }, input);
+    expect(r.warnings.map(w => w.code)).toContain("chemicalsNotConverged");
+    expect(r.nodes.chemicals.warnings).toContain("chemicalsNotConverged");
+  });
+
+  it.each([
+    // Добыча исключена, по спросу, химикаты исключены, штат цепочки, штат комплекса, места, забор, стоки.
+    [false, false, true, 5125, 5267, 5295, 486.44, 486.54],
+    [true, false, true, 4215, 4337, 4365, 467.84, 467.94],
+    [false, true, true, 4698, 4819, 5055, 469.168889, 469.268889],
+    [false, false, false, 5245, 5388, 5415, 509.26, 509.36],
+  ] as const)("A6.6 — глинозём и сталь, исключить добычу %s, по спросу %s, исключить химикаты %s",
+    (excludeRaw, exactLoad, excludeTreatmentChemicals, chain, people, places, intake, flow) => {
+      const r = calculateChain(data, buildChainInput({
+        targets: [{ resource: "alumina", perDay: 199.8 }, { resource: "steel", perDay: 43 }],
+        year: 1960, quality: 0.6, settings: emptySettings(), modes: { wood: { mode: "import" } },
+        excludeRaw, exactLoad, excludeTreatmentChemicals,
+        wastePath: { incinerator: "vanilla:incinerator_powerplant", dump: "vanilla:waste_storage_basic_big",
+          primarySorting: true, primarySortingBio: false },
+      }));
+      expect(r.warnings).toEqual([]);
+      expect(r.totals.workers).toBe(chain);
+      expect(r.staffing.chain.required.total).toBe(chain);
+      expect(r.staffing.required.total).toBe(people);
+      expect(r.staffing.places.total).toBe(places);
+      expect(r.nodes.water.demand).toBeCloseTo(intake, 5);
+      expect(r.utilities!.sewage!.flowPerDay).toBeCloseTo(flow, 5);
+      expect(r.staffing.processing.required.total).toBe(r.wastePath!.processing.workers);
+      expect(r.staffing.processing.groups.filter(g => g.buildingId === "vanilla:incinerator_powerplant")).toHaveLength(1);
+    });
+
+  // A6.6. Цели по стали по обе стороны первого порога, шаг 0,001 т/сут.
+  // Штат очистной влияет на собственные стоки, химикаты служб возвращаются в цепочку.
+  it.each([
+    [true, "power", 476.341, 1400], [false, "power", 471.941, 1400],
+    [true, "sewage", 915.040, 440], [false, "sewage", 883.013, 440],
+    [true, "incinerator", 61.634, 58.75], [false, "incinerator", 59.475, 58.75],
+  ] as const)("A6.6 — исключить химикаты %s, порог %s после %s т стали", (skip, key, lower, limit) => {
+    for (const count of [1, 2]) {
+      const r = calculateChain(data, buildChainInput({
+        targets: [{ resource: "steel", perDay: lower + (count - 1) / 1000 }],
+        year: 1960, quality: 0.6, settings: emptySettings(), excludeRaw: false,
+        exactLoad: true, excludeTreatmentChemicals: skip,
+        wastePath: { incinerator: "vanilla:incinerator_big", dump: "vanilla:waste_storage_basic_big",
+          primarySorting: true, primarySortingBio: false },
+      }));
+      expect(r.warnings).toEqual([]);
+      expect((r.nodes.chemicals?.demand ?? 0) > 0).toBe(!skip);
+      const path = r.wastePath!, power = r.utilities!.power!, sewage = r.utilities!.sewage!;
+      const staff = r.staffing;
+      const stage = key === "incinerator" ? path.incinerator! : r.utilities![key]!;
+      const flow = key === "power" ? power.demandMWhPerDay : key === "sewage" ? sewage.flowPerDay : path.incinerator!.inputPerDay;
+      expect(flow > limit + 1e-8).toBe(count === 2);
+      expect(stage.count).toBe(count);
+      const section = key === "incinerator" ? staff.processing : staff[key];
+      expect(section.groups.find(g => g.buildingId === stage.id)?.count).toBe(count);
+      expect(staff.power.required.total).toBe(20 * power.count);
+      expect(staff.sewage.required.total).toBe(20 * sewage.count);
+      expect(staff.required.total).toBe(r.totals.workers + path.processing.workers + 20 * (sewage.count + power.count));
+      expect(power.demandMWhPerDay).toBeCloseTo(r.totals.maxMWhPerDay + path.processing.maxMWhPerDay, 8);
+      expect(sewage.flowPerDay).toBeCloseTo(r.totals.sewagePerDay + 0.02 * (path.processing.workers + 20 * sewage.count), 8);
+    }
   });
 
   it("собственные стоки очистной могут потребовать ещё одну станцию", () => {

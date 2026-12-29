@@ -75,7 +75,7 @@ export interface BuildingWaste {
   production: number;
   /** Доли состава, сумма 1 (нет мусора производства — пусто). */
   shares: WasteComposition;
-  /** Мусор работников одного здания, т/сут. */
+  /** Мусор указанного штата, по умолчанию одного полного здания, т/сут. */
   workers: number;
   /** Доли видов в мусоре работников (сумма 1). */
   workerShares: WasteComposition;
@@ -178,7 +178,7 @@ export function workerShares(b: Pick<Building, "kind" | "typeToken">, model: Was
 }
 
 /** Мусор работников одного здания, т/сут: кг × люди (работники + с высшим образованием) / 1000; $WASTE_WORKERS_DISABLE — 0 (B11). */
-export const workersWaste = (b: Building, model: WasteModel): number => (b.workersWasteDisabled ? 0 : (workerKgOf(b, model) * staff(b)) / 1000);
+export const workersWaste = (b: Building, model: WasteModel, people = staff(b)): number => (b.workersWasteDisabled ? 0 : (workerKgOf(b, model) * people) / 1000);
 
 /** Склад скота здания, т (RESOURCE_TRANSPORT_LIVESTOCK; нет — 0). */
 export const livestockCapacity = (b: Pick<Building, "storage">): number =>
@@ -197,9 +197,9 @@ export const livestockWaste = (capacity: number, model: WasteModel): WasteAmount
  * Мусор одного здания при полном выпуске. q — материальные входы без воды; вода — вход water, м³; МВт·ч — процесс × 60.
  * У шахты production — rateMine (умножается на выпуск в цепочке), shares — состав типа шахты.
  */
-export function buildingWaste(b: Building, model: WasteModel): BuildingWaste {
+export function buildingWaste(b: Building, model: WasteModel, people = staff(b)): BuildingWaste {
   const { form, production, shares } = productionWaste(b, model);
-  return { form, production, shares, workers: workersWaste(b, model), workerShares: workerShares(b, model), livestockCapacity: livestockCapacity(b) };
+  return { form, production, shares, workers: workersWaste(b, model, people), workerShares: workerShares(b, model), livestockCapacity: livestockCapacity(b) };
 }
 
 /**

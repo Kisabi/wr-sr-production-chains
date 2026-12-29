@@ -177,10 +177,10 @@ describe("узел свалки: три числа", () => {
     expect([e.days, e.perYear, e.toNotFill]).toEqual(["One fills up in 17 days", "Per year ≈ 22 dumps", "So that none fills up: 49"]);
   });
 
-  it("сталь 43 т/день: зола 2,23 — одна за 112 дн., в год 4, чтобы не заполнялись 9; в подписи узла — дни", () => {
+  it("сталь 43 т/день: зола 2,22 — одна за 112 дн., в год 4, чтобы не заполнялись 9; в подписи узла — дни", () => {
     const vm = vmOf(steel());
     const d = vm.wastePath!.dump!;
-    expect([d.inflow, d.days, d.perYear, d.toNotFill]).toEqual(["2,23 т/день", "Одна заполнится за 112 дн.", "В год ≈ 4 свалки", "Чтобы не заполнялись: 9"]);
+    expect([d.inflow, d.days, d.perYear, d.toNotFill]).toEqual(["2,22 т/день", "Одна заполнится за 112 дн.", "В год ≈ 4 свалки", "Чтобы не заполнялись: 9"]);
     const html = render(<DisposalTab t={ru} lang="ru" data={data} path={vm.wastePath} scheme={vm.wasteScheme} initialSize={SIZE} />);
     expect(html).toContain(">Одна заполнится за 112 дн.<");
   });
@@ -330,9 +330,9 @@ describe("нужды переработки", () => {
       ["Большой мусоросжигательный завод", "1"],
     ]);
     for (const r of n.rows) expect(r.icon).toMatch(/^icons\/buildings\//);
-    expect(n.workers).toBe("125");
+    expect(n.workers).toBe("3");
     expect(n.extra.map((x) => x.name)).toEqual(["Химикаты", ru.wasteNeedsWorkersWaste]);
-    expect(n.extra[1]!.value).toBe("0,06");
+    expect(n.extra[1]!.value).toBe("0,0012");
     const s = vmOf(steel()).wastePath!.needs.rows[0]!;
     expect([s.flow, s.load]).toEqual(["11,97", "23,9 %"]);
     const vm = vmOf(chem());

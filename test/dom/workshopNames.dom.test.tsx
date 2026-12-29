@@ -42,7 +42,7 @@ it.each(["ru", "en"] as const)("Workshop (%s): поиск, дубли в пак�
   await vi.waitFor(() => expect(document.querySelector(".vp-opt")).toBeTruthy());
   const search = document.querySelector<HTMLInputElement>(".vp-search")!;
   await act(() => {
-    search.value = "demopack";
+    search.value = "DeMo‑ PaCk";
     search.dispatchEvent(new Event("input", { bubbles: true }));
   });
   const rows = [...document.querySelectorAll<HTMLElement>(".vp-opt")];

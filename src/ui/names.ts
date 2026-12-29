@@ -29,6 +29,9 @@ export function labelOf(source: Building["source"] | undefined): Dlc | undefined
 const other = (lang: Lang): Lang => (lang === "ru" ? "en" : "ru");
 const nonEmpty = (s: string | undefined): string | undefined => (s && s.trim() ? s : undefined);
 
+/** Поисковый ключ имени или ID. Переносы строк разделяют независимые имена. */
+export const searchKey = (s: string): string => s.toLowerCase().replace(/ё/g, "е").replace(/[^\S\r\n]|[\p{Pd}−]/gu, "");
+
 /** SPEC, «Локализация»: язык интерфейса → другой язык → nameRaw → id. */
 export function pickName(entity: { names: { en?: string; ru?: string }; nameRaw?: string } | undefined, id: string, lang: Lang): string {
   if (!entity) return id;

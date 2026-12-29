@@ -1,8 +1,9 @@
+import { defaultTarget } from "../src/ui/targets";
 import { afterEach, expect, it, vi } from "vitest";
 import { createChainWriter, mergeLibrary } from "../src/ui/chainWrites";
 import { emptyChainState, makeSnapshot, renameChain, SAVED_CHAINS_KEY, serializeSavedChains } from "../src/ui/savedChains";
 
-const snapshot = (name: string) => makeSnapshot(emptyChainState(), name, {
+const snapshot = (name: string) => makeSnapshot({ ...emptyChainState(), targets: [defaultTarget()] }, name, {
   newId: () => name, now: new Date("2026-01-01"),
 });
 const a = snapshot("A");

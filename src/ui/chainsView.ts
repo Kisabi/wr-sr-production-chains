@@ -12,12 +12,17 @@ import { overwriteChain, sortChains, type ChainSnapshot, type ChainSnapshotState
  * modified — состояние ≠ снимку текущей цепочки, а без текущей — ≠ пустому состоянию («Новая цепочка»).
  */
 export interface ChainSlot {
+  savedYear?: string;
+  targets?: ChainRowView["targets"];
+  quantity?: string;
   name: string | undefined;
   modified: boolean;
 }
 
 /** current — снимок currentChainId из списка (нет такого — undefined); modified — состояние ≠ снимку (без текущей — ≠ пустому). */
-export const chainSlot = (current: Pick<ChainSnapshot, "name"> | undefined, modified: boolean): ChainSlot => ({ name: current?.name, modified });
+export const chainSlot = (current: Pick<ChainSnapshot, "name" | "state"> | undefined, modified: boolean): ChainSlot => ({
+  name: current?.name, modified, ...(current ? { savedYear: current.state.year } : {}),
+});
 
 /**
  * Всё, что слот решает за интерфейс (SPEC «Сохранение цепочек»): имя или «Без названия» (приглушённо, если текущей нет),
@@ -47,7 +52,7 @@ export function chainSlotModel(slot: ChainSlot): ChainSlotModel {
     hasCurrent,
     modified: slot.modified,
     updateButton: hasCurrent ? "update" : "save",
-    confirmLoad: hasCurrent && slot.modified,
+    confirmLoad: slot.modified,
     confirmNew: slot.modified,
   };
 }
@@ -62,7 +67,7 @@ export type NewChainChoice = "saveContinue" | "replace" | "cancel";
 
 /**
  * Что делает «Новая цепочка»: reset — сбросить состояние (настройки, моды и список сохранённых цепочек не затрагиваются:
- * меняется только chains, и только «Сохранить и продолжить» перезаписью текущей); saveAsFirst — текущей нет, сначала открыть
+ * меняется только chains, и только «Сохранить» перезаписью текущей); saveAsFirst — текущей нет, сначала открыть
  * «Сохранить как…», сброс — после сохранения.
  */
 export function newChainOutcome(
@@ -71,6 +76,7 @@ export function newChainOutcome(
 ): { chains: readonly ChainSnapshot[]; reset: boolean; saveAsFirst: boolean } {
   if (choice === "cancel") return { chains: o.chains, reset: false, saveAsFirst: false };
   if (choice === "replace") return { chains: o.chains, reset: true, saveAsFirst: false };
+  if (!o.state.targets.length && !o.state.vehicleTargets.length) return { chains: o.chains, reset: false, saveAsFirst: false };
   if (o.currentId !== undefined && o.chains.some((c) => c.id === o.currentId)) return { chains: overwriteChain(o.chains, o.currentId, o.state, o.ctx), reset: true, saveAsFirst: false };
   return { chains: o.chains, reset: false, saveAsFirst: true };
 }
@@ -80,6 +86,8 @@ export interface ChainRowView {
   id: string;
   /** Пусто — «Без названия». */
   name: string;
+  savedYear: string;
+  frozen?: boolean;
   /** Дата изменения на языке интерфейса. */
   date: string;
   /** ISO — для `<time datetime>`. */
@@ -105,6 +113,8 @@ export function chainRows(
   return sortChains(chains).map((c) => ({
     id: c.id,
     name: c.name,
+    savedYear: c.state.year,
+    ...(c.state.fixedStock ? { frozen: true } : {}),
     date: formatDateTime(c.updatedAt, lang),
     updatedAt: c.updatedAt,
     targets: c.state.targets.map((t): ChainRowView["targets"][number] => ({
@@ -162,7 +172,7 @@ export function dialogReducer(ui: DialogUi, a: DialogAction): DialogUi {
   }
 }
 
-/** Загрузка спрашивает подтверждение, когда у текущей цепочки «изменено»; текущей нет — без вопроса. */
+/** Загрузка спрашивает подтверждение, при несохранённых изменениях, включая безымянный черновик. */
 export const needsLoadConfirm = (currentId: string | undefined, modified: boolean): boolean =>
   chainSlotModel({ name: currentId === undefined ? undefined : "", modified }).confirmLoad;
 

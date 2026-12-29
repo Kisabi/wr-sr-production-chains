@@ -357,6 +357,14 @@ function SvgIcon({ href, x, y, size }: { href?: string; x: number; y: number; si
   return <image href={import.meta.env.BASE_URL + href} x={x} y={y} width={size} height={size} />;
 }
 
+const BLOCK_RADIUS = 6;
+
+// Горизонтальные касательные продолжаются под скруглениями. У коротких и обходных
+// путей одинаковое начало Mx,yC… и абсолютные координаты кривых.
+function joinedPath(path: string) {
+  return path.replace(/^M([^,]+),([^C]+)C/, (_, x, y) => `M${Number(x) - BLOCK_RADIUS},${y}H${x}C`) + `h${BLOCK_RADIUS}`;
+}
+
 function ChartNode(props: { c: ChartCtx; n: LaidNode; lines: NodeLines; maxLabel: number; icon: number; dim: boolean; selected: boolean; onSelect: (id: string) => void }) {
   const { c, n, icon, dim, selected, onSelect } = props;
   const hc = useHoverCard(() => c.a.card(n));
@@ -370,7 +378,7 @@ function ChartNode(props: { c: ChartCtx; n: LaidNode; lines: NodeLines; maxLabel
   const top = Math.min(Math.max(cy - label.height / 2, LABEL_PAD), c.height - LABEL_PAD - label.height);
   const name = c.a.name(n);
   const cls = ["scheme-node", `node-${n.kind}`, n.cycle ? "node-cycle" : "", dim ? "dim" : "", selected ? "selected" : ""].filter(Boolean).join(" ");
-  const { ref, ...handlers } = hc.trigger;
+  const { ref, tabIndex, ...handlers } = hc.trigger;
   const ix = cx - icon / 2;
   const iy = cy - icon / 2;
   const pillText = c.a.pill?.(n);
@@ -380,6 +388,7 @@ function ChartNode(props: { c: ChartCtx; n: LaidNode; lines: NodeLines; maxLabel
     <>
       <g
         ref={ref as preact.Ref<SVGGElement>}
+        tabindex={tabIndex}
         {...(handlers as Record<string, unknown>)}
         class={cls}
         data-node={n.id}
@@ -399,7 +408,7 @@ function ChartNode(props: { c: ChartCtx; n: LaidNode; lines: NodeLines; maxLabel
         }}
       >
         {(label.truncated || label.lines.length === 0) && <title>{name}</title>}
-        <rect class="scheme-block" x={n.x0} y={n.by0} width={NODE_WIDTH} height={h} rx={6} />
+        <rect class="scheme-block" x={n.x0} y={n.by0} width={NODE_WIDTH} height={h} rx={BLOCK_RADIUS} />
         <SvgIcon href={c.a.icon(n)} x={ix} y={iy} size={icon} />
         {pill && (
           <g class="scheme-pill" aria-hidden="true">
@@ -446,7 +455,7 @@ function ChartNode(props: { c: ChartCtx; n: LaidNode; lines: NodeLines; maxLabel
                 <g
                   class="scheme-action"
                   role="button"
-                  tabIndex={0}
+                  tabindex={0}
                   onClick={run}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") run(e);
@@ -467,6 +476,7 @@ function ChartNode(props: { c: ChartCtx; n: LaidNode; lines: NodeLines; maxLabel
 }
 
 function ChartLink({ c, l, dim, on }: { c: ChartCtx; l: LaidLink; dim: boolean; on: boolean }) {
+  const path = joinedPath(l.path);
   const from = c.nodeById.get(l.source);
   const to = c.nodeById.get(l.target);
   const icon = c.a.linkIcon(l);
@@ -483,19 +493,31 @@ function ChartLink({ c, l, dim, on }: { c: ChartCtx; l: LaidLink; dim: boolean; 
         <p class="hcard-sub">{route}</p>
       </div>
     ),
-    false,
   );
-  const { ref, ...handlers } = hc.trigger;
+  const { ref, tabIndex, ...handlers } = hc.trigger;
   return (
     <>
-      <path d={l.path} fill="none" stroke="var(--bg)" stroke-opacity={dim ? 0.1 : 1} stroke-width={l.width + 2} pointer-events="none" />
+      <path d={path} fill="none" stroke="var(--bg)" stroke-opacity={dim ? 0.1 : 0.65}
+        stroke-width={l.width + 1} pointer-events="none" />
       <path
         data-link={l.index}
+        role="button"
+        aria-label={`${c.a.linkName(l)}, ${route}, ${c.a.linkValue(l)}`}
         ref={ref as preact.Ref<SVGPathElement>}
+        tabindex={tabIndex}
         {...(handlers as Record<string, unknown>)}
         class={["scheme-link", c.a.linkClass(l), l.long ? "long" : "", dim ? "dim" : "", on ? "on" : ""].filter(Boolean).join(" ")}
-        d={l.path}
+        d={path}
         stroke-width={l.width}
+        onClick={(e) => {
+          e.stopPropagation();
+          hc.trigger.onClick();
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" && e.key !== " ") return;
+          e.preventDefault();
+          if (!e.repeat) (hc.open ? hc.hide : hc.show)();
+        }}
       />
       {hc.card}
     </>
@@ -577,6 +599,7 @@ export function SankeyView({ t, model, adapter, labelDeps, ariaLabel, dialogLabe
     if (selected === null && !expanded) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      setHover(null);
       if (selected !== null) setSelected(null);
       else {
         setExpanded(false);
@@ -631,7 +654,7 @@ export function SankeyView({ t, model, adapter, labelDeps, ariaLabel, dialogLabe
           width={layout.width}
           height={layout.height}
           viewBox={`0 0 ${layout.width} ${layout.height}`}
-          role="img"
+          role="group"
           aria-label={ariaLabel(layout)}
           onPointerOver={(e) => {
             if (e.pointerType === "touch") return;

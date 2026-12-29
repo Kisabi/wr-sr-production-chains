@@ -1,5 +1,6 @@
 // Сохранённые цепочки (v2, этап 2): строка текущей цепочки на панели «Параметры» и диалог «Цепочки».
 // Логика строк, клавиатуры и фокуса — чистые функции ui/chainsView.ts; действия со списком выполняет App.
+import { SettingSwitch } from "./SettingSwitch";
 import { createPortal } from "preact/compat";
 import { useEffect, useId, useLayoutEffect, useReducer, useRef, useState } from "preact/hooks";
 import { fill, type Dict } from "../../i18n";
@@ -18,8 +19,12 @@ import {
 } from "../chainsView";
 import { Icon } from "./Icon";
 
+const saveQuestion = (t: Dict, name: string | undefined) =>
+  name ? fill(t.chainLoadAskNamed, { name }) : t.chainLoadAsk;
+
 /** Строка текущей цепочки в заголовке панели «Параметры». */
 export interface ChainBarProps {
+  empty?: boolean;
   t: Dict;
   /** Слот: имя текущей цепочки (нет — «Без названия») и признак «изменено». */
   slot: ChainSlot;
@@ -33,7 +38,7 @@ export interface ChainBarProps {
   onUpdate: () => void;
   /** «Новая цепочка» без изменений или «Заменить» в подтверждении: сбросить состояние. */
   onNew: () => void;
-  /** «Сохранить и продолжить» в подтверждении «Новой цепочки»: сохранить (перезаписью или через «Сохранить как…») и сбросить. */
+  /** «Сохранить» в подтверждении «Новой цепочки»: сохранить (перезаписью или через «Сохранить как…») и сбросить. */
   onSaveAndNew: () => void;
   onOpen: () => void;
   openRef?: { current: HTMLButtonElement | null };
@@ -52,6 +57,9 @@ export function ChainBar(p: ChainBarProps) {
   }, [confirm]);
   const m = chainSlotModel(slot);
   const shown = slotTitleText(m, t.chainUntitled);
+  const question = saveQuestion(t, slot.name);
+  const icons = slot.targets ?? [];
+  const quantity = slot.quantity && !shown.replace(/ \(\d+\)$/, "").endsWith(" — " + slot.quantity) ? slot.quantity : "";
   const cancel = () => {
     setConfirm(false);
     setTimeout(() => newRef.current?.focus(), 0);
@@ -65,6 +73,12 @@ export function ChainBar(p: ChainBarProps) {
     <div class="chain-bar">
       <span class="chain-label">
         <span class="sr-only">{t.chainCurrent}: </span>
+        {icons.length > 0 && (
+          <span class="chain-icons" role="img" aria-label={fill(t.chainsTargets, { list: icons.map(x => x.name).join(", ") })}>
+            {icons.slice(0, 3).map((x, i) => <span key={i} title={x.name}><Icon icon={x.icon} alt="" size={20} /></span>)}
+            {icons.length > 3 && <span class="muted">+{icons.length - 3}</span>}
+          </span>
+        )}
         <span class={m.muted ? "chain-title muted" : "chain-title"} title={shown}>{shown}</span>
         {m.modified && (
           <span class="chain-mod" title={t.chainModifiedHint}>
@@ -73,19 +87,25 @@ export function ChainBar(p: ChainBarProps) {
           </span>
         )}
       </span>
+      {slot.savedYear && (
+        <span class="chain-saved-meta">
+          {quantity && <span class="muted">{quantity}</span>}
+          <span class="badge">{fill(t.chainSavedYear, { year: slot.savedYear })}</span>
+        </span>
+      )}
       {confirm && m.confirmNew ? (
-        <span class="chain-confirm" role="group" aria-label={t.chainLoadAsk}
+        <span class="chain-confirm" role="group" aria-label={question}
           onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancel(); } }}>
-          <span class="chain-confirm-text">{t.chainLoadAsk}</span>
-          <button type="button" class="btn btn-sm" onClick={done(p.onSaveAndNew)}>{t.chainSaveContinue}</button>
+          <span class="chain-confirm-text">{question}</span>
+          <button type="button" class="btn btn-sm" disabled={p.empty} onClick={done(p.onSaveAndNew)}>{t.chainSaveContinue}</button>
           <button type="button" class="btn btn-sm" onClick={done(p.onNew)}>{t.chainReplace}</button>
           <button ref={cancelRef} type="button" class="btn btn-sm" onClick={cancel}>{t.chainCancel}</button>
         </span>
       ) : (
         <span class="chain-buttons">
-          <button type="button" class="btn btn-sm" title={m.hasCurrent ? fill(t.chainUpdateHint, { name: shown }) : t.chainSaveAs}
+          <button type="button" class="btn btn-sm" disabled={p.empty} title={p.empty ? t.emptySaveHint : m.hasCurrent ? fill(t.chainUpdateHint, { name: shown }) : t.chainSaveAs}
             aria-haspopup={m.hasCurrent ? undefined : "dialog"} onClick={p.onUpdate}>{m.updateButton === "update" ? t.chainUpdate : t.chainSaveNew}</button>
-          <button ref={p.saveRef} type="button" class="btn btn-sm" aria-haspopup="dialog" onClick={p.onSaveAs}>{t.chainSaveAs}</button>
+          <button ref={p.saveRef} disabled={p.empty} type="button" class="btn btn-sm" aria-haspopup="dialog" onClick={p.onSaveAs}>{t.chainSaveAs}</button>
           <button ref={newRef} type="button" class="btn btn-sm" title={t.chainNewHint} onClick={() => (m.confirmNew ? setConfirm(true) : p.onNew())}>{t.chainNew}</button>
           <button ref={p.openRef} type="button" class="btn btn-sm" aria-haspopup="dialog" title={t.chainsOpenHint} onClick={p.onOpen}>
             {t.chainsOpen}
@@ -93,6 +113,7 @@ export function ChainBar(p: ChainBarProps) {
         </span>
       )}
       <span class="sr-only" role="status" aria-live="polite">{p.status ?? ""}</span>
+      {p.empty && <p class="muted chain-error">{t.emptySaveHint}</p>}
       {p.error && <p class="error chain-error" role="alert">{p.error}</p>}
     </div>
   );
@@ -108,6 +129,7 @@ export interface DialogMessage {
 }
 
 export interface ChainsDialogProps {
+  empty?: boolean;
   t: Dict;
   rows: ChainRowView[];
   currentId?: string;
@@ -124,13 +146,15 @@ export interface ChainsDialogProps {
   /** Начальное состояние строк (тесты). */
   initialUi?: DialogUi;
   onClose: () => void;
-  /** saveFirst — «Сохранить и продолжить»: сначала перезаписать текущую цепочку. */
+  /** saveFirst — «Сохранить»: сначала перезаписать текущую цепочку. */
   onLoad: (id: string, opts: { saveFirst: boolean }) => void;
   onRename: (id: string, name: string) => void;
   onDelete: (id: string) => void;
   onExport: (id: string) => void;
   onExportAll: () => void;
-  onSaveAs: (name: string) => void;
+  frozen?: boolean;
+  canFreeze?: boolean;
+  onSaveAs: (name: string, freeze?: boolean) => void;
   onImport: (files: File[]) => void;
 }
 
@@ -143,10 +167,13 @@ const sel = (id: string, act: string) => `[data-row="${CSS.escape(id)}"][data-ac
  */
 export function ChainsDialog(p: ChainsDialogProps) {
   const { t } = p;
+  const question = saveQuestion(t, p.rows.find(row => row.id === p.currentId)?.name);
   const titleId = useId();
   const root = useRef<HTMLDivElement>(null);
   const [ui, dispatch] = useReducer(dialogReducer, p.initialUi ?? initialDialogUi(p.defaultName));
   /** Куда перевести фокус после отрисовки (селектор внутри диалога); fallback — первая «Загрузить» или поле имени. */
+  const [freeze, setFreeze] = useState(!!p.frozen);
+  useEffect(() => setFreeze(!!p.frozen), [p.frozen, p.currentId]);
   const [focusTo, setFocusTo] = useState<string | null>(null);
 
   useEffect(() => {
@@ -244,18 +271,22 @@ export function ChainsDialog(p: ChainsDialogProps) {
         ) : (
           <ul class="chain-list" aria-label={t.chainsListLabel}>
             {p.rows.map((row) => (
-              <ChainRow key={row.id} t={t} row={row} ui={ui} dispatch={dispatch} setFocusTo={setFocusTo} onLoadClick={onLoadClick} load={load}
+              <ChainRow question={question} empty={p.empty} key={row.id} t={t} row={row} ui={ui} dispatch={dispatch} setFocusTo={setFocusTo} onLoadClick={onLoadClick} load={load}
                 commitRename={commitRename} cancelRow={cancelRow} onExport={p.onExport} onDelete={(id) => { dispatch({ type: "cancel" }); setFocusTo('[data-act="load"]'); p.onDelete(id); }} />
             ))}
           </ul>
         )}
-        <form class="chains-saveas" onSubmit={(e) => { e.preventDefault(); p.onSaveAs(ui.saveAs.trim() || p.defaultName); }}>
+        {p.empty && <p class="muted">{t.emptySaveHint}</p>}
+        <form class="chains-saveas" onSubmit={(e) => { e.preventDefault(); if (!p.empty) p.onSaveAs(ui.saveAs.trim() || p.defaultName, freeze && !!(p.frozen || p.canFreeze)); }}>
           <label class="field-label" for={`${titleId}-name`}>{t.chainSaveAs}</label>
           <span class="chains-saveas-row">
-            <input id={`${titleId}-name`} type="text" value={ui.saveAs} placeholder={p.defaultName} aria-label={t.chainSaveAsLabel}
+            <input disabled={p.empty} id={`${titleId}-name`} type="text" value={ui.saveAs} placeholder={p.defaultName} aria-label={t.chainSaveAsLabel}
               onInput={(e) => dispatch({ type: "saveAsDraft", value: (e.currentTarget as HTMLInputElement).value })} />
-            <button type="submit" class="btn">{t.chainSaveAsButton}</button>
+            <button type="submit" class="btn" disabled={p.empty}>{t.chainSaveAsButton}</button>
           </span>
+          <SettingSwitch compact label={t.stockFreeze} checked={freeze} onChange={setFreeze}
+            disabled={p.empty || (!p.frozen && !p.canFreeze)}
+            hint={p.frozen ? t.stockCopy : p.canFreeze ? t.stockHint : t.stockUnavailable} />
         </form>
         <div class="chains-foot">
           <button type="button" class="btn" disabled={p.rows.length === 0} onClick={p.onExportAll}>{t.chainsExportAll}</button>
@@ -277,6 +308,8 @@ export function ChainsDialog(p: ChainsDialogProps) {
 }
 
 function ChainRow(p: {
+  question: string;
+  empty?: boolean;
   t: Dict;
   row: ChainRowView;
   ui: DialogUi;
@@ -289,7 +322,7 @@ function ChainRow(p: {
   onExport: (id: string) => void;
   onDelete: (id: string) => void;
 }) {
-  const { t, row, ui } = p;
+  const { t, row, ui, question } = p;
   const rowMode = ui.row.kind !== "idle" && ui.row.id === row.id ? ui.row : null;
   const shown = row.name || t.chainUntitled;
   const btn = (act: string, label: string, onClick: () => void) => (
@@ -306,9 +339,9 @@ function ChainRow(p: {
     );
   } else if (rowMode?.kind === "confirmLoad") {
     actions = (
-      <span class="chain-confirm" role="group" aria-label={t.chainLoadAsk}>
-        <span>{t.chainLoadAsk}</span>
-        <button type="button" class="btn btn-sm" onClick={() => p.load(row.id, true)}>{t.chainSaveContinue}</button>
+      <span class="chain-confirm" role="group" aria-label={question}>
+        <span class="chain-confirm-text">{question}</span>
+        <button type="button" class="btn btn-sm" disabled={p.empty} onClick={() => p.load(row.id, true)}>{t.chainSaveContinue}</button>
         <button type="button" class="btn btn-sm" onClick={() => p.load(row.id, false)}>{t.chainReplace}</button>
         <button type="button" class="btn btn-sm" data-autofocus onClick={p.cancelRow}>{t.chainCancel}</button>
       </span>
@@ -342,6 +375,8 @@ function ChainRow(p: {
         ) : (
           <span class={row.name ? "chain-name" : "chain-name muted"} title={shown}>{shown}</span>
         )}
+        <span class="badge">{fill(t.chainSavedYear, { year: row.savedYear })}</span>
+        {row.frozen && <span class="badge">{t.stockFixed}</span>}
         {row.current && <span class="badge">{t.chainsCurrentMark}</span>}
         {row.modified && (
           <span class="chain-mod" title={t.chainModifiedHint}>

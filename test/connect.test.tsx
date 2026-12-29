@@ -112,7 +112,9 @@ describe("«Что подключить»: показ", () => {
 
   it("шаг 6в: карточки видны всегда (кнопки сворачивания нет); с обработчиком — ссылки-карточки, кнопок «Коммуникации →» нет", () => {
     const open = render(<Summary t={ru} vm={vm} connect={{ onSection: noop }} />);
-    expect(open).not.toContain("aria-expanded");
+    const connect = open.slice(open.indexOf('class="connect"'));
+    expect(connect).toContain("connect-cards");
+    expect(connect).not.toContain("aria-expanded");
     expect(open).not.toContain("connect-toggle on");
     expect(open.split('role="link"')).toHaveLength(4);
     expect(open.split('tabindex="0"').length).toBeGreaterThanOrEqual(4);

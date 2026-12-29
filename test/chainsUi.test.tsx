@@ -65,12 +65,12 @@ describe("слот текущей цепочки", () => {
     expect(dicts.en.chainUpdateHint).toBe("Overwrite chain “{name}”");
   });
   it("правка → точка «изменено» с подсказкой; имя то же", () => {
-    const html = bar({ slot: chainSlot({ name: "Сталь" }, true) });
+    const html = bar({ slot: chainSlot({ name: "Сталь", state: st("1960") }, true) });
     expect(html).toContain("Сталь");
     expect(html).toContain("chain-dot");
     expect(html).toContain(ru.chainModified);
     expect(html).toContain(`title="${ru.chainModifiedHint}"`);
-    expect(bar({ t: dicts.en, slot: chainSlot({ name: "Steel" }, true) })).toContain("There are unsaved changes");
+    expect(bar({ t: dicts.en, slot: chainSlot({ name: "Steel", state: st("1960") }, true) })).toContain("There are unsaved changes");
   });
   it("текущей цепочки нет: «Без названия», без точки; подпись «Сохранить» и она открывает «Сохранить как…»", () => {
     const html = bar({ slot: chainSlot(undefined, false) });
@@ -80,29 +80,40 @@ describe("слот текущей цепочки", () => {
     expect(html).not.toContain(`>${ru.chainUpdate}<`);
     expect(dicts.en.chainSaveNew).toBe("Save");
     expect(chainSlotModel(chainSlot(undefined, false))).toMatchObject({ title: { kind: "untitled" }, muted: true, modified: false, updateButton: "save" });
-    expect(chainSlotModel(chainSlot({ name: "X" }, false)).updateButton).toBe("update");
+    expect(chainSlotModel(chainSlot({ name: "X", state: st("1960") }, false)).updateButton).toBe("update");
+  });
+  it("год берётся из сохранения, даже если изменён год черновика", () => {
+    const html = dialog();
+    expect(html).toContain("В сохранении — 1960 г.");
+    expect(html).toContain("В сохранении — 1980 г.");
+    expect(bar({ slot: chainSlot(a, true) })).toContain("В сохранении — 1960 г.");
+    expect(bar({ t: dicts.en, slot: chainSlot(b, false) })).toContain("Saved year: 1980");
+    expect(bar({ slot: chainSlot(undefined, true) })).not.toContain("В сохранении");
   });
   it("возврат к снимку убирает точку; без текущей — сравнение с пустым состоянием", () => {
     const snap = makeSnapshot(st("1960"), "Сталь", { now: new Date("2026-12-01T10:00:00Z"), newId: () => "a" });
-    expect(chainSlot(snap, isChainModified(st("1970"), snap.state))).toEqual({ name: "Сталь", modified: true });
-    expect(chainSlot(snap, isChainModified(st("1960"), snap.state))).toEqual({ name: "Сталь", modified: false });
+    expect(chainSlot(snap, isChainModified(st("1970"), snap.state))).toEqual({ name: "Сталь", modified: true, savedYear: "1960" });
+    expect(chainSlot(snap, isChainModified(st("1960"), snap.state))).toEqual({ name: "Сталь", modified: false, savedYear: "1960" });
     expect(isChainModified(emptyChainState(), emptyChainState())).toBe(false);
     expect(isChainModified(st("1960"), emptyChainState())).toBe(true);
-    expect(emptyChainState()).toMatchObject({ year: "1960", quality: "60", recipe: {}, deposits: {}, targets: [{ resource: "ecomponents" }] });
+    expect(emptyChainState()).toMatchObject({ year: "1960", quality: "60", recipe: {}, deposits: {}, targets: [] });
     const before = JSON.stringify(snap);
     isChainModified({ ...st("1970"), targets: [], quality: "90" }, snap.state);
     expect(JSON.stringify(snap)).toBe(before);
   });
   it("«Новая цепочка» без изменений — сразу сброс; с «изменено» — подтверждение трёх исходов", () => {
-    expect(chainSlotModel(chainSlot({ name: "X" }, false)).confirmNew).toBe(false);
-    expect(chainSlotModel(chainSlot({ name: "X" }, true)).confirmNew).toBe(true);
+    expect(chainSlotModel(chainSlot({ name: "X", state: st("1960") }, false)).confirmNew).toBe(false);
+    expect(chainSlotModel(chainSlot({ name: "X", state: st("1960") }, true)).confirmNew).toBe(true);
     expect(chainSlotModel(chainSlot(undefined, true)).confirmNew).toBe(true);
     expect(chainSlotModel(chainSlot(undefined, false)).confirmNew).toBe(false);
-    const html = bar({ slot: chainSlot({ name: "Сталь" }, true), initialConfirm: true });
-    expect(html).toContain("Текущие изменения не сохранены. Заменить?");
+    const html = bar({ slot: chainSlot({ name: "Сталь", state: st("1960") }, true), initialConfirm: true });
+    expect(html).toContain('<span class="chain-confirm-text">Цепочка «Сталь» изменена. Сохранить изменения?</span>');
     for (const label of [ru.chainSaveContinue, ru.chainReplace, ru.chainCancel]) expect(html).toContain(`>${label}<`);
-    expect(ru.chainSaveContinue).toBe("Сохранить и продолжить");
-    expect(dicts.en.chainSaveContinue).toBe("Save and continue");
+    expect(ru.chainSaveContinue).toBe("Сохранить");
+    expect(dicts.en.chainSaveContinue).toBe("Save");
+    expect(ru.chainReplace).toBe("Не сохранять");
+    expect(dicts.en.chainReplace).toBe("Don’t save");
+    expect(bar({ slot: chainSlot(undefined, true), initialConfirm: true })).toContain("Текущая цепочка изменена. Сохранить изменения?");
     expect(html).not.toContain(`>${ru.chainNew}<`);
     // Без изменений подтверждения нет, даже если оно «открыто» снаружи.
     expect(bar({ initialConfirm: true })).toContain(`>${ru.chainNew}<`);
@@ -118,6 +129,15 @@ describe("слот текущей цепочки", () => {
   });
   it("полоса на «Схеме»: точка при «изменено», aria-label «Цепочки: <слот>»; без текущей — «Без названия», без точки", () => {
     const rail = (slot: ChainSlot) => render(<PanelRail t={ru} rows={[]} labels={[]} open={false} controls="p" onOpen={noop} chains={{ slot, onOpen: noop }} />);
+    const targets = rows[0]!.targets;
+    const slot = { name: "Кузбасс", modified: true, savedYear: "1960", quantity: "4 цели", targets: [...targets, ...targets] };
+    const full = bar({ slot });
+    expect(full).toContain("Кузбасс");
+    expect(full).toContain("4 цели");
+    expect(full).toContain("+1");
+    expect(full.match(/<img/g)).toHaveLength(3);
+    expect(rail(slot)).toContain(targets[0]!.icon!);
+    expect(rail(slot)).not.toContain(targets[1]!.icon!);
     const modified = rail({ name: "Сталь", modified: true });
     expect(modified).toContain(`aria-label="${ru.chainsOpen}: Сталь"`);
     expect(modified).toContain('aria-haspopup="dialog"');
@@ -156,7 +176,7 @@ describe("снимок меняется только явным действие
   it("«Обновить» перезаписывает без вопроса: снимок меняется: то же имя и id, новое состояние", () => {
     const next = overwriteChain([base], "a", st("1970"), ctx);
     expect(next[0]).toMatchObject({ id: "a", name: "Сталь", state: st("1970") });
-    expect(chainSlot(next[0], isChainModified(st("1970"), next[0]!.state))).toEqual({ name: "Сталь", modified: false });
+    expect(chainSlot(next[0], isChainModified(st("1970"), next[0]!.state))).toEqual({ name: "Сталь", modified: false, savedYear: "1970" });
   });
 });
 
@@ -230,13 +250,15 @@ describe("диалог: подтверждения в строке", () => {
     // действия остальных строк на месте
     expect(html.split(`>${ru.chainDelete}<`).length - 1).toBe(1);
   });
-  it("загрузка при «изменено» спрашивает: «Сохранить и продолжить» / «Заменить» / «Отмена»; текущей нет или не изменена — без вопроса", () => {
+  it("загрузка при «изменено» спрашивает: «Сохранить» / «Не сохранять» / «Отмена»; включая черновик без имени", () => {
     expect(needsLoadConfirm("a", true)).toBe(true);
     expect(needsLoadConfirm("a", false)).toBe(false);
     expect(needsLoadConfirm(undefined, false)).toBe(false);
-    expect(needsLoadConfirm(undefined, true)).toBe(false);
+    expect(needsLoadConfirm(undefined, true)).toBe(true);
     const html = dialog({ initialUi: dialogReducer(initialDialogUi(), { type: "askLoad", id: "b" }) });
-    expect(html).toContain(ru.chainLoadAsk);
+    expect(html).toContain('<span class="chain-confirm-text">Цепочка «Старая» изменена. Сохранить изменения?</span>');
+    expect(html).not.toContain("Цепочка «Новая» изменена");
+    expect(dialog({ t: dicts.en, initialUi: dialogReducer(initialDialogUi(), { type: "askLoad", id: "b" }) })).toContain("The chain “Старая” has changed. Save changes?");
     for (const label of [ru.chainSaveContinue, ru.chainReplace, ru.chainCancel]) expect(html).toContain(`>${label}<`);
   });
   it("переименование — поле на месте с текущим именем", () => {
@@ -252,16 +274,16 @@ describe("«Новая цепочка»: исходы подтверждения
   const ctx = { now: new Date("2026-12-06T10:00:00Z"), newId: () => "x" };
   const base = makeSnapshot(st("1960"), "Сталь", { now: new Date("2026-12-01T10:00:00Z"), newId: () => "a" });
   const o = { currentId: "a" as string | undefined, chains: [base], state: st("1970"), ctx };
-  it("«Сохранить и продолжить»: перезаписывает текущую и сбрасывает", () => {
+  it("«Сохранить»: перезаписывает текущую и сбрасывает", () => {
     const r = newChainOutcome("saveContinue", o);
     expect(r).toMatchObject({ reset: true, saveAsFirst: false });
     expect(r.chains[0]).toMatchObject({ id: "a", name: "Сталь", state: st("1970") });
   });
-  it("«Сохранить и продолжить» без текущей: сначала «Сохранить как…», сброс после сохранения", () => {
+  it("«Сохранить» без текущей: сначала «Сохранить как…», сброс после сохранения", () => {
     const r = newChainOutcome("saveContinue", { ...o, currentId: undefined });
     expect(r).toEqual({ chains: [base], reset: false, saveAsFirst: true });
   });
-  it("«Заменить» сбрасывает, список не трогает; «Отмена» ничего не меняет", () => {
+  it("«Не сохранять» сбрасывает, список не трогает; «Отмена» ничего не меняет", () => {
     expect(newChainOutcome("replace", o)).toEqual({ chains: [base], reset: true, saveAsFirst: false });
     expect(newChainOutcome("cancel", o)).toEqual({ chains: [base], reset: false, saveAsFirst: false });
     expect(base.state).toEqual(st("1960"));
@@ -269,9 +291,16 @@ describe("«Новая цепочка»: исходы подтверждения
 });
 
 describe("«Новая цепочка»: состояние и настройки", () => {
-  it("пустое состояние = старт первого запуска: цель по умолчанию, год и богатство, без залежей, выбора производителей и техники", () => {
+  it("A4 — пустую цепочку нельзя записать даже в обход кнопок", () => {
+    const ctx = { now: new Date(), newId: () => "a" };
+    const saved = makeSnapshot(st("1960"), "Alpha", ctx);
+    expect(overwriteChain([saved], saved.id, emptyChainState(), ctx)).toEqual([saved]);
+    expect(() => saveAsNew([], emptyChainState(), "Blank", ctx)).toThrow("empty chain");
+  });
+
+  it("новая цепочка без целей, год и богатство, без залежей, выбора производителей и техники", () => {
     expect(emptyChainState()).toEqual({
-      targets: [{ resource: "ecomponents", targetMode: "buildings", perDay: "10", buildings: "1" }], recipe: {}, exactLoadByResource: {}, modeByResource: {},
+      targets: [], recipe: {}, exactLoadByResource: {}, modeByResource: {},
       excludeRaw: true, exactLoad: false, excludeTreatmentChemicals: true, year: "1960", quality: "60", deposits: {}, vehicleTargets: [],
       wastePath: { incinerator: "vanilla:incinerator_big", dump: "vanilla:waste_storage_basic_big", primarySorting: false, primarySortingBio: false },
       utilities: { power: "vanilla:powerplant_coal_v2", sewage: "vanilla:sewage_treatment_big" },

@@ -10,6 +10,7 @@ import {
   DRINKING_WATER,
   isLineResource,
   isWaterTreatment,
+  isWaterMine,
   outputWorkers,
   professorsOf,
   workshopItemId,
@@ -42,6 +43,7 @@ import {
   type WasteComposition,
   type WasteShareKey,
 } from "../core";
+import { staffView } from "./staffView";
 import { dicts, fill, type Dict, type DictKey, type Lang } from "../i18n";
 import { connectView, type ConnectView } from "./connectView";
 import { utilitiesView, type UtilitiesView } from "./utilityView";
@@ -74,6 +76,7 @@ export interface SkipInfo {
 }
 
 export interface BuildingRow {
+  staffTip?: string[];
   /** id здания; у строки «Итого» — null. */
   id: string | null;
   name: string;
@@ -101,6 +104,7 @@ export interface BuildingRow {
   auto?: string;
   /** «Без излишков» для ресурса строки (переключатель в строке); нет у водоочистной (она всегда по загрузке) и у «Итого». */
   exactLoad?: boolean;
+  jointRefinery?: boolean;
   /** Работники: у здания — без людей с высшим образованием (они — в `professors`), у «Итого» — все люди. */
   workers: string;
   /**
@@ -129,9 +133,9 @@ export interface BuildingRow {
   rawPowerExcluded?: boolean;
   /** Уровень (0 — цель; buildingLevels): порядок строк и разделители между уровнями; у «Итого» нет. */
   level?: number;
-  /** Водоочистное здание: строки таких зданий идут последними в таблице. */
+  /** Служебная водоподготовка в «Коммуникациях». Целевое производство остаётся в таблице. */
   treatment?: boolean;
-  /** Водозаборная скважина (шаг 6в): строки скважин — в «Коммуникации → Вода и стоки», не в таблице «Здания»; в итоги входят. */
+  /** Служебный водозабор в «Коммуникациях». */
   well?: boolean;
   /** Химикаты станции не учтены в цепочке (S-35); учтены — нет поля. */
   skipped?: SkipInfo;
@@ -429,7 +433,7 @@ export interface ResourceRow {
   importText: string;
   /** Причины ввоза через запятую («выбрано», «нет производителя», …). */
   importReason?: string;
-  /** Короткая подпись под числом («нет в игре»); полный текст — importReason (подсказка и aria-label). */
+  /** Короткая подпись под числом («Нет в расчёте»); полный текст — importReason (подсказка и aria-label). */
   importShort?: string;
   /** Излишек; 0 — «—». */
   surplus: string;
@@ -485,6 +489,7 @@ export interface WaterLine {
 }
 
 export interface ViewModel {
+  staffing: ReturnType<typeof staffView>["summary"];
   buildings: BuildingRow[];
   total: BuildingRow;
   waterEstimates?: WaterEstimates;
@@ -530,6 +535,8 @@ const LOWER_BOUND_PREFIX = "≥ ";
 export const RAW_POWER_MARK = " *";
 
 const IMPORT_REASON_KEY: Record<ImportReason, DictKey> = {
+  zeroExtraction: "importReasonZeroExtraction",
+  zeroOutput: "importReasonZeroOutput",
   user: "importReasonUser",
   noProducer: "importReasonNoProducer",
   cycle: "importReasonCycle",
@@ -538,6 +545,8 @@ const IMPORT_REASON_KEY: Record<ImportReason, DictKey> = {
 };
 
 const IMPORT_SHORT_KEY: Record<ImportReason, DictKey> = {
+  zeroExtraction: "importShortZeroExtraction",
+  zeroOutput: "importShortZeroOutput",
   user: "importShortUser",
   noProducer: "importShortNoProducer",
   cycle: "importShortCycle",
@@ -553,6 +562,8 @@ function importText(t: Dict, x: { reason: ImportReason; dlc?: DlcId }, kind: "re
 const WARNING_KEY: Record<string, DictKey> = {
   cycle: "warnCycle",
   zeroOutput: "warnZeroOutput",
+  zeroExtraction: "warnZeroExtraction",
+  depositShortfall: "warnDepositShortfall",
   unknownRecipe: "warnUnknownRecipe",
   unknownVehicle: "warnUnknownVehicle",
   unknownDepositVehicle: "warnUnknownDepositVehicle",
@@ -834,6 +845,29 @@ export function toViewModel(result: ChainResult, data: GameData, lang: Lang, opt
 
   // Порядок зданий: по уровню иерархии (цели сверху), внутри уровня — «общие» последними, по убыванию числа зданий, по названию.
   const labels = buildingLabels(data, lang);
+  const split = splitWater(result);
+  const service = (id: string) => {
+    const b = data.buildings[id];
+    if (b && !split.ownTreatment && isWaterTreatment(b)) return "treatment";
+    if (b?.typeToken && !split.ownWells && isWaterMine(b)) return "well";
+  };
+  const services = new Set(Object.keys(result.buildings).filter(service));
+  const supply = { count: 0, maxMW: 0, maxMWhPerDay: 0 };
+  const industry = { ...result.totals };
+  if (services.size) {
+    const keys = ["count", "workers", "professors", "processMW", "processMWhPerDay", "maxMW", "maxMWhPerDay"] as const;
+    for (const key of keys) industry[key] = 0;
+    for (const [id, b] of Object.entries(result.buildings)) {
+      if (services.has(id)) {
+        supply.count += b.count;
+        supply.maxMW += b.maxMW;
+        supply.maxMWhPerDay += b.maxMWhPerDay;
+      } else {
+        for (const key of keys) industry[key] += b[key];
+      }
+    }
+  }
+  const staff = staffView(result.staffing, lang, services);
   const levels = buildingLevels(result, data);
   const unsorted = Object.entries(result.buildings).map(([id, totals]): BuildingRow => {
     // В таблице — название без « · N раб.»: рабочие есть в колонке.
@@ -854,6 +888,8 @@ export function toViewModel(result: ChainResult, data: GameData, lang: Lang, opt
     const card = card0 && dep && resource !== undefined ? { ...card0, deposits: depositLines(dep, data, resource, lang, id) } : card0;
     return {
       ...r,
+      staffTip: staff.buildingTip(id, !!b && (isWaterTreatment(b) || (!!b.typeToken && isWaterMine(b)))),
+      ...(totals.jointRefinery ? { jointRefinery: true } : {}),
       output: outputCell(id, totals, result, data, lang, opts.vehicles),
       ...(pick ? { auto: autoReason(pick, data, lang, resource, labels) } : lineSkipped ? { auto: fill(t.autoDlcSkipped, { dlc: dlcName(t, lineSkipped) }) } : {}),
       // «Без излишков» нет у водоочистной и у линии: обе всегда по загрузке.
@@ -862,8 +898,8 @@ export function toViewModel(result: ChainResult, data: GameData, lang: Lang, opt
       ...(resource !== undefined ? { resource, resourceName: rName(resource), overridden: overrides[resource] !== undefined } : {}),
       ...(producers ? { producers } : {}),
       level: levels[id]?.level ?? 0,
-      ...(b && isWaterTreatment(b) ? { treatment: true } : {}),
-      ...(b?.typeToken === "TYPE_MINE_WATER" ? { well: true } : {}),
+      ...(service(id) === "treatment" ? { treatment: true } : {}),
+      ...(service(id) === "well" ? { well: true } : {}),
       ...(skipped ? { skipped } : {}),
       ...(dep ? { deposits: depositBreakdown(dep, lang, id) } : {}),
       ...(card ? { card: skipped ? { ...card, skipped } : card } : {}),
@@ -878,14 +914,13 @@ export function toViewModel(result: ChainResult, data: GameData, lang: Lang, opt
   const buildings = unsorted.sort(
     (a, b) => Number(a.treatment === true) - Number(b.treatment === true) || a.level! - b.level! || commonOf(a.id) - commonOf(b.id) || countOf(b.id) - countOf(a.id) || a.name.localeCompare(b.name, lang),
   );
-  const split = splitWater(result);
   const total00 = row({ id: null, name: t.totalRow }, {
-    ...result.totals,
+    ...industry,
     waterPerDay: split.drinking, sewagePerDay: split.flow, sewagePollution: split.pollution,
   }, lang, true);
   // Итог — всегда «≥»; ноль печатается числом («≥ 0,00»), а не «—».
   const lower = (text: string): Cell => ({ text: LOWER_BOUND_PREFIX + text, title: t.powerMinNote });
-  const total0: BuildingRow = { ...total00, totalMW: lower(formatQuantity(result.totals.maxMW, 2, lang)), totalMWh: lower(formatQuantity(result.totals.maxMWhPerDay, 1, lang)) };
+  const total0: BuildingRow = { ...total00, staffTip: staff.chainTip, totalMW: lower(formatQuantity(industry.maxMW, 2, lang)), totalMWh: lower(formatQuantity(industry.maxMWhPerDay, 1, lang)) };
   // Сырьё исключено: электричество сырья в итог не входит. Маркер сноски — в подписи строки «Итого *», не в числах
   // (звёздочка в числовой ячейке не помещалась в колонку); сам «≥» от этого не зависит (S-46, S-31).
   const rawNote = (c: Cell): Cell => ({ text: c.text, title: c.title ? `${c.title}
@@ -949,8 +984,9 @@ ${t.rawPowerNote}` : t.rawPowerNote });
 
   const water = waterLines(result, data, lang);
   const purified = purifiedCard(result, lang);
-  const own = split.services.treatment > 0 ? t.estimateOwn : "";
-  const waterEstimates = Object.values(split.services).some((v) => v > 0) ? {
+  const own = (result.waterServices?.treatment ?? 0) > 0 ? t.estimateOwn : "";
+  const showEstimates = (split.ownTreatment && !!own) || Object.values(split.services).some((v) => v > 0);
+  const waterEstimates = showEstimates ? {
     drinking: waterEstimate(lang, t.estimateDrinking, { ...split.services, chain: split.drinking }, own),
     consumption: waterEstimate(lang, t.estimateConsumption, { ...split.services, chain: split.consumption },
       [total.waterTotalTitle, own].filter(Boolean).join(" ")),
@@ -959,11 +995,12 @@ ${t.rawPowerNote}` : t.rawPowerNote });
     purified: waterEstimate(lang, t.connectWaterPurified, { ...split.services, treatment: 0, chain: split.purified },
       [t.summaryPurifiedHint, own].filter(Boolean).join(" ")),
   } : undefined;
-  const wasteV = result.waste ? wasteView(result, buildings, total.count, data, lang) : undefined;
+  const wasteV = result.waste ? wasteView(result, buildings, formatInt(result.totals.count, lang), data, lang) : undefined;
   const pathV = result.waste && result.wastePath && result.waste.mixed + result.waste.hazardous > 0 ? wastePathView(result.wastePath, data, lang) : undefined;
   return {
     ...(utilitiesView(result, data, lang, buildings) ? { utilities: utilitiesView(result, data, lang, buildings)! } : {}),
-    connect: connectView({ result, data, lang, total, purified, buildings, waterItems: water, waterEstimates, ...(wasteV ? { waste: wasteV } : {}), ...(pathV ? { wastePath: pathV } : {}) }),
+    staffing: staff.summary,
+    connect: connectView({ supply, result, data, lang, total, purified, buildings, waterItems: water, waterEstimates, ...(wasteV ? { waste: wasteV } : {}), ...(pathV ? { wastePath: pathV } : {}) }),
     waterEstimates,
     buildings,
     total,
@@ -994,7 +1031,7 @@ ${t.rawPowerNote}` : t.rawPowerNote });
     imports: result.imports.map((i) => ({ ...flow(i), reason: i.reason, reasonText: importText(t, i, "reason") })),
     surplus: result.surplus.map(flow),
     resources: resourceRows(result, data, lang, opts),
-    ...notCountedOf(result, opts.baseline, labels, data, lang),
+    ...notCountedOf(service, result, opts.baseline, labels, data, lang),
     warnings: warningItems.map((w) => w.text),
     warningItems,
     water: { lines: water.map((l) => l.text), items: water },
@@ -1106,10 +1143,11 @@ export function resourceRows(result: ChainResult, data: GameData, lang: Lang, op
 }
 
 /** «Не строятся (своё или импорт): N зданий»: здания расчёта baseline (у всех ресурсов «Производить»), которых в текущем расчёте меньше. */
-function notCountedOf(result: ChainResult, baseline: ChainResult | undefined, labels: ReturnType<typeof buildingLabels>, data: GameData, lang: Lang): { notCounted?: NotCounted } {
+function notCountedOf(service: (id: string) => string | undefined, result: ChainResult, baseline: ChainResult | undefined, labels: ReturnType<typeof buildingLabels>, data: GameData, lang: Lang): { notCounted?: NotCounted } {
   if (!baseline) return {};
   const items: (NotCountedItem & { n: number })[] = [];
   for (const [id, b] of Object.entries(baseline.buildings)) {
+    if (service(id)) continue;
     const n = b.count - (result.buildings[id]?.count ?? 0);
     if (n <= EPS) continue;
     items.push({ id, name: labels[id]?.short ?? id, icon: data.buildings[id]?.icon, count: formatInt(n, lang), n });

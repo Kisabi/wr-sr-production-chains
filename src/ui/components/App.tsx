@@ -8,6 +8,7 @@ import { indexFileList, nextFrame, sourcesFromEntries, sourcesFromIndex, type Mo
 import { makeModIcon, makeVehicleModIcon } from "../mods/icon";
 import { loadErrorReport, loadMods, type ModLoadReport } from "../mods/load";
 import { mergeMods, storedBuildingName } from "../mods/merge";
+import { effectiveStock, freezeStock, stockConditions, stockWarnings } from "../fixedStock";
 import { useChainLibrary } from "../useChainLibrary";
 import { activeChoices, isPendingVehicleModel, pendingChoices } from "../mods/pending";
 import { ModStore, type StoredMod } from "../mods/store";
@@ -56,7 +57,6 @@ import { chainStateOf, type ChainSnapshotState } from "../savedChains";
 import {
   chainRecipe,
   changeResource,
-  defaultTarget,
   defaultVehicleTarget,
   loadChain,
   MAX_VEHICLE_TARGETS,
@@ -120,7 +120,7 @@ function groupViews(d: GameData, lang: Lang, t: Dict): ResourceGroupView[] {
     key,
     title: t[key],
     options: ids
-      .map((id) => ({ id, name: resourceName(d, id, lang), icon: d.resources[id]?.icon }))
+      .map((id) => ({ id, name: resourceName(d, id, lang), otherName: resourceName(d, id, lang === "ru" ? "en" : "ru"), icon: d.resources[id]?.icon }))
       .sort((a, b) => a.name.localeCompare(b.name, lang)),
   })).filter((v) => v.options.length > 0);
 }
@@ -154,6 +154,7 @@ export function App({ saved }: { saved: Saved }) {
   });
   // Цели, переопределения производителя и «без излишков» хранятся вместе (targets.v2).
   const [initialChain] = useState(() => loadChain(saved));
+  const [draftDamaged, setDraftDamaged] = useState(initialChain.damaged ?? false);
   const [targets, setTargets] = useState<TargetState[]>(() => initialChain.targets.map(withKey));
   const [overrides, setOverrides] = useState<Record<string, string>>(initialChain.recipe);
   const [exactOverrides, setExactOverrides] = useState<Record<string, boolean>>(initialChain.exactLoad);
@@ -167,6 +168,13 @@ export function App({ saved }: { saved: Saved }) {
   const [vehNotes, setVehNotes] = useState<Record<number, { sig: string; texts: string[] }>>({});
   // Статистика сохранения (2.2b): итог в wrsr-chains:stats.v1; «Уже есть» из неё накладывается при расчёте (statsLayer, S-62).
   const [statsState, setStatsState] = useState<StatsState>(() => loadStatsState());
+  // Предложение относится только к явной загрузке файла и текущему черновику.
+  const [statsYear, setStatsYear] = useState<number | null>(null);
+  const yearRevision = useRef(0);
+  const dismissStatsYear = () => {
+    yearRevision.current++;
+    setStatsYear(null);
+  };
   const [statsLoading, setStatsLoading] = useState(false);
   const [statsError, setStatsError] = useState("");
   const [excludeRaw, setExcludeRaw] = useState(saved.excludeRaw ?? DEFAULT_EXCLUDE_RAW);
@@ -206,7 +214,15 @@ export function App({ saved }: { saved: Saved }) {
     vehicleCatalog, vehStatus, ensureVehicles, onRequestVehicles, vehPickItems, vehCardOf, vehPickEmpty, vehFailureText,
   } = useVehicleCatalog(data, mods, lang, labels);
   const [failure, setFailure] = useState<LoadFailure | null>(null);
-  const t = dicts[lang];
+  const [fixedStock, setStock] = useState(saved.fixedStock);
+  const t = useMemo(() => {
+    const d = dicts[lang];
+    return fixedStock ? {
+      ...d, resSrcStats: d.stockSource, resSrcStatsMark: d.stockMark, resSrcStatsHint: d.stockFixed,
+      resFromStats: d.stockRestore, resFromStatsHint: d.stockRestoreHint, statsChipOn: d.stockSource,
+      modeSrcStats: d.stockAmount, modeSrcManual: d.stockManual, modeBuildManual: d.stockBuild,
+    } : d;
+  }, [lang, fixedStock]);
 
   useEffect(() => {
     void Promise.all([loadData(), ModStore.open().catch(() => ModStore.memory())]).then(([r, store]) => {
@@ -277,9 +293,7 @@ export function App({ saved }: { saved: Saved }) {
     if (r.unknown.length === 0) return;
     setVehRemoved((x) => [...x, ...r.unknown]);
     setVehTargets(r.list);
-
-    // Не осталось ни одной цели — цель по умолчанию (как noTargets у снимка).
-    if (r.list.length === 0 && targets.length === 0) setTargets([withKey(defaultTarget())]);
+    if (!r.list.length && !targets.length) setDraftDamaged(true);
   }, [vehicleCatalog]);
   // Пока данные не загружены, настройки не сверены — не перезаписываем ими хранилище.
   useEffect(() => {
@@ -288,9 +302,14 @@ export function App({ saved }: { saved: Saved }) {
 
   const groups = useMemo(() => (data ? groupViews(data, lang, t) : []), [data, lang]);
   const allResources = useMemo(() => groups.flatMap((g) => g.options), [groups]);
-  // Сохранённого ресурса может не оказаться в новых данных — берём первый из списка (только для показа и расчёта).
+  // Отсутствующий в каталоге ресурс нельзя молча заменить первой позицией списка.
+  useEffect(() => {
+    if (data && targets.some(tg => !data.resources[tg.resource])) {
+      setTargets(ts => ts.filter(tg => data.resources[tg.resource]));
+      setDraftDamaged(true);
+    }
+  }, [data]);
   const known = (r: string) => allResources.length === 0 || allResources.some((o) => o.id === r);
-  const resourceOf = (tg: TargetInput) => (known(tg.resource) ? tg.resource : (allResources[0]?.id ?? tg.resource));
 
   const year = parseField(inputs.year, Number.isInteger);
   const quality = parseField(inputs.quality, (v) => v >= 0 && v <= 100);
@@ -298,7 +317,7 @@ export function App({ saved }: { saved: Saved }) {
   // Залежи для расчёта: только здания из данных; неверные поля подсвечиваются, расчёт держит прошлый результат.
   const dep = useMemo(() => (data ? resolveDeposits(data, depositsInput) : { deposits: {}, errors: {}, invalid: false }), [data, depositsInput]);
   // Цель «N зданий» у ресурса: залежи этого ресурса не используются во всей цепочке (S-50, вариант (г)); «остальные» и их техника остаются.
-  const buildingResKey = [...buildingTargetResources(targets.map((tg) => ({ resource: resourceOf(tg), targetMode: tg.targetMode })))].sort().join(",");
+  const buildingResKey = [...buildingTargetResources(targets.map((tg) => ({ resource: tg.resource, targetMode: tg.targetMode })))].sort().join(",");
   const buildingRes = useMemo(() => new Set(buildingResKey === "" ? [] : buildingResKey.split(",")), [buildingResKey]);
   const chainDeposits = useMemo(() => (data ? withoutDepositGroups(data, dep.deposits, buildingRes) : dep.deposits), [data, dep.deposits, buildingRes]);
   /** Рецепт настроек для цепочки: тип шахты с заданными залежами важнее умолчания из настроек. */
@@ -321,7 +340,7 @@ export function App({ saved }: { saved: Saved }) {
    * Производитель в расчёте: умолчание из настроек, поверх — переопределения этой цепочки;
    * в режиме «меньше всего рабочих» цель «N зданий» закреплена за фиксированным умолчанием (chainRecipe).
    */
-  const targetModesKey = JSON.stringify(targets.map((tg) => [resourceOf(tg), tg.targetMode]));
+  const targetModesKey = JSON.stringify(targets.map((tg) => [tg.resource, tg.targetMode]));
   // Завод (режим «зданий» цели-техники) считает мощность по штату выбранной линии, поэтому в режиме «меньше всего рабочих»
   // линия вида завода, как и здание цели «N зданий», закреплена за фиксированным умолчанием: автовыбор не подменит её (загрузка 100 %).
   const factoryKinds = vehicleCatalog ? [...new Set(vehTargets.filter((v) => v.period === "buildings").map((v) => factoryLineKind(vehicleCatalog, factoryModelsOf(v))).filter((k): k is LineKind => k !== null))].sort() : [];
@@ -329,7 +348,7 @@ export function App({ saved }: { saved: Saved }) {
   const recipe = useMemo(() => {
     const plain = { ...baseRecipe, ...activeOverrides };
     if (!data || !outOpts) return plain;
-    const r = chainRecipe(data, baseRecipe, activeOverrides, targets.map((tg) => ({ resource: resourceOf(tg), targetMode: tg.targetMode })), outOpts, mode);
+    const r = chainRecipe(data, baseRecipe, activeOverrides, targets.map((tg) => ({ resource: tg.resource, targetMode: tg.targetMode })), outOpts, mode);
     if (mode === "minWorkers") {
       for (const k of factoryKindsKey === "" ? [] : (factoryKindsKey.split(",") as LineKind[])) {
         const res = lineResourceId(k);
@@ -363,7 +382,7 @@ export function App({ saved }: { saved: Saved }) {
   let resolved: ResolvedTarget[] | null = [];
   const shortParts: string[] = [];
   for (const tg of targets) {
-    const resource = resourceOf(tg);
+    const resource = tg.resource;
     const out = outOf(resource);
     const target = resolveInput(tg, out);
     const name = data ? resourceName(data, resource, lang) : resource;
@@ -439,12 +458,12 @@ export function App({ saved }: { saved: Saved }) {
     patchTarget(key, (tg) => (tg.targetMode === "buildings" ? { ...tg, buildings: v } : { ...tg, perDay: v }));
   // Смена режима сохраняет цель: «3 здания» → «3 × выпуск т/день», «10 т/день» → ⌈10 / выпуск⌉ зданий.
   const onTargetMode = (key: number, mode: TargetMode) =>
-    patchTarget(key, (tg) => ({ ...switchMode({ ...tg, resource: resourceOf(tg) }, mode, outOf(resourceOf(tg))), key }));
+    patchTarget(key, (tg) => ({ ...switchMode({ ...tg, resource: tg.resource }, mode, outOf(tg.resource)), key }));
   // Ресурс, который уже есть в другой строке: строки сливаются в эту (сумма), повтор удаляется (S-15).
   const onTargetResource = (key: number, r: string) =>
     setTargets((ts) => mergeDuplicateTargets(ts.map((tg) => (tg.key === key ? { ...changeResource(tg, r, outOf(r)), key } : tg)), outOf, key));
   // Всего целей ≥ 1: единственную строку (любого вида) не удалить.
-  const onRemoveTarget = (key: number) => setTargets((ts) => (ts.length + vehTargets.length > 1 ? ts.filter((tg) => tg.key !== key) : ts));
+  const onRemoveTarget = (key: number) => setTargets((ts) => ts.filter((tg) => tg.key !== key));
   const patchVehicle = (key: number, f: (v: VehicleState) => VehicleState) => setVehTargets((vs) => vs.map((v) => (v.key === key ? f(v) : v)));
   const onVehAmount = (key: number, amount: string) => patchVehicle(key, (v) => ({ ...v, amount }));
   // Смена периода не пересчитывает число: «12» остаётся «12 в год» (журнал SPEC, 2026-12-10).
@@ -466,18 +485,26 @@ export function App({ saved }: { saved: Saved }) {
   };
   // Модель, которая уже есть в другой строке: строки сливаются в первую по порядку (сумма в шт/сут, её период).
   const onVehModel = (key: number, model: string) => setVehTargets((vs) => mergeVehicleTargets(vs.map((v) => (v.key === key ? { ...v, model } : v)), paceOf));
-  const onVehRemove = (key: number) => setVehTargets((vs) => (vs.length + targets.length > 1 ? vs.filter((v) => v.key !== key) : vs));
+  const onVehRemove = (key: number) => setVehTargets((vs) => vs.filter((v) => v.key !== key));
+  const empty = targets.length === 0 && vehTargets.length === 0;
+  const startTarget = () => {
+    setDraftDamaged(false);
+    // В свёрнутой схеме оставляем поле новой цели видимым, не меняя сохранённый режим панели.
+    if (empty && tab === "scheme" && schemePanelCollapsed) setPanelOverlay(true);
+  };
   const onVehAdd = (model: string): number | null => {
     if (vehTargets.length >= MAX_VEHICLE_TARGETS) return null;
+    startTarget();
     const row = withKey(defaultVehicleTarget(model));
     const merged = mergeVehicleTargets([...vehTargets, row], paceOf);
     setVehTargets(merged);
     return merged.includes(row) ? row.key : (merged.find((v) => v.model === model)?.key ?? null);
   };
   const onAddTarget = (resource: string): number | null => {
-    if (!known(resource) || targets.some((target) => resourceOf(target) === resource)) return null;
+    if (!known(resource) || targets.some((target) => target.resource === resource)) return null;
     const tg = newTarget(targets, [resource]);
     if (!tg) return null;
+    startTarget();
     const row = withKey(tg);
     setTargets((ts) => [...ts, row]);
     return row.key;
@@ -487,10 +514,11 @@ export function App({ saved }: { saved: Saved }) {
   const last = useRef<{ result: ChainResult; baseline?: ChainResult; targets: ResolvedTarget[] } | null>(null);
   const resolvedKey = resolved ? JSON.stringify(resolved) : null;
   /** «Уже есть» из статистики (автозаполнение вкл.): ресурс → остаток; накладывается под ручные записи. */
-  const stats = useMemo(
+  const localStats = useMemo(
     () => (statsState.autofill && statsState.stats ? statsLayer(statsState.stats.summary, statsState.exportFree) : {}),
     [statsState],
   );
+  const stats = effectiveStock(fixedStock, localStats);
   const calc = useMemo(() => {
     if (!data || resolved === null || year === null || quality === null || dep.invalid || vehInvalid || vehWaiting) return null;
     // Цепочка только из техники считается и тогда, когда техника не учтена (ошибка загрузки, «не считается»): видны предупреждения.
@@ -503,9 +531,9 @@ export function App({ saved }: { saved: Saved }) {
     // «Не учтено × N»: тот же расчёт с «Производить» у всех ресурсов; без режимов и статистики он совпадает с основным.
     const anyMode = Object.keys(modes).length > 0 || Object.keys(stats).length > 0;
     const baseline = anyMode ? calculateChain(data, baselineInput(state, result)) : undefined;
-    return { result, baseline, targets: resolved };
+    return { result, baseline, targets: resolved, state };
   }, [data, resolvedKey, year, quality, settings, recipe, excludeRaw, exactLoad, exactOverrides, excludeTreatmentChemicals, wasteOpts, utilOpts, dep, modes, stats, vehInvalid, vehWaiting, vehDemandsKey, vehicleCatalog, vehTargets.length > 0]);
-  if (calc) last.current = calc;
+  if (empty || calc) last.current = calc;
   const shownCalc = calc ?? last.current;
   const result = shownCalc?.result ?? null;
   const shown = result;
@@ -559,14 +587,14 @@ export function App({ saved }: { saved: Saved }) {
   };
   const onMode = (r: string, e: ModeEntry | null) => setModes((m) => setMode(m, r, e));
   const noProducer = useMemo(() => (data ? noProducerResources(data, settings.dlcs, recipe) : new Set<string>()), [data, settings.dlcs, recipe]);
-  const coversKey = JSON.stringify(targets.filter((tg) => tg.coversChain).map(resourceOf));
+  const coversKey = JSON.stringify(targets.filter((tg) => tg.coversChain).map(tg => tg.resource));
   const coversDlcKey = JSON.stringify(Object.values(result?.nodes ?? {}).filter((n) => n.isImport && n.importReason === "dlc" && n.importDlc).map((n) => [n.resource, n.importDlc]));
   const modeActions = useMemo(
     () => ({
       modes, stats, format: (v: number) => formatTons(v, lang), goals: new Set(vm?.goals ?? []), noProducer, onMode,
       covers: new Set<string>(JSON.parse(coversKey) as string[]),
       coversDlc: new Map((JSON.parse(coversDlcKey) as [string, DlcId][]).map(([r, d]) => [r, fill(t.targetCoversDlc, { dlc: dlcName(t, d) })])),
-      onCovers: (r: string, on: boolean) => setCovers((tg) => resourceOf(tg) === r, on),
+      onCovers: (r: string, on: boolean) => setCovers((tg) => tg.resource === r, on),
       onResetOutside: (list: string[]) => setModes((m) => resetModes(m, list)),
     }),
     [modes, stats, lang, vm, noProducer, coversKey, coversDlcKey],
@@ -576,7 +604,12 @@ export function App({ saved }: { saved: Saved }) {
     setUtilSection(section);
     setTab("utilities");
   };
-  const onExactRow = (r: string, v: boolean) => setExactOverrides((o) => setExactOverride(o, r, v, exactLoad));
+  const onExactRow = (r: string, v: boolean) => {
+    const id = result?.nodes[r]?.producerId;
+    const row = id ? result?.buildings[id] : undefined;
+    const resources = row?.jointRefinery ? row.demand.map(d => d.resource) : [r];
+    setExactOverrides(o => resources.reduce((next, key) => setExactOverride(next, key, v, exactLoad), o));
+  };
   // Общий переключатель: переопределения строк, совпавшие с новым значением, больше не нужны.
   const onExactLoad = (v: boolean) => {
     setExactLoad(v);
@@ -630,13 +663,18 @@ export function App({ saved }: { saved: Saved }) {
   useEffect(() => saveStatsState(statsState), [statsState]);
   const onStatsFile = async (file: File) => {
     if (!data || statsLoading) return;
+    dismissStatsYear();
+    const revision = yearRevision.current;
     setStatsLoading(true);
     setStatsError("");
     try {
       await nextFrame();
       const r = await readStatsBlob(file, statsResources(data));
-      if (r.kind === "ok") setStatsState((s) => ({ ...s, stats: { fileName: file.name, summary: r.summary } }));
-      else setStatsError(r.kind === "empty" ? t.statsErrEmpty : t.statsErrNotStats);
+      if (r.kind === "ok") {
+        setStatsState((s) => ({ ...s, stats: { fileName: file.name, summary: r.summary } }));
+        const savedYear = r.summary.last.year;
+        if (revision === yearRevision.current && year !== null && savedYear !== year) setStatsYear(savedYear);
+      } else setStatsError(r.kind === "empty" ? t.statsErrEmpty : t.statsErrNotStats);
     } catch {
       setStatsError(t.statsErrRead);
     } finally {
@@ -646,7 +684,10 @@ export function App({ saved }: { saved: Saved }) {
   // Значения из статистики не хранятся в modes: смена файла, экспорта или автозаполнения пересчитывает слой сама.
   const onStatsExportFree = (on: boolean) => setStatsState((s) => ({ ...s, exportFree: on }));
   const onStatsAutofill = (on: boolean) => setStatsState((s) => ({ ...s, autofill: on }));
-  const onStatsForget = () => setStatsState((s) => ({ ...s, stats: null }));
+  const onStatsForget = () => {
+    dismissStatsYear();
+    setStatsState((s) => ({ ...s, stats: null }));
+  };
   const statsDate = statsState.stats ? statsDateText(statsState.stats.summary.last, lang) : "";
   const statsLine: StatsLineView | null = statsState.stats
     ? {
@@ -658,7 +699,7 @@ export function App({ saved }: { saved: Saved }) {
         onExportFree: onStatsExportFree,
       }
     : null;
-  const statsMark: StatsMark | undefined = !statsState.stats
+  const statsMark: StatsMark | undefined = fixedStock ? { kind: "on", text: t.stockFixed } : !statsState.stats
     ? undefined
     : statsState.stats.summary.short
       ? { kind: "short", text: fill(t.statsStatusShort, { days: statsState.stats.summary.days }) }
@@ -672,14 +713,40 @@ export function App({ saved }: { saved: Saved }) {
 
   // ---- Сохранённые цепочки (v2, этап 2) ----
   /** Текущее состояние цепочки в формах хранилища (как в снимке). */
+  const localActive = !!(statsState.stats && statsState.autofill);
+  const canFreeze = !!calc && localActive && (!vehTargets.length || !!vehicleCatalog);
+  const conditions = useMemo(() => data && (fixedStock || canFreeze)
+    ? stockConditions(data, settings, vehTargets.length ? vehicleCatalog ?? undefined : undefined) : undefined,
+    [data, fixedStock, canFreeze, settings, vehTargets.length, vehicleCatalog]);
+  const stockWarning = fixedStock && conditions ? stockWarnings(t, fixedStock, conditions) : "";
+  const availableStock = !fixedStock && canFreeze && calc && conditions
+    ? freezeStock(calc.result, localStats, conditions) : undefined;
+  const [stockStatus, setStockStatus] = useState<{ text: string } | null>(null);
+  useEffect(() => {
+    if (!stockStatus) return;
+    const timer = setTimeout(() => setStockStatus(null), 5500);
+    return () => clearTimeout(timer);
+  }, [stockStatus]);
+  const refreshStock = () => {
+    if (!data || !calc || !conditions || !canFreeze || !fixedStock) return;
+    // Новые остатки могут изменить набор участвующих ресурсов.
+    const local = calculateChain(data, buildChainInput({ ...calc.state, modes, stats: localStats }));
+    const next = freezeStock(local, localStats, conditions);
+    const ids = new Set([...Object.keys(next.amounts), ...Object.keys(fixedStock.amounts)]);
+    const changed = [...ids].filter(id => next.amounts[id] !== fixedStock.amounts[id]).length;
+    if (changed || stockWarning) setStock(next);
+    setStockStatus({ text: changed ? fill(t.stockChanged, { n: changed }) : stockWarning ? t.stockConditions : t.stockSame });
+  };
   const chainState: ChainSnapshotState = chainStateOf(
-    { ...inputs, excludeRaw, exactLoad, excludeTreatmentChemicals, wastePath: wasteOpts, utilities: utilOpts, deposits: depositsToSaved(depositsInput) },
+    { ...inputs, fixedStock, excludeRaw, exactLoad, excludeTreatmentChemicals, wastePath: wasteOpts, utilities: utilOpts, deposits: depositsToSaved(depositsInput) },
     { targets, recipe: overrides, exactLoad: exactOverrides, modes, vehicles: vehTargets },
   );
   /** Переопределение, совпавшее с умолчанием при текущих настройках, не делает цепочку изменённой. */
   const pruneRecipe = data && outOpts ? (r: Record<string, string>) => pruneOverrides(data, r, baseRecipe, outOpts, mode) : undefined;
   /** Состояние цепочки целиком из снимка; остальные поля wrsr-chains:v1 не трогаются (их пишет тот же эффект из своих состояний). */
   const applySnapshot = (st: ChainSnapshotState) => {
+    dismissStatsYear();
+    setDraftDamaged(false);
     setTargets(mergeDuplicateTargets(st.targets.map(withKey), outOf));
     // Цели-техника — из снимка («Новая цепочка» — пусто); повтор модели сливается в первую строку, как в панели.
     // Каталог не загружен — записи «в ожидании»: загрузка начнётся сама (needVehicles), сверка — эффектом каталога.
@@ -690,6 +757,8 @@ export function App({ saved }: { saved: Saved }) {
     setVehRemoved([]);
     setOverrides(st.recipe);
     setExactOverrides(st.exactLoadByResource);
+    setStockStatus(null);
+    setStock(st.fixedStock);
     setModes(st.modeByResource);
     setExcludeRaw(st.excludeRaw);
     setExactLoad(st.exactLoad);
@@ -701,7 +770,7 @@ export function App({ saved }: { saved: Saved }) {
   };
   const library = useChainLibrary({
     data, lang, mods, onToggleMod, vehicleCatalog, ensureVehicles, initialId: saved.currentChainId,
-    chainState, pruneRecipe, applySnapshot,
+    chainState, availableStock, setStock, pruneRecipe, applySnapshot,
   });
   const { currentChainId, listNeedsVehicles } = library;
   const needVehicles = vehTargets.length > 0 || listNeedsVehicles;
@@ -709,11 +778,15 @@ export function App({ saved }: { saved: Saved }) {
     if (needVehicles && vehStatus === "idle") onRequestVehicles();
   }, [needVehicles, vehStatus]);
   useEffect(
-    () => save({ lang, theme, tab, ...inputs, excludeRaw, exactLoad, excludeTreatmentChemicals, wastePath: wasteOpts, utilities: utilOpts, showWater, schemePanelCollapsed, warningsOpen, utilitiesSection: utilSection, deposits: depositsToSaved(depositsInput), currentChainId, vehCostView, vehSort: vehSort.field, vehSortDir: vehSort.dir }),
-    [lang, theme, tab, inputs, excludeRaw, exactLoad, excludeTreatmentChemicals, wasteOpts, utilOpts, showWater, schemePanelCollapsed, warningsOpen, utilSection, depositsInput, currentChainId, vehCostView, vehSort],
+    () => save({ lang, theme, tab, ...inputs, excludeRaw, exactLoad, excludeTreatmentChemicals, wastePath: wasteOpts, utilities: utilOpts, showWater, schemePanelCollapsed, warningsOpen, utilitiesSection: utilSection, deposits: depositsToSaved(depositsInput), currentChainId, fixedStock, vehCostView, vehSort: vehSort.field, vehSortDir: vehSort.dir }),
+    [lang, theme, tab, inputs, excludeRaw, exactLoad, excludeTreatmentChemicals, wasteOpts, utilOpts, showWater, schemePanelCollapsed, warningsOpen, utilSection, depositsInput, currentChainId, fixedStock, vehCostView, vehSort],
   );
   // Пока данные не загружены, переопределения не сверены — цели пишем, а переопределения берём как прочитали.
-  useEffect(() => saveChain(targets, overrides, exactOverrides, modes, vehTargets), [targets, overrides, exactOverrides, modes, vehTargets]);
+  useEffect(() => {
+    // Не затираем повреждённую запись пустым состоянием при запуске.
+    if (draftDamaged && empty) return;
+    saveChain(targets, overrides, exactOverrides, modes, vehTargets);
+  }, [targets, overrides, exactOverrides, modes, vehTargets, draftDamaged, empty]);
 
   // «Залежи по шахтам»: шахты цепочки (производители узлов; у исключённого сырья — здание, которое строилось бы)
   // и типы с залежами, которые не используются (для их ресурса в цепочке выбрано другое здание).
@@ -751,7 +824,7 @@ export function App({ saved }: { saved: Saved }) {
   );
 
   // Вкладка «Схема»: панель свёрнута в полосу, результаты — на всю ширину окна (M6.3); на «Таблице» — как раньше.
-  const rail = section === "calc" && tab === "scheme" && schemePanelCollapsed;
+  const rail = !empty && section === "calc" && tab === "scheme" && schemePanelCollapsed;
   const overlay = rail && panelOverlay;
   useEffect(() => {
     if (!rail) setPanelOverlay(false);
@@ -759,7 +832,7 @@ export function App({ saved }: { saved: Saved }) {
   // Панель поверх схемы: фокус — на «Свернуть»; Esc (если его не забрал список внутри) и щелчок по результатам закрывают.
   useEffect(() => {
     if (!overlay) return;
-    collapseRef.current?.focus({ preventScroll: true });
+    if (!sideRef.current?.contains(document.activeElement)) collapseRef.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       setPanelOverlay(false);
@@ -847,6 +920,13 @@ export function App({ saved }: { saved: Saved }) {
             }}
             stats={{
               view: statsShown,
+              yearChoice: statsYear !== null && year !== null ? {
+                current: year, saved: statsYear,
+                onChoose: (accept) => {
+                  if (accept) setInputs((s) => ({ ...s, year: String(statsYear) }));
+                  dismissStatsYear();
+                },
+              } : undefined,
               loading: statsLoading,
               ...(statsError ? { error: statsError } : {}),
               autofill: statsState.autofill,
@@ -870,8 +950,24 @@ export function App({ saved }: { saved: Saved }) {
         {vehWaiting && vm && <p class="muted" role="status">{t.vehiclesLoading}</p>}
       </>
     );
-    const body = notReady ?? (!vm ? <p class="muted" role="status">{vehWaiting ? t.vehiclesLoading : t.loading}</p> : (
+    const body = notReady ?? (empty ? (
+      <div class="chain-start" role="status">
+        <h2>{t.firstTarget}</h2>
+        <p>{fill(t.firstTargetHint, { resource: t.addResourceTarget, vehicle: t.addVehicleTarget, panel: t.panelTitle })}</p>
+      </div>
+    ) : !vm ? <p class="muted" role="status">{vehWaiting ? t.vehiclesLoading : t.loading}</p> : (
       <>
+        {fixedStock && (
+          <section class="stock-notice" aria-label={t.stockFixed}>
+            <strong>{t.stockFixed}</strong> {t.stockNotice} {!localActive && t.stockInactive}
+            {stockWarning && <div class="warn" role="alert">{stockWarning}</div>}
+            <div class="stock-actions">
+              <button type="button" class="btn btn-sm" onClick={() => { setStockStatus(null); setStock(undefined); }}>{t.stockLocal}</button>
+              {canFreeze && <button type="button" class="btn btn-sm" onClick={refreshStock}>{t.stockRefresh}</button>}
+            </div>
+            <div role="status" aria-live="polite">{stockStatus?.text}</div>
+          </section>
+        )}
         {vehNotice}
         <Summary t={t} vm={vm} warnings={{ open: warningsOpen, onToggle: setWarningsOpen, id: warningsId }} connect={{ onSection: openSection }} />
         {warningsOpen && vm.warningItems.length > 0 && <WarningsList t={t} items={vm.warningItems} id={warningsId} />}
@@ -892,7 +988,7 @@ export function App({ saved }: { saved: Saved }) {
                 <BuildingsTable t={t} vm={vm} nameMode={settings.table.buildingName} detail={settings.table.detail} onProducer={onProducer} onResetProducer={onResetProducer} onExactRow={onExactRow} mode={modeActions} onWater={() => openSection("water")} />
               </ModelCardContext.Provider>
             ),
-            resources: <ResourcesTab t={t} rows={vm.resources} mode={modeActions} stats={statsLine} settingsHref={`#${STATS_ANCHOR}`} />,
+            resources: <ResourcesTab frozen={!!fixedStock} t={t} rows={vm.resources} mode={modeActions} stats={statsLine} settingsHref={`#${STATS_ANCHOR}`} />,
             waste: vm.waste ? <WasteTab t={t} w={vm.waste} {...(vm.wastePath ? { onPath: () => openSection("waste") } : {})} /> : <p class="muted">{t.wasteNone}</p>,
             utilities: data ? (
               <UtilitiesTab
@@ -911,16 +1007,16 @@ export function App({ saved }: { saved: Saved }) {
                 onByBuildings={() => setTab("waste")}
                 icons={{ power: vm.icons.power, workers: vm.icons.workers, drinking: vm.icons.drinking, sewage: vm.icons.sewage }}
                 {...(vm.waste ? { waste: vm.waste } : {})}
-                treatment={
+                treatment={vm.buildings.some(r => r.treatment) ?
                   <ModelCardContext.Provider value={vehCardOf}>
                     <BuildingsTable t={t} vm={vm} only="treatment" nameMode={settings.table.buildingName} detail={settings.table.detail} onProducer={onProducer} onResetProducer={onResetProducer} onExactRow={onExactRow} mode={modeActions} />
                   </ModelCardContext.Provider>
-                }
-                wells={
+                : undefined}
+                wells={vm.buildings.some(r => r.well) ?
                   <ModelCardContext.Provider value={vehCardOf}>
                     <BuildingsTable t={t} vm={vm} only="wells" nameMode={settings.table.buildingName} detail={settings.table.detail} onProducer={onProducer} onResetProducer={onResetProducer} onExactRow={onExactRow} mode={modeActions} />
                   </ModelCardContext.Provider>
-                }
+                : undefined}
               />
             ) : null,
           }}
@@ -939,7 +1035,7 @@ export function App({ saved }: { saved: Saved }) {
           <InputPanel
             id={panelId}
             collapseRef={collapseRef}
-            dock={section === "calc" && tab === "scheme" ? { overlay, onPin: onPinPanel, onCollapse: onCollapsePanel } : undefined}
+            dock={!empty && section === "calc" && tab === "scheme" ? { overlay, onPin: onPinPanel, onCollapse: onCollapsePanel } : undefined}
             t={t}
             inputs={inputs}
             invalid={invalid}
@@ -947,7 +1043,10 @@ export function App({ saved }: { saved: Saved }) {
             groups={groups}
             targetsShort={shortParts.join(" · ")}
             status={status}
-            onInputs={(patch) => setInputs((s) => ({ ...s, ...patch }))}
+            onInputs={(patch) => {
+              if (patch.year !== undefined) dismissStatsYear();
+              setInputs((s) => ({ ...s, ...patch }));
+            }}
             onTargetValue={onTargetValue}
             onTargetMode={onTargetMode}
             onTargetCovers={onTargetCovers}
@@ -978,7 +1077,8 @@ export function App({ saved }: { saved: Saved }) {
             }
           />
         </div>
-        <div class="results" aria-busy={!vm && !failure}>
+        <div class="results" aria-busy={!empty && !vm && !failure}>
+          {draftDamaged && <p class="error" role="alert">{t.draftDamaged}</p>}
           {body}
         </div>
       </main>

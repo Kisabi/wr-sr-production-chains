@@ -70,8 +70,9 @@ describe.skipIf(!existsSync(VEH) || !existsSync(DATA))("вкладки резу�
     it("линия — строка здания: ×N, работники + инженеры, вода, МВт, выбор vanilla / ES, без «Без излишков»", () => {
       const r = lineRow("vanilla:production_vehicle");
       expect(r.count).toBe("1");
-      expect(r.workers).toBe("400");
-      expect(r.professors?.text).toContain("100");
+      const days = result.nodes["line:vehicle"]!.demand;
+      expect(r.workers).toBe(String(Math.ceil(days)));
+      expect(r.professors?.text).toContain(String(Math.ceil(days / 4)));
       expect(r.water).not.toBe("—");
       expect(r.exactLoad).toBeUndefined();
       expect(r.resource).toBe("line:vehicle");

@@ -1,5 +1,5 @@
 // Выбор зданий раздела «Коммуникации» (этап 2.4.0, шаги 6, 6б): электростанция и очистные стоков.
-// Хранится в текущем состоянии (wrsr-chains:v1 → utilities) и в сохранённой цепочке (state.utilities, формат версии 3).
+// Хранится в текущем состоянии (wrsr-chains:v1 → utilities) и в сохранённой цепочке (state.utilities, начиная с версии 3).
 // Чистые функции, без DOM.
 import { DEFAULT_UTILITIES, utilitiesOf, type GameData, type UtilityParams } from "../core";
 

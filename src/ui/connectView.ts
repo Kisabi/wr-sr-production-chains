@@ -57,6 +57,7 @@ export interface ConnectInput {
   data: GameData;
   lang: Lang;
   total: BuildingRow;
+  supply: { count: number; maxMW: number; maxMWhPerDay: number };
   purified: { total: string; hint: string };
   waterItems: { resource: string; text: string }[];
   waste?: WasteView;
@@ -88,15 +89,19 @@ export function connectView(i: ConnectInput): ConnectView {
 
   // --- Электричество ---
   const power: ConnectRow[] = [{ id: "chain", label: t.connectPowerChain, value: i.total.totalMW.text, unit: t.summaryPowerUnit, note: `${i.total.totalMWh.text} ${t.summaryPowerMWhUnit}`, hint: t.powerMinNote }];
+  const { supply } = i;
+  if (supply.count) power.push({ id: "waterSupply", label: t.staffWater, value: lowerBound(formatMW(supply.maxMW, lang)), unit: t.summaryPowerUnit, note: lowerBound(formatMWh(supply.maxMWhPerDay, lang)) + " " + t.summaryPowerMWhUnit });
   const proc = result.wastePath?.processing;
   if (proc && proc.buildings.length > 0 && proc.maxMW > 0) {
     power.push({ id: "processing", label: t.connectPowerProcessing, value: lowerBound(formatMW(proc.maxMW, lang)), unit: t.summaryPowerUnit, note: `${lowerBound(formatMWh(proc.maxMWhPerDay, lang))} ${t.summaryPowerMWhUnit} · ${t.connectPowerProcessingNote}` });
+  }
+  if (power.length > 1) {
     power.push({
       id: "sum",
       label: t.connectPowerTotal,
-      value: lowerBound(formatQuantity(result.totals.maxMW + proc.maxMW, 2, lang)),
+      value: lowerBound(formatQuantity(result.totals.maxMW + (proc?.maxMW ?? 0), 2, lang)),
       unit: t.summaryPowerUnit,
-      note: `${lowerBound(formatQuantity(result.totals.maxMWhPerDay + proc.maxMWhPerDay, 1, lang))} ${t.summaryPowerMWhUnit}`,
+      note: `${lowerBound(formatQuantity(result.totals.maxMWhPerDay + (proc?.maxMWhPerDay ?? 0), 1, lang))} ${t.summaryPowerMWhUnit}`,
       total: true,
     });
   }

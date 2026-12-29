@@ -26,6 +26,21 @@ function run(resource: string, perDay: number, extra: Partial<ChainInput> = {}) 
 }
 const out = (id: string, resource: string, quality: number, year = 1960, m = machines) => outputPerBuilding(data, id, resource, { year, quality, machines: m });
 
+it("A3 — 840 т угля-сырца, возврат залежей после исключения сырья", () => {
+  const deposits = { [COAL]: { groups: [{ count: 1, quality: 0.9 }], rest: 0 } };
+  const calc = (excludeRaw: boolean) => run("coal", 300, { deposits, excludeRaw, recipe: { rawcoal: COAL } });
+  const first = calc(false);
+  expect(first.nodes.rawcoal?.demand).toBeCloseTo(840);
+  expect(first.imports).toContainEqual({ resource: "rawcoal", reason: "deposits", perDay: expect.closeTo(8.4) });
+  expect(calc(true).rawInputs).toContainEqual({ resource: "rawcoal", perDay: 840 });
+  expect(calc(false)).toEqual(first);
+  deposits[COAL].rest = 0.6;
+  const more = calc(false);
+  expect(more.nodes.rawcoal?.built).toBe(2);
+  expect(more.imports.some(i => i.resource === "rawcoal")).toBe(false);
+  expect(more.surplus.find(s => s.resource === "rawcoal")?.perDay).toBeCloseTo(546);
+});
+
 describe("какие здания участвуют", () => {
   it("шахты, карьеры, лесопункты и нефтяная вышка — да; водозаборы — нет", () => {
     for (const id of [BAUXITE, COAL, "vanilla:oil_mine", "vanilla:woodcutting_post"]) expect(usesDepositQuality(data.buildings[id]!), id).toBe(true);
@@ -107,13 +122,14 @@ describe("заданные шахты построены, недостающее
     for (const k of ["workers", "waterPerDay", "sewagePerDay", "maxMW", "processMW"] as const) expect(b[k], k).toBeCloseTo(p[k], 9);
   });
 
-  it("«Без излишков» не убирает заданные шахты: работают по загрузке, излишка основного ресурса нет", () => {
+  it("S-128 — «Без излишков» не останавливает машины заданных шахт", () => {
     const r = run("rawbauxite", 10, { deposits, exactLoad: true });
     const node = r.nodes.rawbauxite!;
     expect(node.built).toBe(3);
     expect(node.load).toBeCloseTo(10 / supply, 9);
-    expect(r.buildings[BAUXITE]!.produced[0]!.perDay).toBeCloseTo(10, 9);
-    expect(r.surplus.find((s) => s.resource === "rawbauxite")).toBeUndefined();
+    expect(r.buildings[BAUXITE]!.produced[0]!.perDay).toBeCloseTo(supply, 9);
+    expect(r.surplus.find((s) => s.resource === "rawbauxite")?.perDay).toBeCloseTo(supply - 10, 9);
+    expect(r.staffing.chain.required.total).toBe(0);
   });
 
   it("остальные шахты без выпуска (богатство 0): недостающее ввозится с предупреждением", () => {
@@ -124,7 +140,7 @@ describe("заданные шахты построены, недостающее
     expect(toGoal.find(l => l.source === "imp:rawbauxite")?.perDay).toBeCloseTo(5, 9);
     expect(toGoal.find(l => l.source === "b:" + BAUXITE)?.perDay).toBeCloseTo(supply, 9);
     expect(r.imports.find((i) => i.resource === "rawbauxite")!.perDay).toBeCloseTo(5, 9);
-    expect(r.warnings.map((w) => w.code)).toContain("zeroOutput");
+    expect(r.warnings.map((w) => w.code)).toContain("depositShortfall");
     expect(r.surplus.find((s) => s.resource === "rawbauxite")).toBeUndefined();
   });
 

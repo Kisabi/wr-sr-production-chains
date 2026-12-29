@@ -112,7 +112,7 @@ const SYN: GameData = {
 };
 
 describe("без излишков (exactLoad)", () => {
-  it("синтетика: A 1.5 → 2 здания, load 0.75; входы, процесс и побочный выход × load; рабочие от ⌈n⌉", () => {
+  it("синтетика: A 1.5 → 2 здания, load 0.75; входы, процесс и побочный выход × load; рабочие по плану", () => {
     const plain = run("A", 1.5, {}, SYN);
     expect(plain.nodes.A).toMatchObject({ built: 2, load: 0.75 });
     expect(plain.nodes.A!.inputs[0]!.perDay).toBe(4);
@@ -124,10 +124,10 @@ describe("без излишков (exactLoad)", () => {
     expect(r.nodes.A!.inputs[0]!.perDay).toBeCloseTo(3, 12);
     expect(r.surplus).toEqual([{ resource: "S", perDay: 0.75 }]);
     const a = r.buildings["vanilla:a"]!;
-    expect(a).toMatchObject({ count: 2, workers: 20, processMW: 1.5, load: 0.75, demand: [{ resource: "A", perDay: 1.5 }] });
+    expect(a).toMatchObject({ count: 2, workers: 15, processMW: 1.5, load: 0.75, demand: [{ resource: "A", perDay: 1.5 }] });
     expect(a.produced).toEqual([{ resource: "A", perDay: 1.5 }, { resource: "S", perDay: 0.75 }]);
-    expect(a.maxMW).toBeCloseTo(1.5 + 20 * 0.0005, 12);
-    expect(a.waterPerDay).toBeCloseTo(20 * 0.02, 12);
+    expect(a.maxMW).toBeCloseTo(1.5 + 15 * 0.0005, 12);
+    expect(a.waterPerDay).toBeCloseTo(15 * 0.02, 12);
     // Шахта B: спрос 3 из 4 — одно здание, load 0.75.
     expect(r.buildings["vanilla:b"]).toMatchObject({ count: 1, load: 0.75, produced: [{ resource: "B", perDay: 3 }] });
   });
@@ -146,9 +146,9 @@ describe("без излишков (exactLoad)", () => {
     // Вход железа у завода — доля 0.75 от полной мощности.
     const iron = (x: typeof r) => x.nodes.steel!.inputs.find((e) => e.resource === "iron")!.perDay;
     expect(iron(r)).toBeCloseTo(iron(plain) * 0.75, 9);
-    // Руды нужно меньше; рабочие сталелитейных — от ⌈n⌉.
+    // Руды нужно меньше; рабочие сталелитейных — от загрузки.
     expect(r.nodes.rawiron!.demand).toBeLessThan(plain.nodes.rawiron!.demand);
-    expect(r.buildings[steel.producerId!]!.workers).toBe(plain.buildings[steel.producerId!]!.workers);
+    expect(r.buildings[steel.producerId!]!.workers).toBe(plain.buildings[steel.producerId!]!.workers * 0.75);
     expect(r.buildings[steel.producerId!]!.produced.find((p) => p.resource === "steel")!.perDay).toBeCloseTo(target, 9);
   });
 

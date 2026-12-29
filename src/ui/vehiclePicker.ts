@@ -1,3 +1,5 @@
+import { searchKey } from "./names";
+export { searchKey } from "./names";
 // Окно выбора модели техники (этап «Техника», шаг 4, этап 4; план 2.2.0, п. 4.2): пункты списка, поиск, вкладки по линии, «вид»,
 // «только модели <год> г.», сортировка, клавиатура. Чистые функции без DOM: компонент VehiclePicker только рисует их результат.
 import { dlcEnabled, resolveVehicleTargets, workshopItemId, type DlcId, type LineKind } from "../core";
@@ -51,9 +53,6 @@ export interface PickerItem {
   /** Модель уже в ряду завода: выбрать нельзя (notComputed — пометка «Уже в ряду», без предупреждения о расходе). */
   inRow?: true;
 }
-
-/** Нормализация для поиска: нижний регистр, «ё» → «е». */
-export const searchKey = (s: string): string => s.toLocaleLowerCase().replace(/ё/g, "е");
 
 /** Вкладка модели: по группе формул (lineKinds каталога); группы нет ни у одной линии — по вкладке первой группы фильтра; иначе «Дорожная». */
 export function tabOf(catalog: Pick<VehiclesFile, "lineKinds" | "cats">, m: Pick<VehicleModel, "group" | "cats">): LineKind {

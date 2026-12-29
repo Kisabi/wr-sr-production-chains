@@ -20,13 +20,46 @@ const css = readFileSync("src/styles/app.css", "utf8");
 const ru = dicts.ru;
 const noop = () => {};
 
-function tab(modes: ResourceModes, stats: Record<string, number> = {}, covers: string[] = []) {
-  const input = buildChainInput({ targets: [{ resource: "alumina", perDay: 20 }], year: 1960, quality: 0.6, settings: emptySettings(), recipe: { alumina: "vanilla:alumina_plant" }, modes, stats });
+function tab(modes: ResourceModes, stats: Record<string, number> = {}, covers: string[] = [], overrides: Partial<Parameters<typeof buildChainInput>[0]> = {}) {
+  const input = buildChainInput({ targets: [{ resource: "alumina", perDay: 20 }], year: 1960, quality: 0.6, settings: emptySettings(), recipe: { alumina: "vanilla:alumina_plant" }, modes, stats, ...overrides });
   const vm = toViewModel(calculateChain(data, input), data, "ru", { modes, stats });
   const actions: ModeActions = { modes, stats, format: (v) => formatTons(v, "ru"), goals: new Set(vm.goals), noProducer: noProducerResources(data), onMode: noop, covers: new Set(covers), onCovers: noop };
   const line = { text: "Статистика", autofill: true, onAutofill: noop, exportFree: false, onExportFree: noop };
   return { vm, html: render(<ResourcesTab t={ru} rows={vm.resources} mode={actions} stats={line} settingsHref="#s" />) };
 }
+
+describe("A3 — режим и фактический источник", () => {
+  it("при нулевом богатстве добыча отличается от неподдерживаемого производства", () => {
+    const { vm, html } = tab({}, {}, [], { quality: 0, excludeRaw: false });
+    for (const resource of ["oil", "rawcoal"]) {
+      expect(vm.resources.find(r => r.resource === resource)).toMatchObject({ importShort: "Нулевая добыча", importReason: ru.importReasonZeroExtraction });
+    }
+    expect(vm.resources.find(r => r.resource === "plants")?.importShort).toBe("Нет в расчёте");
+    expect(vm.warnings.join(" ")).toContain("при текущем богатстве залежей");
+    expect(html).toContain(">Нулевая добыча<");
+    expect(html).toContain("Нефть»: Производить");
+  });
+
+  it("EN — причины берутся из того же расчёта", () => {
+    const input = buildChainInput({ targets: [{ resource: "alumina", perDay: 20 }], year: 1960, quality: 0, settings: emptySettings(), recipe: {}, excludeRaw: false });
+    const vm = toViewModel(calculateChain(data, input), data, "en");
+    expect(vm.resources.find(r => r.resource === "oil")?.importShort).toBe("Zero extraction");
+    expect(vm.resources.find(r => r.resource === "plants")?.importShort).toBe("Not modelled");
+    expect(vm.warnings.join(" ")).toContain("extraction is zero");
+  });
+
+  it("остаток нефти виден в самой ячейке, при полном покрытии исчезает", () => {
+    const oil = (amount: string) => tab({ oil: { mode: "existing", amount, all: false } }, {}, [], {
+      targets: [{ resource: "chemicals", perDay: 23.085 }], exactLoad: true, excludeRaw: true,
+    });
+    const partial = oil("10");
+    expect(partial.vm.resources.find(r => r.resource === "oil")).toMatchObject({ need: "34,20", bar: { rawText: "24,20", imported: 0 } });
+    expect(partial.html).toMatch(/>24,20[^<]*<(?:(?!<\/td>)[\s\S])*?>Сырьё извне</);
+    const full = oil("34.2");
+    expect(full.vm.resources.find(r => r.resource === "oil")?.bar.rawText).toBeUndefined();
+    expect(full.html).not.toContain("Сырьё извне 0,00");
+  });
+});
 
 // Ресурс цепочки глинозёма, не равный бокситу: для режима «всё» берём первый вход завода.
 const ALL = Object.keys(calculateChain(data, buildChainInput({ targets: [{ resource: "alumina", perDay: 20 }], year: 1960, quality: 0.6, settings: emptySettings(), recipe: { alumina: "vanilla:alumina_plant" } })).nodes).find((r) => r !== "alumina" && r !== "bauxite")!;
@@ -45,8 +78,8 @@ describe("вкладка «Ресурсы»: подписи под числам�
     expect(html).toContain(`>${ru.importShortUser}<`);
     const p = tab({}).vm.resources.find((r) => r.resource === "plants");
     if (p) {
-      expect(p.importShort).toBe("нет в игре");
-      expect(p.importReason).toBe("нет производителя в игре");
+      expect(p.importShort).toBe("Нет в расчёте");
+      expect(p.importReason).toBe("Калькулятор пока не поддерживает производство этого ресурса.");
     }
   });
 

@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import { calculateChain, type ChainInput, type GameData } from "../src/core";
 import { dicts } from "../src/i18n";
 import { formatNumber } from "../src/ui/format";
+import { buildChainInput } from "../src/ui/chainInput";
+import { emptySettings } from "../src/ui/settings";
 import { waterNeed } from "../src/ui/connectView";
 import { BuildingsTable, Summary, TableOptions } from "../src/ui/components/Results";
 import { UtilitiesTab } from "../src/ui/components/Utilities";
@@ -31,7 +33,7 @@ describe("вкладка «Коммуникации»: разделы", () => {
       expect(h.match(/aria-checked="true"/g)).toHaveLength(1);
     }
   });
-  it("электричество: выбор станции, мусорная ЭС справочно; вода: очистные и водоочистные «входят в итоги цепочки»", () => {
+  it("электричество: выбор станции, мусорная ЭС справочно; вода: очистные и водоочистные в водоснабжении", () => {
     const p = tab("power", vmOf(selIncinerator));
     expect(p).toContain(ru.utilWastePowerTitle);
     expect(p).toContain(ru.utilWastePowerNote);
@@ -48,7 +50,7 @@ describe("вкладка «Коммуникации»: разделы", () => {
 });
 
 describe("таблица «Здания»: водоочистные вынесены", () => {
-  it("строк станций нет, итоги прежние; под таблицей — строка и ссылка", () => {
+  it("служебных станций в таблице нет; под таблицей — строка и ссылка", () => {
     const vm = vmOf({ targets: [{ resource: "boards", perDay: 50 }], year: 1960, quality: 0.6, recipe: {}, imports: [], water: { treat: true, quality: 0.7 } });
     const n = vm.buildings.filter((r) => r.treatment).length;
     expect(n).toBeGreaterThan(0);
@@ -177,7 +179,7 @@ describe("шаг 6в: раскладка, электричество, подск
     expect(w.indexOf('data-block="water"')).toBeLessThan(w.indexOf('data-block="sewage"'));
     expect(w).toContain("util-tiles");
   });
-  it("скважины: строки — не в таблице «Здания», а в разделе «Вода» (с выбором типа производителя); в итогах остаются", () => {
+  it("скважины: строки — не в таблице «Здания», а в разделе «Вода» (с выбором типа производителя); в итог не входят", () => {
     const input: ChainInput = { targets: [{ resource: "food", perDay: 20 }], year: 1960, quality: 0.6, recipe: {}, imports: [], excludeRaw: false };
     const r = calculateChain(data, input);
     const vm = toViewModel(r, data, "ru");
@@ -194,13 +196,64 @@ describe("шаг 6в: раскладка, электричество, подск
     // Выбор типа — тот же, что в таблице (список производителей воды).
     expect(wells[0]!.producers?.length ?? 0).toBeGreaterThan(1);
     expect(only).not.toContain("sel-static"); // выбор типа — кнопка выбора производителя, как в таблице
-    // Итоги цепочки прежние: вода из скважин входит в число зданий «Итого».
     expect(r.buildings[wells[0]!.id!]!.count).toBeGreaterThan(0);
-    expect(Number(String(vm.total.count).replace(/\D/g, ""))).toBeGreaterThanOrEqual(wells.reduce((s, x) => s + Number(x.count), 0));
+    expect(Number(String(vm.total.count).replace(/\D/g, ""))).toBe(r.totals.count - wells.reduce((s, x) => s + Number(x.count), 0));
   });
 });
 
 const css = readFileSync("src/styles/app.css", "utf8");
+describe("Водоснабжение и производство", () => {
+  function scenario(resources: string[], excludeRaw = false) {
+    const input = buildChainInput({
+      targets: resources.map((resource, i) => ({ resource, perDay: i ? 10 : 25 })),
+      year: 1960, quality: 0.6, settings: emptySettings(),
+      recipe: { fuel: "vanilla:oil_rafinery_v2", bitumen: "vanilla:oil_rafinery_v2" },
+    });
+    const result = calculateChain(data, { ...input, exactLoad: true, excludeRaw });
+    return { result, vm: toViewModel(result, data, "ru") };
+  }
+
+  it("НПЗ и служебная станция имеют разные итоги, сумма мощности учитывает обоих", () => {
+    const { result, vm } = scenario(["fuel", "bitumen"], true);
+    expect(result.totals).toMatchObject({ count: 2, workers: 105 });
+    expect(vm.total).toMatchObject({ count: "1", workers: "100", water: "2,00", sewage: "2,00" });
+    expect(vm.staffing.rows.slice(0, 2).map(row => row.people)).toEqual(["100 / 500", "5 / 5"]);
+    const rows = vm.connect.cards.find(c => c.id === "power")!.rows;
+    expect(rows.find(r => r.id === "chain")?.value).toContain("0,09");
+    expect(rows.find(r => r.id === "waterSupply")?.value).toBeTruthy();
+    expect(rows.find(r => r.id === "sum")?.value).toContain("0,10");
+  });
+
+  it("при включённой добыче отдельно учитываются и скважина, и станция", () => {
+    const { result, vm } = scenario(["fuel", "bitumen"]);
+    expect(vm.buildings.filter(b => b.well || b.treatment)).toHaveLength(2);
+    expect(vm.total.count).toBe(String(result.totals.count - 2));
+  });
+
+  it("поверхностный водозабор тоже обслуживает производство", () => {
+    const vm = vmOf({ targets: [{ resource: "food", perDay: 20 }], year: 1960, quality: 0.6,
+      recipe: { water: "vanilla:water_to_water" }, imports: [], excludeRaw: false });
+    expect(vm.buildings.find(b => b.well)?.id).toBe("vanilla:water_to_water");
+    expect(vm.total.count).toBe("1");
+  });
+
+  for (const targets of [["water"], ["drinking_water"], ["water", "drinking_water"]]) {
+    it("в таблице остаются производители целей " + targets.join(", "), () => {
+      const { result, vm } = scenario(targets);
+      const visible = vm.buildings.filter(b => !b.well && !b.treatment);
+      expect(visible.map(b => b.id).sort()).toEqual(targets.map(key => result.nodes[key]!.producerId).sort());
+      expect(vm.total.count).toBe(String(targets.length));
+      if (targets.includes("drinking_water")) {
+        expect(vm.total).toMatchObject({ workers: "5", water: "0,10", sewage: "0,10" });
+        const drinking = vm.waterEstimates!.drinking.rows;
+        expect(drinking.some(r => r.label === ru.estimateTreatment)).toBe(false);
+        expect(drinking.at(-1)?.value).toBe("0,54"); // 0,10 + очистка стоков 0,40 + переработка 0,04
+        expect(vm.staffing.rows[0]!.people).toBe("5 / 5");
+      }
+    });
+  }
+});
+
 describe("правки по итогам просмотра шага 6в", () => {
   const water: ChainInput = { targets: [{ resource: "food", perDay: 20 }], year: 1960, quality: 0.6, recipe: {}, imports: [], excludeRaw: false, water: { treat: true, quality: 0.7 } };
   it("надписи «Что подключить» нет (остаётся aria-label блока); у карточки нет title — браузерная подсказка не мешает", () => {

@@ -129,10 +129,13 @@ describe("панель «Мусор»: составы по контейнера�
   });
 
   it("«Как считается»: карточки и баки, максимум, мусор работников, хранение скота отдельно, моды — оценка (en и ru)", () => {
-    for (const re of [/карточк/, /баков/, /максимум при полном выпуске/, /работников — максимум/, /Хранение скота/, /при полном складе/, /моделей? модов|модов — оценка/i]) expect(ru.howWaste).toMatch(re);
+    for (const re of [/карточк/, /баков/, /максимум при полном выпуске/, /работников показан максимум отходов/, /Хранение скота/, /при полном складе/, /моделей? модов|модов — оценка/i]) expect(ru.howWaste).toMatch(re);
+    for (const t of [ru, dicts.en]) expect(t.howWaste).toContain(t.wastePrimaryBio);
+    expect(ru.howWaste).toMatch(/биоотходы работников уходят в отдельный контейнер/);
+    expect(dicts.en.howWaste).toMatch(/bio waste from workers goes into a separate container/);
     expect(ru.howWaste).toMatch(/0,25 т/);
     expect(dicts.en.howWaste).toMatch(/0\.25 t/);
-    for (const re of [/building cards/, /containers/, /maximum at full output/, /Workers' waste is a maximum/, /Livestock storage/, /full store/, /Mods are an estimate/]) expect(dicts.en.howWaste).toMatch(re);
+    for (const re of [/building cards/, /containers/, /maximum at full output/, /maximum waste from workers/, /Livestock storage/, /full store/, /Mods are an estimate/]) expect(dicts.en.howWaste).toMatch(re);
   });
 
   it("вкладка «table» из прежнего хранилища читается как «Здания»; список предупреждений запоминается", () => {

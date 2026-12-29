@@ -1,4 +1,4 @@
-import { sewagePollution, type ChainResult } from "../core";
+import { addSewage, WORKERS_SEWAGE_POLLUTION, sewagePollution, type ChainResult } from "../core";
 import { dicts, type Lang } from "../i18n";
 import { formatWater } from "./format";
 
@@ -22,14 +22,21 @@ export interface WaterSplit {
 /** Видимые строки таблицы и службы считаются раздельно, до форматирования. */
 export function splitWater(result: ChainResult) {
   const { wells = 0, treatment = 0, sewage = 0, waste = 0 } = result.waterServices ?? {};
-  const services = { wells, treatment, sewage, waste };
+  const ownWells = result.targets.some(g => g.resource === "water");
+  const ownTreatment = result.targets.some(g => g.resource === "drinking_water");
+  const services = { wells: ownWells ? 0 : wells, treatment: ownTreatment ? 0 : treatment, sewage, waste };
+  // Персонал целевых зданий уже входит в потребление комплекса.
+  const restored = (ownWells ? wells : 0) + (ownTreatment ? treatment : 0);
+  const visible = result.waterServices && addSewage(result.waterServices.chainSewage, {
+    perDay: restored, knownPerDay: restored, pollutant: restored * WORKERS_SEWAGE_POLLUTION,
+  });
   const drinking = Math.max(0, result.totals.waterPerDay - services.wells - services.treatment);
   const technical = result.totals.techWaterPerDay;
-  const flow = result.waterServices?.chainSewage.perDay ?? result.totals.sewagePerDay;
+  const flow = visible?.perDay ?? result.totals.sewagePerDay;
   return {
-    services, drinking, technical, flow, pollution: result.waterServices ? sewagePollution(result.waterServices.chainSewage) : result.totals.sewagePollution,
+    ownWells, ownTreatment, services, drinking, technical, flow, pollution: visible ? sewagePollution(visible) : result.totals.sewagePollution,
     consumption: drinking + technical,
-    purified: result.drinkingWater ? drinking + result.purifiedWater.productionPerDay : 0,
+    purified: result.drinkingWater ? Math.max(0, drinking - (ownTreatment ? treatment : 0)) + result.purifiedWater.productionPerDay : 0,
   };
 }
 

@@ -9,6 +9,7 @@
 //      остаток — зола; виды без доли проходят («остаток печи»; зола в составе — в золу);
 //   4. зола = зола в составе + зола печи; 5. свалка: дней до заполнения с выветриванием (C2); 6. отсортированные виды — выход.
 // Числа зданий — из data.json → wasteInfra (ini; электричество печей — карточка, S-119). Нужды переработки в итоги и спрос не идут (B2).
+import { processingStaff } from "./staffing";
 import { BASE_MW_PER_WORKER, MWH_PER_MW_DAY } from "./power";
 import type { WasteInfraBuilding, WasteKind, WasteModel } from "./types";
 import { WASTE_KIND_RESOURCE, WASTE_UNKNOWN, type WasteAmounts, type WasteComposition, type WasteShareKey } from "./waste";
@@ -101,7 +102,7 @@ export interface WasteProcessingBuilding {
   count: number;
   /** Работники всего (× count). */
   workers: number;
-  /** ≥ МВт всего: (процесс + работники × 0.0005) × count — правило core/power.ts. */
+  /** ≥ МВт всего: процесс × load + работники × 0.0005 — правило core/power.ts. */
   maxMW: number;
   maxMWhPerDay: number;
   /** Мусор работников, т/сут (идёт сразу в печь). */
@@ -257,18 +258,19 @@ export function dumpFill(b: WasteInfraBuilding, inflowPerDay: number): WasteDump
   return { id: b.id, capacity, lossPerDay, inflowPerDay, daysToFill: notFilling ? null : capacity / net, notFilling, perYear, toNotFill };
 }
 
-/** Мусор работников одного здания переработки, т/сут, и доли видов (профиль заводов); $WASTE_WORKERS_DISABLE — нет. */
-function processingWorkersWaste(b: WasteInfraBuilding, model: WasteModel): { perBuilding: number; shares: WasteComposition } {
-  if (b.workersWasteDisabled || !(b.workers > 0)) return { perBuilding: 0, shares: {} };
+/** Мусор требуемого персонала ступени переработки, т/сут, и доли видов (профиль заводов); $WASTE_WORKERS_DISABLE — нет. */
+function processingWorkersWaste(b: WasteInfraBuilding, model: WasteModel, people: number): { total: number; shares: WasteComposition } {
+  if (b.workersWasteDisabled || !(people > 0)) return { total: 0, shares: {} };
   const shares: WasteComposition = {};
   for (const [k, v] of Object.entries(model.workerKinds.factory) as [WasteKind, number][]) if (v > 0) shares[k] = v / model.workerKg;
-  return { perBuilding: (model.workerKg * b.workers) / 1000, shares };
+  return { total: (model.workerKg * people) / 1000, shares };
 }
 
-/** Нужды count зданий b: работники и электричество на здание целиком (правило core/power.ts, living = 1 у всех зданий пути). */
-function needs(b: WasteInfraBuilding, count: number, workersWaste: number): WasteProcessingBuilding {
-  const mw = (b.processMW + b.workers * BASE_MW_PER_WORKER) * count;
-  return { id: b.id, count, workers: b.workers * count, maxMW: mw, maxMWhPerDay: mw * MWH_PER_MW_DAY, workersWaste };
+/** Процесс зависит от массы, бытовая часть — от целого штата. */
+function needs(b: WasteInfraBuilding, st: WastePathStage, powerId?: string): WasteProcessingBuilding {
+  const workers = processingStaff(st, b.workers, powerId).required.total;
+  const mw = b.processMW * st.load + workers * BASE_MW_PER_WORKER;
+  return { id: b.id, count: st.count, workers, maxMW: mw, maxMWhPerDay: mw * MWH_PER_MW_DAY, workersWaste: 0 };
 }
 
 /**
@@ -276,7 +278,7 @@ function needs(b: WasteInfraBuilding, count: number, workersWaste: number): Wast
  * infra — data.json → wasteInfra. Здания по ролям: общая сортировка — роль sorting, завод — hazardousPlant (B5: только v2 в данных),
  * печь и свалка — по params.
  */
-export function wastePath(waste: WasteAmounts, infra: readonly WasteInfraBuilding[], model: WasteModel, params: Partial<WastePathParams> = {}): WastePathResult {
+export function wastePath(waste: WasteAmounts, infra: readonly WasteInfraBuilding[], model: WasteModel, params: Partial<WastePathParams> = {}, powerId?: string): WastePathResult {
   const p: WastePathParams = { ...DEFAULT_WASTE_PATH, ...params };
   const missing: string[] = [];
   const find = (role: WasteInfraBuilding["role"], id?: string): WasteInfraBuilding | undefined => {
@@ -322,10 +324,11 @@ export function wastePath(waste: WasteAmounts, infra: readonly WasteInfraBuildin
   ];
   for (const [st, b] of steps) {
     if (!st || !b || st.count === 0) continue;
-    const ww = processingWorkersWaste(b, model);
-    const t = ww.perBuilding * st.count;
+    const building = needs(b, st, powerId);
+    const ww = processingWorkersWaste(b, model, building.workers);
+    const t = ww.total;
     for (const [k, v] of Object.entries(ww.shares) as [WasteShareKey, number][]) add(workersWasteComposition, k, t * v);
-    const building = needs(b, st.count, t);
+    building.workersWaste = t;
     processingBuildings.push(building);
     // Расходники — пропорционально переработанной массе: норма / пропускная × вход (C1, C11Б).
     for (const c of b.consumables ?? []) {
@@ -350,7 +353,7 @@ export function wastePath(waste: WasteAmounts, infra: readonly WasteInfraBuildin
     ashInComposition = r.ashInComposition;
     fromIncinerator = r.ash;
     // Мусор работников печи не моделируется: у всех печей игры $WASTE_WORKERS_DISABLE (C9).
-    if (incinerator.count > 0) processingBuildings.push(needs(incB, incinerator.count, 0));
+    if (incinerator.count > 0) processingBuildings.push(needs(incB, incinerator, powerId));
   }
 
   // Шаг 4, 5: зола и свалка.

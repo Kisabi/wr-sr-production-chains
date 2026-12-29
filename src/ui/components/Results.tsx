@@ -27,35 +27,22 @@ export { RecycleBadge };
 
 // --- Сводка ----------------------------------------------------------------
 
-/**
- * Карточка сводки: значение крупно, единица мельче на той же строке, под ними подпись и вторая строка — всё по центру.
- * Вторая строка занимает место и у карточек без неё: значения стоят на одном уровне. Пояснение (hint) — в title и по фокусу/нажатию, не в тексте карточки.
- */
-function Card({ icon, value, unit, label, note, hint }: { icon: () => preact.JSX.Element; value: string; unit?: string; label: string; note?: string; hint?: string | string[] }) {
-  const I = icon;
-  const lines = hint === undefined ? [] : typeof hint === "string" ? [hint] : hint;
-  const body = (
-    <>
-      <span class="card-line">
-        <span class="card-value">{value}</span>
-        {unit && <span class="card-unit">{unit}</span>}
-      </span>
-      <span class="card-label"><span class="card-icon"><I /></span><span class="card-label-text">{label}</span></span>
-      {note ? <span class="card-note">{note}</span> : <span class="card-note" aria-hidden="true">{" "}</span>}
-    </>
+function StaffBreakdown({ t, staff, id }: { t: Dict; staff: ViewModel["staffing"]; id: string }) {
+  const cells = (r: typeof staff.total) => (
+    <tr key={r.label}><th scope="row">{r.label}</th><td>{r.people}</td><td>{r.engineers}</td></tr>
   );
   return (
-    <div class="card">
-      {lines.length > 0 ? (
-        <HoverCard class="card-main" label={`${label}: ${lines.join(" ")}`} content={() => <>{lines.map((l, i) => <p key={i} class="hcard-line">{l}</p>)}</>}>{body}</HoverCard>
-      ) : (
-        <span class="card-main">{body}</span>
-      )}
+    <div class="staff-breakdown" id={id}>
+      <table aria-label={t.summaryWorkers}>
+        <thead><tr><th scope="col">{t.summaryWorkers}</th><th scope="col">{t.staffRatio}</th><th scope="col">{t.staffEngineers}</th></tr></thead>
+        <tbody>{staff.rows.map(cells)}</tbody>
+        <tfoot>{cells(staff.total)}</tfoot>
+      </table>
+      <p>{t.staffScope}</p>
     </div>
   );
 }
 
-/** Порядок карточек: рабочие → электричество → очищенная вода → стоки → смешанные и опасные отходы (есть модель мусора) → зданий. */
 /** Значок предупреждений в сводке: раскрывает список под сводкой (WarningsList с тем же id). */
 export interface WarningsToggle {
   open: boolean;
@@ -64,24 +51,27 @@ export interface WarningsToggle {
   id: string;
 }
 
-/**
- * Сводка (2.2c, итерация 4): первый ряд — рабочие, электричество, очищенная вода, стоки; второй — смешанные и опасные отходы
- * (есть модель мусора) и «⚠ N». Карточки «Зданий» нет: число зданий — в «Итого» таблиц. Каждый ряд заполняет ширину целиком.
- * Строки бывшего блока «Вода» — в подсказках карточек очищенной воды и сточных вод.
- */
 /** Сводка «Что подключить» (шаг 6в): карточки видны всегда; щелчок по карточке — переход в её раздел вкладки «Коммуникации» (нет обработчика — карточки не кликаются). */
 export interface ConnectToggle {
   onSection?: (section: UtilitiesSection) => void;
 }
 
 export function Summary({ t, vm, warnings, connect }: { t: Dict; vm: ViewModel; warnings?: WarningsToggle; connect?: ConnectToggle }) {
-  const total = vm.total;
+  const [expanded, setExpanded] = useState(false);
+  const staffId = useId();
   const n = vm.warningItems.length;
   return (
     <section aria-label={t.summaryTitle}>
       <div class="summary">
         <div class="summary-row">
-        <Card icon={WorkerIcon} value={total.workers} label={t.summaryWorkers} note={total.professors?.title} />
+        <button type="button" class="card staff-card" aria-expanded={expanded} aria-controls={expanded ? staffId : undefined}
+          onClick={() => setExpanded(open => !open)}>
+          <span class="card-main">
+            <span class="card-line"><span class="card-value">{vm.staffing.total.people}</span></span>
+            <span class="card-label"><span class="card-icon"><WorkerIcon /></span><span class="card-label-text">{t.summaryWorkers}</span></span>
+            <span class="card-note">{t.staffRatio}<ChevronIcon /></span>
+          </span>
+        </button>
         {warnings && n > 0 && (
           <button
             type="button"
@@ -99,6 +89,7 @@ export function Summary({ t, vm, warnings, connect }: { t: Dict; vm: ViewModel; 
           </button>
         )}
         </div>
+        {expanded && <StaffBreakdown t={t} staff={vm.staffing} id={staffId} />}
         <ConnectBlock t={t} c={vm.connect} {...(connect ? { state: connect } : {})} />
       </div>
       <p class="sr-only" aria-live="polite">{n > 0 ? fill(t.warningsBadge, { n }) : ""}</p>
@@ -464,15 +455,16 @@ const Num = ({ c, grp, estimate, digits = 2 }: { c: string | Cell; digits?: numb
 
 /**
  * Работники: число и, если есть люди с высшим образованием, мелкая вторая строка «+ 250» (у «Итого» — «в т. ч. 250»);
- * полная фраза — в title и для скринридера (колонка узкая, фраза в неё не помещается).
+ * места и распределение — в подсказке и для скринридера (колонка узкая, фраза в неё не помещается).
  */
 function WorkersCell({ r }: { r: BuildingRow }) {
   const p = r.professors;
-  if (!p) return <Num c={r.workers} grp />;
+  const lines = r.staffTip ?? (p ? [p.title ?? p.text] : []);
+  if (!lines.length) return <Num c={r.workers} grp />;
   return (
     <td class="num grp-end">
-      <Tip text={p.title ?? p.text} label={`${r.workers}, ${p.title ?? p.text}`}>
-        <span aria-hidden="true">{r.workers}<span class="num-sub">{p.text}</span></span>
+      <Tip text={lines} label={lines.join(". ")}>
+        <span aria-hidden="true"><NumText hasTip text={r.workers} />{p && <span class="num-sub">{p.text}</span>}</span>
       </Tip>
     </td>
   );
@@ -487,8 +479,8 @@ function ExactToggle({ t, r, resourceName, onExactRow }: { t: Dict; r: BuildingR
       type="button"
       class={on ? "exact-btn on" : "exact-btn"}
       aria-pressed={on}
-      aria-label={fill(t.rowExactLabel, { resource: resourceName })}
-      title={on ? t.rowExactOn : t.rowExactOff}
+      aria-label={r.jointRefinery ? t.refineryExact : fill(t.rowExactLabel, { resource: resourceName })}
+      title={r.jointRefinery ? (on ? t.refineryDemand : t.refineryFull) : on ? t.rowExactOn : t.rowExactOff}
       onClick={() => onExactRow(r.resource!, !on)}
     >
       <I />
@@ -510,6 +502,7 @@ function OutputCell({ t, r, resourceName, onExactRow, mode, unit, card }: { card
           {/* Переключатель — сразу за иконкой ресурса: текст «N из M» не сдвигает его при смене режима. */}
           {i === 0 && toggle && <ExactToggle t={t} r={r} resourceName={resourceName} onExactRow={onExactRow} />}
           {/* Режим ресурса — рядом с «Без излишков»; у ресурса цели кнопки нет. */}
+          {i > 0 && r.jointRefinery && mode && <ModeButton t={t} actions={mode} resource={m.resource} name={m.name} icon={m.icon} unit={unit} />}
           {i === 0 && r.resource !== undefined && mode && <ModeButton t={t} actions={mode} resource={r.resource} name={resourceName} icon={m.icon} unit={unit} />}
           <span class="out-amount">
             {card ? <span class="num out-text"><NumberBody text={m.fullText ?? m.text} /></span> : m.fullText ? (
@@ -519,7 +512,7 @@ function OutputCell({ t, r, resourceName, onExactRow, mode, unit, card }: { card
             {i === 0 && toggle && (!card || o.load) && (
               <span class="out-load">
                 {o.load && (
-                  <Tip text={fill(t.outputLoad, { value: o.load })} label={fill(t.outputLoad, { value: o.load })} focusable={false}>
+                  <Tip text={fill(t.staffDemand, { value: o.load })} label={fill(t.staffDemand, { value: o.load })} focusable={false}>
                     <span aria-hidden="true">{o.load}</span>
                   </Tip>
                 )}
@@ -800,13 +793,11 @@ export function BuildingsTable({ t, vm, nameMode, detail = false, onProducer, on
   };
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [ncOpen, setNcOpen] = useState(false);
-  // Шаг 6б (решение автора, вариант «а»): водоочистные станции в таблице не показываются — они в «Коммуникации → Вода и стоки»;
-  // в «Итого» (число, работники, электричество) входят.
-  // Скважины цепочки (шаг 6в) — там же, с тем же выбором типа: only="wells" — таблица из их строк для раздела «Вода и стоки».
+  // Только служебные здания воды вынесены из таблицы и её итогов.
   const rows = vm.buildings.filter((r) => (only === "wells" ? r.well === true : only === "treatment" ? r.treatment === true : !r.treatment && !r.well));
-  const treatment = only ? 0 : vm.buildings.length - rows.length;
+  const hasSupply = !only && vm.buildings.length > rows.length;
   if (only && rows.length === 0) return null;
-  if (rows.length === 0 && treatment === 0) return <p class="muted">{t.noBuildings}</p>;
+  if (rows.length === 0 && !hasSupply) return <p class="muted">{t.noBuildings}</p>;
   const ic = vm.icons;
   const cols = detail ? 10 : 6;
   const cells = (r: BuildingRow, estimates?: ViewModel["waterEstimates"]) =>
@@ -971,9 +962,9 @@ export function BuildingsTable({ t, vm, nameMode, detail = false, onProducer, on
         )}
       </table>
       {!only && vm.total.rawPowerExcluded && <p class="table-legend">{t.rawPowerLegend}</p>}
-      {treatment > 0 && (
+      {hasSupply && (
         <p class="table-legend table-comm">
-          {fill(t.tableCommNote, { n: treatment })}{" "}
+          {t.tableCommNote}{" "}
           {onWater && <button type="button" class="btn btn-sm" onClick={onWater}>{t.tableCommLink}</button>}
         </p>
       )}
@@ -1200,7 +1191,7 @@ function ExportFreeSwitch({ t, id, checked, enabled, hint, onChange }: { t: Dict
  * Колонки есть всегда (пустое — «—», 2.2c, итерация 3), ширины фиксированы (colgroup, table-layout: fixed): статистика
  * и режимы не меняют ни колонки, ни длину полосы.
  */
-export function ResourcesTab({ t, rows, mode, stats, settingsHref }: { t: Dict; rows: ResourceRow[]; mode?: ModeActions; stats: StatsLineView | null; settingsHref: string }) {
+export function ResourcesTab({ t, rows, mode, stats, settingsHref, frozen }: { frozen?: boolean; t: Dict; rows: ResourceRow[]; mode?: ModeActions; stats: StatsLineView | null; settingsHref: string }) {
   const uid = useId();
   const cols = 8;
   const groupTitle: Record<ResourceRow["group"], string> = { chain: t.resGroupChain, water: t.resGroupWater, outside: t.resGroupOutside };
@@ -1215,7 +1206,7 @@ export function ResourcesTab({ t, rows, mode, stats, settingsHref }: { t: Dict; 
   let prev: ResourceRow["group"] | null = null;
   return (
     <div class="resources">
-      {stats ? (
+      {frozen ? null : stats ? (
         <div class="stats-bar">
           <span class="muted stats-text" title={stats.text}>{stats.text}</span>
           {stats.short && <InfoTip text={stats.short} label={t.statsShortLabel} />}
@@ -1294,7 +1285,14 @@ export function ResourcesTab({ t, rows, mode, stats, settingsHref }: { t: Dict; 
                     <td class="bal-cell"><BalanceBar t={t} r={r} unit={u} /></td>
                     <td class="num"><NumText text={withUnit(r.need, u)} /></td>
                     <td class="num">
-                      {r.rawInput ? <Tip class="muted" text={t.resRawInputHint}>{t.resRawInput}</Tip> : r.producedFull ? (
+                      {r.rawInput && r.bar.rawText ? (
+                        <ResCell
+                          main={<NumText text={withUnit(r.bar.rawText, u)} />}
+                          caption={t.resRawInput}
+                          tip={[t.resRawInputHint]}
+                          label={`${t.resRawInput} ${withUnit(r.bar.rawText, u)}. ${t.resRawInputHint}`}
+                        />
+                      ) : r.producedFull ? (
                         <Tip text={withUnit(r.producedFull, u)}><NumText text={withUnit(r.produced, u)} /></Tip>
                       ) : <NumText text={withUnit(r.produced, u)} />}
                     </td>
