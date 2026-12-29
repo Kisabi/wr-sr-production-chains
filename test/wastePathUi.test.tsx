@@ -36,6 +36,17 @@ const vmOf = (input: ChainInput, lang: "ru" | "en" = "ru") => toViewModel(calc(i
 const sum = (c: WasteComposition | undefined) => Object.values(c ?? {}).reduce((s, v) => s + (v ?? 0), 0);
 
 /** Баланс: у каждого узла, кроме источников и конечных, входящие ленты (без расходников) = исходящие. */
+it("A2 — лесозаготовительная база, 4,3 кг на схеме и тонны в таблице", () => {
+  const result = calculateChain(data, { targets: [{ resource: "wood", perDay: 1 }], year: 1990,
+    quality: 1, recipe: { wood: "vanilla:woodcutting_post" }, imports: [], wastePath: DEFAULT_WASTE_OPTIONS });
+  const vm = toViewModel(result, data, "ru");
+  expect(vm.waste!.mixed.value).toBeCloseTo(0.0043, 10);
+  expect(vm.connect.cards.find(c => c.id === "waste")!.rows[0]).toMatchObject({ value: "4,3", unit: "кг/день" });
+  expect(vm.waste!.mixed.text).toBe("0,0043");
+  const html = render(<DisposalTab t={ru} lang="ru" data={data} path={vm.wastePath} scheme={vm.wasteScheme} initialSize={SIZE} />);
+  expect(html).toContain("4,3 кг/день");
+});
+
 function expectBalanced(m: WasteSchemeModel) {
   for (const n of m.nodes) {
     const f = nodeFlows(m, n.id);

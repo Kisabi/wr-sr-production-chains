@@ -48,8 +48,9 @@ import { utilitiesView, type UtilitiesView } from "./utilityView";
 import { wastePathView, type WastePathView } from "./wastePathView";
 import { wasteSchemeModel, type WasteSchemeModel } from "./wasteScheme";
 import { machineGroups, machineOptions, type MachineCard, type MachineOption } from "./machineCards";
-import { TABLE_ROUND_FROM, DASH, formatBuildings, formatInt, formatMW, formatMWh, formatNumber, formatPercent, formatTons, formatTonsCompact, formatWasteTons, formatWastePercent, formatWater, formatWaterOrDash } from "./format";
-import { buildingLabels, dlcName, type Dlc, isSelectable, perDayUnit, resourceName, shortUnit } from "./names";
+import { TABLE_ROUND_FROM, DASH, formatBuildings, formatInt, formatMW, formatMWh, formatQuantity, formatPercent, formatTons, formatTonsCompact, smallMass, formatWasteTons, formatWastePercent, formatWater, formatWaterOrDash } from "./format";
+import { splitWater, waterEstimate, type WaterEstimates } from "./waterEstimate";
+import { buildingLabels, dailyFlow, dlcName, type Dlc, isSelectable, perDayUnit, resourceName, shortUnit } from "./names";
 import type { ResourceModes } from "./targets";
 import { buildingLevels } from "./levels";
 import { depositBreakdown, depositLines, type DepositLine } from "./deposits";
@@ -147,7 +148,7 @@ export interface WasteKindRow {
   kind: WasteShareKey;
   name: string;
   icon?: string;
-  /** т/день; < 0,005 — «< 0,01». */
+  /** т/день с полной записью малых долей. */
   text: string;
   /** Доля в этом контейнере, «50 %». */
   share: string;
@@ -348,6 +349,10 @@ export function pickSide(data: GameData, id: string, resource: string | undefine
 
 /** Количество с короткой единицей: «210,00 т», «12,00 м³»; трудодни линий — целые: «400 трудодней» (карточка линии, выбор производителя). */
 function amountText(data: GameData, resource: string, v: number, lang: Lang): string {
+  if (data.resources[resource]?.unit === "t") {
+    const mass = smallMass(v, lang, false);
+    if (mass) return mass;
+  }
   return data.resources[resource]?.unit === "workday" ? `${formatInt(v, lang)} ${shortUnit(data, resource, lang)}` : `${formatTons(v, lang)} ${shortUnit(data, resource, lang)}`;
 }
 
@@ -482,6 +487,7 @@ export interface WaterLine {
 export interface ViewModel {
   buildings: BuildingRow[];
   total: BuildingRow;
+  waterEstimates?: WaterEstimates;
   icons: ColumnIcons;
   /** Сырьё на входе (исключённое из цепочки). */
   rawInputs: FlowRow[];
@@ -872,10 +878,14 @@ export function toViewModel(result: ChainResult, data: GameData, lang: Lang, opt
   const buildings = unsorted.sort(
     (a, b) => Number(a.treatment === true) - Number(b.treatment === true) || a.level! - b.level! || commonOf(a.id) - commonOf(b.id) || countOf(b.id) - countOf(a.id) || a.name.localeCompare(b.name, lang),
   );
-  const total00 = row({ id: null, name: t.totalRow }, result.totals, lang, true);
+  const split = splitWater(result);
+  const total00 = row({ id: null, name: t.totalRow }, {
+    ...result.totals,
+    waterPerDay: split.drinking, sewagePerDay: split.flow, sewagePollution: split.pollution,
+  }, lang, true);
   // Итог — всегда «≥»; ноль печатается числом («≥ 0,00»), а не «—».
   const lower = (text: string): Cell => ({ text: LOWER_BOUND_PREFIX + text, title: t.powerMinNote });
-  const total0: BuildingRow = { ...total00, totalMW: lower(formatNumber(result.totals.maxMW, 2, lang)), totalMWh: lower(formatNumber(result.totals.maxMWhPerDay, 1, lang)) };
+  const total0: BuildingRow = { ...total00, totalMW: lower(formatQuantity(result.totals.maxMW, 2, lang)), totalMWh: lower(formatQuantity(result.totals.maxMWhPerDay, 1, lang)) };
   // Сырьё исключено: электричество сырья в итог не входит. Маркер сноски — в подписи строки «Итого *», не в числах
   // (звёздочка в числовой ячейке не помещалась в колонку); сам «≥» от этого не зависит (S-46, S-31).
   const rawNote = (c: Cell): Cell => ({ text: c.text, title: c.title ? `${c.title}
@@ -939,11 +949,22 @@ ${t.rawPowerNote}` : t.rawPowerNote });
 
   const water = waterLines(result, data, lang);
   const purified = purifiedCard(result, lang);
+  const own = split.services.treatment > 0 ? t.estimateOwn : "";
+  const waterEstimates = Object.values(split.services).some((v) => v > 0) ? {
+    drinking: waterEstimate(lang, t.estimateDrinking, { ...split.services, chain: split.drinking }, own),
+    consumption: waterEstimate(lang, t.estimateConsumption, { ...split.services, chain: split.consumption },
+      [total.waterTotalTitle, own].filter(Boolean).join(" ")),
+    sewage: waterEstimate(lang, t.connectSewage, { ...split.services, chain: split.flow },
+      [total.sewageTitle, t.summarySewageHint].filter(Boolean).join(". ")),
+    purified: waterEstimate(lang, t.connectWaterPurified, { ...split.services, treatment: 0, chain: split.purified },
+      [t.summaryPurifiedHint, own].filter(Boolean).join(" ")),
+  } : undefined;
   const wasteV = result.waste ? wasteView(result, buildings, total.count, data, lang) : undefined;
   const pathV = result.waste && result.wastePath && result.waste.mixed + result.waste.hazardous > 0 ? wastePathView(result.wastePath, data, lang) : undefined;
   return {
     ...(utilitiesView(result, data, lang, buildings) ? { utilities: utilitiesView(result, data, lang, buildings)! } : {}),
-    connect: connectView({ result, data, lang, total, purified, buildings, waterItems: water, ...(wasteV ? { waste: wasteV } : {}), ...(pathV ? { wastePath: pathV } : {}) }),
+    connect: connectView({ result, data, lang, total, purified, buildings, waterItems: water, waterEstimates, ...(wasteV ? { waste: wasteV } : {}), ...(pathV ? { wastePath: pathV } : {}) }),
+    waterEstimates,
     buildings,
     total,
     icons: {
@@ -1128,12 +1149,10 @@ export function wasteComposition(comp: WasteComposition, data: GameData, lang: L
   return rows;
 }
 
-const tonsOrDash = formatWasteTons;
-
 function amountViews(w: WasteAmounts, data: GameData, lang: Lang): { mixed: WasteAmountView; hazardous: WasteAmountView } {
   return {
-    mixed: { text: tonsOrDash(w.mixed, lang), value: w.mixed, composition: wasteComposition(w.mixedComposition, data, lang) },
-    hazardous: { text: tonsOrDash(w.hazardous, lang), value: w.hazardous, composition: wasteComposition(w.hazardousComposition, data, lang) },
+    mixed: { text: formatWasteTons(w.mixed, lang), value: w.mixed, composition: wasteComposition(w.mixedComposition, data, lang) },
+    hazardous: { text: formatWasteTons(w.hazardous, lang), value: w.hazardous, composition: wasteComposition(w.hazardousComposition, data, lang) },
   };
 }
 
@@ -1172,7 +1191,7 @@ function wasteView(result: ChainResult, buildings: readonly BuildingRow[], count
         ...(b.recycling ? { recycling: true } : {}),
         count: b.count,
         ...amountViews(bw, data, lang),
-        total: tonsOrDash(totalValue, lang),
+        total: formatWasteTons(totalValue, lang),
         totalValue,
         share: chainTotal > 0 && totalValue > 0 ? formatWastePercent(part(totalValue), lang) : DASH,
         bar: rowBar(bw),
@@ -1205,7 +1224,7 @@ function wasteView(result: ChainResult, buildings: readonly BuildingRow[], count
           },
         }
       : {}),
-    total: { count, mixed: tonsOrDash(w.mixed, lang), hazardous: tonsOrDash(w.hazardous, lang), total: tonsOrDash(chainTotal, lang), bar: { mixed: part(w.mixed), hazardous: part(w.hazardous) } },
+    total: { count, mixed: formatWasteTons(w.mixed, lang), hazardous: formatWasteTons(w.hazardous, lang), total: formatWasteTons(chainTotal, lang), bar: { mixed: part(w.mixed), hazardous: part(w.hazardous) } },
   };
 }
 
@@ -1233,7 +1252,7 @@ function skippedChemicalsInfo(result: ChainResult, data: GameData, lang: Lang): 
       resource: r.resource,
       name: r.source,
       icon: data.resources[r.resource]?.icon,
-      text: `${formatNumber(r.perDay, r.perDay < 1 ? 3 : 2, lang)} ${perDayUnit(data, r.resource, lang)}`,
+      text: dailyFlow(data, r.resource, r.perDay, lang, r.perDay < 1 ? 3 : 2),
     }));
   if (flows.length === 0) return undefined;
   return { text: t.skippedWarnButton, flows, label: `${t.skippedWarnButton}: ${flows.map((f) => `${f.name} ${f.text}`).join(", ")}` };
@@ -1247,7 +1266,7 @@ function skippedInfo(skipped: readonly ResourcePerDay[] | undefined, data: GameD
     resource: r.resource,
     name: resourceName(data, r.resource, lang),
     icon: data.resources[r.resource]?.icon,
-    text: `${formatNumber(r.perDay, r.perDay < 1 ? 3 : 2, lang)} ${perDayUnit(data, r.resource, lang)}`,
+    text: dailyFlow(data, r.resource, r.perDay, lang, r.perDay < 1 ? 3 : 2),
   }));
   return { text: t.skippedWarn, flows, label: `${t.skippedWarn}: ${flows.map((f) => `${f.name} ${f.text}`).join(", ")}` };
 }
@@ -1290,9 +1309,10 @@ function waterLines(result: ChainResult, data: GameData, lang: Lang): WaterLine[
       })));
     }
   } else {
-    out.push(line("water", fill(t.waterWorkersUntreated, { value: v(result.totals.waterPerDay) })));
+    out.push(line("water", fill(t.waterWorkersUntreated, { value: v(result.totals.waterPerDay + (result.waterServices?.waste ?? 0) + (result.waterServices?.sewage ?? 0)) })));
   }
-  out.push(line(SEWAGE, fill(t.waterSewage, { value: v(result.totals.sewagePerDay), pollution: pollutionText(result.totals.sewagePollution, lang) })));
+  const sw = result.utilities?.sewage;
+  out.push(line(SEWAGE, fill(t.waterSewage, { value: v(sw?.flowPerDay ?? result.totals.sewagePerDay), pollution: pollutionText(sw ? sw.pollution : result.totals.sewagePollution, lang) })));
   return out;
 }
 

@@ -20,6 +20,15 @@ describe("«Что подключить»: модель", () => {
   const dwRows = calculateChain(data, uranium).drinkingWater ? ["need", "purified", "sewage", "sewagePlants"] : ["need", "sewage", "sewagePlants"];
   const card = (id: string) => vm.connect.cards.find((c) => c.id === id)!;
 
+  it("A2 — малая мощность в сводке, полное число в подсказке", () => {
+    const row = card("power").rows[0]!;
+    const power = { ...card("power"), rows: [{ ...row, value: "≥ 0,0046375", note: "≥ 0,027825 МВт·ч/день" }] };
+    const html = render(<Summary t={ru} vm={{ ...vm, connect: { ...vm.connect, cards: [power] } }} />);
+    expect(html).toContain("≥ 0,0046<");
+    expect(html).toContain('aria-label="≥ 0,0046375"');
+    expect(html).toContain("≥ 0,027 МВт·ч/день");
+  });
+
   it("три карточки: электричество, вода и стоки, мусор", () => {
     expect(vm.connect.cards.map((c) => c.id)).toEqual(["power", "water", "waste"]);
     expect(vm.connect.hasPath).toBe(true);

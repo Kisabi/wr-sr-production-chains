@@ -17,9 +17,12 @@ export const isWasteInfraRole = (v: unknown): v is WasteInfraRole => typeof v ==
 const WASTE_STORAGE = "RESOURCE_TRANSPORT_WASTE";
 
 /** Пары «ресурс → число» из raw-токена (аргументы: ресурс, число, …). Нечисловые строки пропускаются. */
-function pairs(b: Building, key: string): Record<string, number> {
+function pairs(b: Building, key: string, index = 1): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const a of b.raw?.[key] ?? []) if (typeof a[0] === "string" && typeof a[1] === "number") out[a[0]] = a[1];
+  for (const a of b.raw?.[key] ?? []) {
+    const value = a[index];
+    if (typeof a[0] === "string" && typeof value === "number") out[a[0]] = value;
+  }
   return out;
 }
 
@@ -29,7 +32,7 @@ const r6 = (v: number): number => Math.round(v * 1e6) / 1e6;
 /**
  * Здание пути из разобранного ini. Возвращает предупреждения (чего не хватает для роли), поля без данных не пишет.
  * Пропускная = норма входа × $WORKERS_NEEDED; у `incinerator_heat` / `incinerator_powerplant` доли уничтожения — первое число
- * $WASTE_CONSUMPTION_RATIO (второе — «калорийность», не моделируется).
+ * $WASTE_CONSUMPTION_RATIO, второе число задаёт калорийность.
  */
 export function buildWasteInfra(b: Building, role: WasteInfraRole, extra: WasteInfraExtra = {}): { building: WasteInfraBuilding; warnings: string[] } {
   const warnings: string[] = [];
@@ -58,6 +61,8 @@ export function buildWasteInfra(b: Building, role: WasteInfraRole, extra: WasteI
     if (Object.keys(extraction).length > 0) out.extraction = extraction;
     const destruction = { ...pairs(b, "WASTE_CONSUMPTION_RATIO"), ...pairs(b, "WASTE_CONSUMPTION") };
     if (Object.keys(destruction).length > 0) out.destruction = destruction;
+    const calorificValue = pairs(b, "WASTE_CONSUMPTION_RATIO", 2);
+    if (Object.keys(calorificValue).length > 0) out.calorificValue = calorificValue;
     if (hasFlag(b, "WASTE_PRODUCTION_ASH")) out.ash = true;
 
     if ((role === "sorting" || role === "partialSorting" || role === "hazardousPlant") && !out.extraction) warnings.push(`${b.id}: нет $WASTE_EXTRACTION`);

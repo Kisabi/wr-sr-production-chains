@@ -48,6 +48,7 @@ describe("wasteInfra: печи", () => {
     const { building: b, warnings } = infra("incinerator_heat", "incinerator", vanilla("incinerator_heat"));
     expect(warnings).toEqual([]);
     expect(b).toMatchObject({ throughputPerDay: 37.5, ash: true });
+    expect(b.calorificValue).toMatchObject({ waste_bio: 0.5, fertiliser: 0.2 });
     expect(b.destruction).toEqual(share);
   });
   it("dlc3: 10 работников, 20 т/сут, метка DLC", () => {

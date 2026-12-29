@@ -3,7 +3,7 @@
 // Схема пути — ui/wasteScheme.ts (узлы и ленты); здесь — тексты: выбор печи и свалки, карточки зданий пути, свалка, нужды.
 import { BASE_MW_PER_WORKER, WASTE_KIND_RESOURCE, type GameData, type WasteInfraBuilding, type WastePathResult, type WastePathStage } from "../core";
 import { dicts, fill, type Lang } from "../i18n";
-import { formatDumps, formatInt, formatMW, formatMWh, formatNumber, formatPercent, formatTonsCompact, formatWasteTons, DASH } from "./format";
+import { formatDumps, formatInt, formatMW, formatMWh, formatQuantity, formatPercent, formatTonsCompact, formatWasteTons, DASH } from "./format";
 import { pickName, resourceName } from "./names";
 import { dumpsOf, incineratorsOf } from "./wasteOptions";
 
@@ -154,7 +154,7 @@ export function wasteBuildingCard(b: WasteInfraBuilding, data: GameData, lang: L
     ...(!isDump ? { workers: formatInt(b.workers, lang) } : {}),
     ...(!isDump && b.throughputPerDay !== undefined ? { throughput: `${formatTonsCompact(b.throughputPerDay, lang)} ${t.colPerDay}` } : {}),
     ...(!isDump ? { power: `${formatMW(b.processMW + b.workers * BASE_MW_PER_WORKER, lang)} ${t.unitMW}` } : {}),
-    ...(isDump ? { capacity: `${formatTonsCompact(b.capacity ?? 0, lang)} ${t.unitTons}`, loss: `${formatNumber(b.ashLossPerDay ?? 0, 2, lang)} ${t.colPerDay}` } : {}),
+    ...(isDump ? { capacity: `${formatTonsCompact(b.capacity ?? 0, lang)} ${t.unitTons}`, loss: `${formatQuantity(b.ashLossPerDay ?? 0, 2, lang)} ${t.colPerDay}` } : {}),
     rates: rates.filter((r) => r.rows.length > 0),
     ...(b.role === "incinerator" && b.ash ? { ashRest: true } : {}),
     ...(gen ? { note: gen === "heat" ? t.wasteIncNoHeat : t.wasteIncNoPower } : {}),
@@ -176,7 +176,7 @@ export function wasteOptionViews(data: GameData, lang: Lang): WastePathView["opt
   });
   return {
     incinerators: incineratorsOf(data).map((b) => ({ ...base(b), side: `${tons(b.throughputPerDay ?? 0)} ${t.colPerDay}`, hint: fill(t.wasteIncineratorHint, { t: tons(b.throughputPerDay ?? 0) }) })),
-    dumps: dumpsOf(data).map((b) => ({ ...base(b), side: `${tons(b.capacity ?? 0)} ${t.unitTons}`, hint: fill(t.wasteDumpHint, { cap: tons(b.capacity ?? 0), loss: formatNumber(b.ashLossPerDay ?? 0, 2, lang) }) })),
+    dumps: dumpsOf(data).map((b) => ({ ...base(b), side: `${tons(b.capacity ?? 0)} ${t.unitTons}`, hint: fill(t.wasteDumpHint, { cap: tons(b.capacity ?? 0), loss: formatQuantity(b.ashLossPerDay ?? 0, 2, lang) }) })),
   };
 }
 
@@ -188,7 +188,7 @@ export function wastePathView(p: WastePathResult, data: GameData, lang: Lang): W
   const names = wasteInfraNames(infra, lang);
   const nameOf = (id: string) => names.get(id) ?? id;
   const tons = (v: number) => formatWasteTons(v, lang);
-  const num2 = (v: number) => formatNumber(v, 2, lang);
+  const num2 = (v: number) => formatQuantity(v, 2, lang);
   const cards: Record<string, WasteBuildingCard> = {};
   for (const b of infra) cards[b.id] = wasteBuildingCard(b, data, lang, names);
 
@@ -219,7 +219,7 @@ export function wastePathView(p: WastePathResult, data: GameData, lang: Lang): W
   const extra: WasteNeedsExtraRow[] = [
     ...needs.consumables.filter((c) => c.perDay > 0).map((c) => {
       const icon = data.resources[c.resource]?.icon;
-      return { id: c.resource, name: resourceName(data, c.resource, lang), ...(icon ? { icon } : {}), note: needs.consumablesInDemand ? t.wasteNeedsChemicalsInDemandNote : t.wasteNeedsChemicalsNote, value: formatNumber(c.perDay, c.perDay < 1 ? 3 : 2, lang) };
+      return { id: c.resource, name: resourceName(data, c.resource, lang), ...(icon ? { icon } : {}), note: needs.consumablesInDemand ? t.wasteNeedsChemicalsInDemandNote : t.wasteNeedsChemicalsNote, value: formatQuantity(c.perDay, c.perDay < 1 ? 3 : 2, lang) };
     }),
     ...(needs.workersWaste > 0
       ? [{ id: "workersWaste", name: t.wasteNeedsWorkersWaste, ...(data.resources.waste_mixed?.icon ? { icon: data.resources.waste_mixed.icon } : {}), note: t.wasteNeedsWorkersWasteNote, value: tons(needs.workersWaste) }]
@@ -248,9 +248,9 @@ export function wastePathView(p: WastePathResult, data: GameData, lang: Lang): W
           load: s && capacity > 0 ? formatPercent(s.inputPerDay / capacity, lang) : DASH,
           ...(s && capacity > 0 ? {
             capacity: tons(capacity),
-            spare: capacity > s.inputPerDay ? tons(capacity - s.inputPerDay) : formatNumber(0, 2, lang),
+            spare: capacity > s.inputPerDay ? tons(capacity - s.inputPerDay) : formatQuantity(0, 2, lang),
           } : {}),
-          ...(chemicals > 0 ? { chemicals: formatNumber(chemicals, chemicals < 1 ? 3 : 2, lang) } : {}),
+          ...(chemicals > 0 ? { chemicals: formatQuantity(chemicals, chemicals < 1 ? 3 : 2, lang) } : {}),
           workers: formatInt(b.workers, lang),
           mw: formatMW(b.maxMW, lang),
           mwh: formatMWh(b.maxMWhPerDay, lang),

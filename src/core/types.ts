@@ -80,6 +80,8 @@ export interface WasteInfraBuilding {
   extraction?: Record<string, number>;
   /** $WASTE_CONSUMPTION (и первое число $WASTE_CONSUMPTION_RATIO): вид отхода → доля, которая уничтожается (остаток у печи — зола). */
   destruction?: Record<string, number>;
+  /** Второе число $WASTE_CONSUMPTION_RATIO по ресурсам. Только для оценки выработки энергии. */
+  calorificValue?: Record<string, number>;
   /** $WASTE_PRODUCTION_ASH: у остатка появляется зола (печи). */
   ash?: true;
   /** Прочие входы (химикаты), т/сут при полной загрузке: норма × штат. */

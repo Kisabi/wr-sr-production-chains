@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Русская версия — [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 2.6.5 — 2026-12-29 — Water, power and resource balances
+
+### Fixed
+
+- Small nonzero quantities now remain visible in tables and save statistics. Small electricity totals marked ≥ show two significant digits. Hover or focus a shortened value to see its full amount. Diagrams and cards use kilograms or grams for small masses.
+- The diagram shows how much of a target is left for export after internal use. When the chain uses the entire requested amount, any surplus appears in the target itself without a duplicate node. Imports covering a mine shortfall have a separate flow. The waste power summary shows average MW with MWh/day underneath.
+- The incinerator power plant estimate now accounts for the waste mix that reaches the furnace after sorting and treatment. The Electricity section shows the estimated energy per tonne. The estimate does not reduce the number of power plants required.
+- In the Buildings table, the wastewater icon is centered, the extra line above its label is gone, and load percentages align with output. Large electricity totals have more room.
+- Removed the stray right border on the row for buildings that are not built. Adjusted control alignment in the input panel and deposits dialog when scrolling at 100% zoom.
+- The Water and sewage card and the water totals in Buildings now show consumption for the visible chain. Tooltips break out water intake, water treatment, sewage treatment and waste processing.
+- Well and treatment plant counts now include water and sewage for waste processing and sewage treatment staff. Utilities shows the combined demand.
+
 ## 2.6.0 — 2026-12-23 — Calculator interface
 
 - Mine cards have stronger contrast. Utilities now shows sewage and hazardous waste icons, processing staff waste in a tooltip, and a separate landfill forecast.

@@ -6,7 +6,7 @@ import { Fragment } from "preact";
 import { useMemo, useState } from "preact/hooks";
 import { WASTE_KIND_RESOURCE, WASTE_KINDS, type GameData, type WasteComposition } from "../../core";
 import { fill, type Dict, type Lang } from "../../i18n";
-import { formatPercent, formatWasteTons } from "../format";
+import { formatPercent, formatWasteTons, smallMass } from "../format";
 import { badgeTexts, resourceName } from "../names";
 import { resourceGroups, type ResourceGroup } from "../resourceGroups";
 import type { LabelNode, LaidLink, LaidNode } from "../sankeyLayout";
@@ -201,7 +201,7 @@ export function WastePathOptions({ t, path, options, onOptions }: { t: Dict; pat
 /** Состав по видам: строки «иконка — вид — т/день», нулевые виды скрыты. */
 function Composition({ data, lang, unit, c, other }: { data: GameData; lang: Lang; unit: string; c: WasteComposition; other?: { name: string; icon?: string; value: string }[] }) {
   const rows = [
-    ...WASTE_KINDS.filter((k) => (c[k] ?? 0) > 0).map((k) => ({ name: resourceName(data, WASTE_KIND_RESOURCE[k], lang), icon: data.resources[WASTE_KIND_RESOURCE[k]]?.icon, value: `${formatWasteTons(c[k]!, lang)} ${unit}` })),
+    ...WASTE_KINDS.filter((k) => (c[k] ?? 0) > 0).map((k) => ({ name: resourceName(data, WASTE_KIND_RESOURCE[k], lang), icon: data.resources[WASTE_KIND_RESOURCE[k]]?.icon, value: smallMass(c[k]!, lang, true) ?? `${formatWasteTons(c[k]!, lang)} ${unit}` })),
     ...(other ?? []),
   ];
   if (rows.length === 0) return null;
@@ -239,7 +239,7 @@ export interface WasteSchemeProps {
 /** Схема пути мусора: тот же компонент, что схема ресурсов (ленты, узлы, «×N», загрузка, выделение, Esc, «Развернуть»). */
 export function WasteScheme({ t, lang, data, path, model, onByBuildings, initialSize }: WasteSchemeProps) {
   const u = path.unit;
-  const tons = (v: number) => `${formatWasteTons(v, lang)} ${u}`;
+  const tons = (v: number) => smallMass(v, lang, true) ?? `${formatWasteTons(v, lang)} ${u}`;
   const groupOf = useMemo(() => {
     const m = new Map<string, ResourceGroup>();
     for (const [g, ids] of Object.entries(resourceGroups(data)) as [ResourceGroup, string[]][]) for (const id of ids) m.set(id, g);

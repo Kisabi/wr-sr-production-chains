@@ -4,10 +4,10 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { ChainResult, GameData } from "../../core";
 import { fill, type Dict, type Lang } from "../../i18n";
-import { formatBuildings, formatMineTypes, formatMines, formatPercent, formatSignificant, formatTons } from "../format";
-import { badgeTexts, buildingLabels, perDayUnit, resourceName, type BuildingLabel } from "../names";
+import { formatBuildings, formatMineTypes, formatMines, formatPercent, formatSignificant, formatWater } from "../format";
+import { badgeTexts, buildingLabels, dailyFlow, resourceName, type BuildingLabel } from "../names";
 import { resourceGroups, type ResourceGroup } from "../resourceGroups";
-import { connected, sankeyModel, type SankeyModel } from "../sankey";
+import { connected, sankeyModel, withoutSurplus, type SankeyModel } from "../sankey";
 import { LABEL_GAP, labelLimits, layoutSankey, MIN_SCHEME_HEIGHT, NARROW_WIDTH, NODE_WIDTH, type LabelNode, type LaidLink, type LaidNode, type SankeyLayout } from "../sankeyLayout";
 import { fitText, textWidth, wrapText } from "../textWidth";
 import type { BuildingNameMode } from "../settings";
@@ -63,7 +63,7 @@ export interface SchemeVehicles {
 const stockLabel = (c: Pick<Ctx, "t"> & Partial<Pick<Ctx, "branchOff">>, r: string | undefined) => (r !== undefined && c.branchOff?.has(r) === true ? c.t.schemeExistingAll : c.t.schemeExisting);
 
 function valueText(c: Pick<Ctx, "t" | "lang" | "data">, resource: string | undefined, perDay: number): string {
-  return `${formatTons(perDay, c.lang)} ${resource ? perDayUnit(c.data, resource, c.lang) : c.t.colPerDayM3}`;
+  return resource ? dailyFlow(c.data, resource, perDay, c.lang) : `${formatWater(perDay, c.lang)} ${c.t.colPerDayM3}`;
 }
 
 /** Название узла для подписи ленты («откуда → куда») и списка для скринридера. */
@@ -150,7 +150,9 @@ export function nodeLines(c: LineCtx, n: LabelNode): NodeLines {
         const v = c.vehicles?.get(n.model);
         return { head: v?.amount ?? valueText(c, n.resource, n.inPerDay), name: v?.name ?? n.model, ...(v?.dlc ? { badges: { recycling: false, dlc: badgeTexts(c.t, { dlc: v.dlc }).join(" · ") } } : {}) };
       }
-      return { head: valueText(c, n.resource, n.inPerDay), name: r };
+      if (n.surplusOnly && n.balance) return { head: valueText(c, n.resource, n.balance.surplus), name: r, sub: c.t.resColSurplus };
+      return { head: valueText(c, n.resource, n.inPerDay), name: r,
+        ...(n.balance?.internal ? { sub: n.inPerDay ? c.t.schemeExport : c.t.schemeUsedUp } : {}) };
     }
     case "surplus":
       return { name: r, sub: `${c.t.schemeSurplus} · ${valueText(c, n.resource, n.inPerDay)}`, subShort: valueText(c, n.resource, n.inPerDay) };
@@ -277,15 +279,26 @@ export function pillBox(iconX: number, iconY: number, icon: number, textW: numbe
 /** Карточка узла, кроме здания: иконка, название, значение. */
 function NodeCard({ c, n }: { c: Ctx; n: LaidNode }) {
   const href = iconOf(c, n);
+  const b = n.balance;
+  const amount = (label: string, value: number) => <p class="hcard-row num">{label} · {valueText(c, n.resource, value)}</p>;
   return (
     <div class="hcard-body">
       <div class="hcard-head">
         {href ? <img class="icon" src={import.meta.env.BASE_URL + href} width={48} height={48} alt="" /> : null}
         <strong>{nodeName(c, n)}</strong>
       </div>
-      <p class="hcard-row num">
+      {b ? <>
+        {amount(c.t.schemePlanned, b.planned)}
+        {amount(c.t.resColProduced, b.produced)}
+        {b.imported > 0 && amount(c.t.resColImport, b.imported)}
+        {b.raw > 0 && amount(c.t.schemeRaw, b.raw)}
+        {b.existing > 0 && amount(c.t.existingTitle, b.existing)}
+        {amount(c.t.schemeInternal, b.internal)}
+        {!n.surplusOnly && amount(c.t.schemeExport, n.inPerDay)}
+        {b.surplus > 0 && amount(c.t.resColSurplus, b.surplus)}
+      </> : <p class="hcard-row num">
         {n.model !== undefined ? (c.vehicles?.get(n.model)?.linkText ?? "") : n.kind === "raw" || n.kind === "import" || n.kind === "stock" ? valueText(c, n.resource, n.outPerDay) : valueText(c, n.resource, n.inPerDay)}
-      </p>
+      </p>}
     </div>
   );
 }
@@ -651,6 +664,8 @@ export function SankeyView({ t, model, adapter, labelDeps, ariaLabel, dialogLabe
         </svg>
       </div>
       <ul class="sr-only" aria-label={t.schemeFlowsTitle}>
+        {layout.nodes.filter(n => n.balance && !n.inPerDay).map(n =>
+          <li key={n.id}>{adapter.name(n)} · {n.surplusOnly ? t.resColSurplus : t.schemeUsedUp}</li>)}
         {layout.links.map((l) => {
           const from = nodeById.get(l.source);
           const to = nodeById.get(l.target);
@@ -697,11 +712,8 @@ export function Scheme({ t, lang, data, result, cards, nameMode, showWater, onSh
   const full: SankeyModel = useMemo(() => sankeyModel(result, data, { showWater }), [result, data, showWater]);
   const labels = useMemo(() => buildingLabels(data, lang), [data, lang]);
   const kinds = useMemo(() => new Map(full.nodes.map(n => [n.id, n.kind])), [full]);
-  const model = useMemo(() => hideSurplus ? {
-    ...full,
-    nodes: full.nodes.filter(n => n.kind !== "surplus"),
-    links: full.links.filter(l => kinds.get(l.target) !== "surplus"),
-  } : full, [full, hideSurplus, kinds]);
+  const surplusGoals = useMemo(() => new Set(full.nodes.filter(n => n.surplusOnly).map(n => n.id)), [full]);
+  const model = useMemo(() => hideSurplus ? withoutSurplus(full) : full, [full, hideSurplus]);
   const vehMap = useMemo(() => new Map((vehicles?.outputs ?? []).map((v) => [v.model, v])), [vehicles?.outputs]);
   const branchOff = useMemo(() => new Set(Object.values(result.nodes).filter((n) => n.isStock).map((n) => n.resource)), [result]);
   const groupOf = useMemo(() => {
@@ -747,7 +759,7 @@ export function Scheme({ t, lang, data, result, cards, nameMode, showWater, onSh
       const source = kinds.get(l.source);
       const target = kinds.get(l.target);
       if (l.unit === "m3") return "flow-water";
-      if (target === "surplus") return "flow-surplus";
+      if (target === "surplus" || surplusGoals.has(l.target)) return "flow-surplus";
       if (source === "stock" || source === "import") return "flow-" + source;
       return target === "target" ? "flow-product" : "flow-" + flowOf(l);
     },
@@ -786,7 +798,7 @@ export function Scheme({ t, lang, data, result, cards, nameMode, showWater, onSh
       dialogLabel={t.tabScheme}
       options={<>
         {toggle}
-        {full.nodes.some(n => n.kind === "surplus") && (
+        {full.nodes.some(n => n.kind === "surplus" || n.surplusOnly) && (
           <label class="switch">
             <input type="checkbox" role="switch" checked={hideSurplus} onChange={e => setHideSurplus(e.currentTarget.checked)} />
             <span class="switch-track" aria-hidden="true" />

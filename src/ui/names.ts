@@ -1,4 +1,5 @@
 import { professorsOf, staff, type Building, type GameData } from "../core";
+import { formatQuantity, smallMass } from "./format";
 import { dicts, fill, type Dict, type Lang } from "../i18n";
 
 /**
@@ -41,7 +42,14 @@ export function buildingName(data: GameData, id: string, lang: Lang): string {
 /** Единица «в день» для ресурса: м³/день у unit m3 (вода), иначе т/день. */
 export function perDayUnit(data: GameData, resource: string, lang: Lang): string {
   const u = data.resources[resource]?.unit;
+  if (u === "MWh") return dicts[lang].summaryPowerMWhUnit;
   return u === "m3" ? dicts[lang].colPerDayM3 : u === "workday" ? dicts[lang].colPerDayWorkdays : dicts[lang].colPerDay;
+}
+
+/** Суточный поток вне таблицы. Для малой массы выбираем единицу до округления. */
+export function dailyFlow(data: GameData, resource: string, value: number, lang: Lang, digits = 2): string {
+  const mass = data.resources[resource]?.unit === "t" ? smallMass(value, lang, true) : undefined;
+  return mass ?? `${formatQuantity(value, digits, lang)} ${perDayUnit(data, resource, lang)}`;
 }
 
 /** Короткая единица количества: «т» / «м³» (t / m³) — для колонки «Выпуск». */

@@ -151,7 +151,8 @@ describe("очищенная вода: рабочим + производству
     expect(r.purifiedWater.totalPerDay).toBeCloseTo(r.nodes[DRINKING_WATER]!.demand, 9);
     const stationWater = stations(real, r).reduce((s, id) => s + r.buildings[id]!.waterPerDay, 0);
     expect(stationWater).toBeGreaterThan(0);
-    expect(r.purifiedWater.workersPerDay).toBeCloseTo(r.totals.waterPerDay - stationWater, 9);
+    const staff = r.wastePath!.processing.workers + r.utilities!.sewage!.needs.workers;
+    expect(r.purifiedWater.workersPerDay).toBeCloseTo(r.totals.waterPerDay - stationWater + staff * 0.02, 9);
   });
 
   it("без input.water: производственной части нет", () => {

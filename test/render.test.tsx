@@ -139,10 +139,12 @@ describe("сводка и сырьё", () => {
     expect(titles).toEqual([ru.connectPower, ru.connectWater, ru.connectWaste]);
     expect("summaryBuildings" in ru).toBe(false);
     // Пояснения — в aria-label строки-подсказки, не в title и не в тексте.
-    const waterLines = vm.water.items.filter((x) => x.resource !== "sewage").map((x) => x.text);
-    expect(waterLines.length).toBeGreaterThan(0);
-    expect(s).toContain(`aria-label="${ru.connectWaterPurified}. ${[vm.purified.hint, ...waterLines].join(" ").replace(/"/g, "&quot;")}"`);
-    expect(s).toContain(`aria-label="${ru.connectSewage}. ${ru.summarySewageHint}"`);
+    for (const estimate of [vm.waterEstimates!.purified, vm.waterEstimates!.sewage]) {
+      expect(s).toContain(`aria-label="${estimate.title}. ${ru.connectPowerChain} `);
+      expect(s).toContain(ru.estimateServices);
+    }
+    expect(s).toContain(ru.summaryPurifiedHint);
+    expect(s).toContain(ru.summarySewageHint);
     expect(s).not.toContain(`title="${vm.purified.hint}"`);
   });
 
@@ -249,7 +251,8 @@ describe("таблица: количество, линии групп, заго�
     expect(rest.split("grp-end").length - 1).toBe((shown(vm) + 1 + gaps) * 3);
     const css = readFileSync("src/styles/app.css", "utf8");
     expect(css).toContain("table.dt.buildings .grp-end { padding-inline-end: 8px; }");
-    expect(css).toMatch(/table\.dt\.buildings \.grp-end, table\.dt\.buildings th\.name[^{]*\{ box-shadow: inset -1px 0 0 var\(--line\); \}/);
+    expect(css).toContain("table.dt.buildings tr:not(.not-counted) > th.name");
+    expect(css).toContain("table.dt.buildings .th-sub th.grp-end { padding-inline: 8px; text-align: center; }");
   });
 
   it("шапка «Подробно» в два уровня: работники — иконкой, группы «Вода, м³/сут.» и «Электричество» — иконкой и текстом (2.2c, итерация 3)", () => {
@@ -259,7 +262,7 @@ describe("таблица: количество, линии групп, заго�
     expect(groups).toContain(`rowspan="2"`);
     expect(groups).toContain('colspan="2"');
     expect(groups).toContain('colspan="3"');
-    expect(groups).toContain(`aria-label="${ru.colSewageHint}"`);
+    expect(groups).toContain(`scope="colgroup" aria-label="${ru.colSewageHint}" class="th-num grp-end th-group"`);
     expect(groups).toContain(`aria-label="${ru.colGroupWaterHint}"`);
     expect(groups).toContain(`aria-label="${ru.colGroupPowerHint}"`);
     expect(groups).toContain("eletric");

@@ -13,6 +13,8 @@ import { utilities, type UtilitiesResult, type UtilityParams } from "./utilities
 import { wastePath, type WastePathParams, type WastePathResult } from "./wastePath";
 import {
   addSewage,
+  WATER_PER_WORKER_DAY,
+  WORKERS_SEWAGE_POLLUTION,
   CHEMICALS,
   DRINKING_WATER,
   isWaterTreatment,
@@ -432,6 +434,11 @@ export interface ChainVehicleRow {
 }
 
 export interface ChainResult {
+  /** Объёмы служб, м³/сут. Станции и скважины уже входят в totals, остальные службы — только здесь. */
+  waterServices?: {
+    wells: number; treatment: number; sewage: number; waste: number;
+    chainSewage: Sewage; buildingSewage: Sewage; directWorkers: number;
+  };
   nodes: Record<string, ChainNode>;
   /** Цели в порядке ввода (одинаковые ресурсы слиты в первую по порядку). */
   targets: ChainResultTarget[];
@@ -727,7 +734,7 @@ function calculateMerged(data: GameData, input: ChainInput): ChainResult {
   if (targets.length === 0) return emptyChainResult();
   input = { ...input, targets, deposits: normalizeDeposits(data, input.deposits) };
   if (input.water?.skipTreatmentConsumables !== false) {
-    const r = withUtilities(data, input, calculateWater(ctx, input));
+    const r = calculateWater(ctx, input);
     // Явное «не учитывать»: химикаты завода опасных и очистных стоков показаны, но в спрос не входят (значок «!» у кнопки).
     if (input.water?.skipTreatmentConsumables === true && r.wastePath) r.wastePath.processing.consumablesSkipped = true;
     if (input.water?.skipTreatmentConsumables === true && r.utilities?.sewage) r.utilities.sewage.chemicalsSkipped = true;
@@ -738,7 +745,7 @@ function calculateMerged(data: GameData, input: ChainInput): ChainResult {
   // (химзавод сам даёт опасный мусор и стоки).
   let chemicals = 0;
   for (let i = 1; ; i++) {
-    const r = withUtilities(data, input, calculateWater(ctx, chemicals > 0 ? { ...input, extraDemand: { [CHEMICALS]: chemicals } } : input));
+    const r = calculateWater(ctx, chemicals > 0 ? { ...input, extraDemand: { [CHEMICALS]: chemicals } } : input);
     const proc = r.wastePath?.processing;
     const next = (proc?.consumables.find((c) => c.resource === CHEMICALS)?.perDay ?? 0) + (r.utilities?.sewage?.chemicalsPerDay ?? 0);
     const stable = Math.abs(next - chemicals) < EPS;
@@ -759,62 +766,56 @@ function calculateMerged(data: GameData, input: ChainInput): ChainResult {
   }
 }
 
-/** Сводка «Что подключить» по готовому результату: электричество цепочки + переработки, стоки цепочки, вода из скважин. */
-function withUtilities(data: GameData, input: ChainInput, r: ChainResult): ChainResult {
-  r.utilities = utilities(
-    data,
-    {
-      powerMWhPerDay: r.totals.maxMWhPerDay + (r.wastePath?.processing.maxMWhPerDay ?? 0),
-      sewagePerDay: r.totals.sewagePerDay,
-      sewagePollution: r.totals.sewagePollution,
-      incinerator: r.wastePath?.incinerator ? { id: r.wastePath.incinerator.id, inflowPerDay: r.wastePath.incinerator.inputPerDay } : null,
-    },
-    input.utilities,
-  );
-  return r;
-}
-
-/** Расчёт с водой работникам (итерация «вода ↔ станции водоподготовки»). */
+/** На каждом проходе заново подбираем здания. Внешний цикл химикатов использует уже уточнённые стоки. */
 function calculateWater(ctx: CalculationContext, input: ChainInput): ChainResult {
   const { data } = ctx;
   const water = input.water;
-  if (!water?.treat) return solveAuto(ctx, input, 0);
-
-  // ΔQ ≤ 0: скважины уже дают воду не хуже станции — очистка не нужна, станции не строятся.
-  const plant = selectTreatmentPlant(ctx.all(DRINKING_WATER), input);
-  const outQuality = treatmentOutQuality(plant);
-  if (water.quality >= outQuality - EPS) {
-    const r = solveAuto(ctx, { ...input, water: { treat: false, quality: water.quality } }, 0);
-    r.warnings.push({
-      code: "treatmentNotNeeded",
-      resource: DRINKING_WATER,
-      wellQuality: water.quality,
-      outQuality,
-      message: `Wells give water quality ${water.quality}, not below treated water ${outQuality}; no treatment plants needed`,
-    });
-    return r;
-  }
-
+  const outQuality = water?.treat ? treatmentOutQuality(selectTreatmentPlant(ctx.all(DRINKING_WATER), input)) : 0;
+  const direct = !!water?.treat && water.quality >= outQuality - EPS;
+  const options = direct ? { ...input, water: { ...water, treat: false } } : input;
   let workersWater = 0;
+  let sewageStaffWater = 0;
   for (let i = 1; ; i++) {
-    const r = solveAuto(ctx, input, workersWater);
-    // Работники станции водоподготовки пьют свою воду: их вода в спрос на drinking_water не добавляется.
-    let next = 0;
-    for (const [id, t] of Object.entries(r.buildings)) if (!isWaterTreatment(data.buildings[id]!)) next += t.waterPerDay;
-    const stable = Math.abs(next - workersWater) < EPS;
+    const r = solveAuto(ctx, options, workersWater);
+    const service = r.waterServices!;
+    service.directWorkers = direct ? workersWater : 0;
+    service.waste = (r.wastePath?.processing.workers ?? 0) * WATER_PER_WORKER_DAY;
+    // Очистным тоже нужны люди. Начинаем с нуля, чтобы не создавать лишнюю станцию на границе мощности.
+    const extra = service.waste + sewageStaffWater;
+    const flow = addSewage(service.buildingSewage, {
+      perDay: extra, knownPerDay: extra, pollutant: extra * WORKERS_SEWAGE_POLLUTION,
+    });
+    r.utilities = utilities(data, {
+      powerMWhPerDay: r.totals.maxMWhPerDay + (r.wastePath?.processing.maxMWhPerDay ?? 0),
+      sewagePerDay: flow.perDay, sewagePollution: sewagePollution(flow),
+      incinerator: r.wastePath?.incinerator ?? null,
+    }, input.utilities);
+    const needs = r.utilities?.sewage?.needs;
+    service.sewage = needs ? (needs.workers + needs.professors) * WATER_PER_WORKER_DAY : 0;
+    // S-37. Водоподготовка снабжает собственных работников без дополнительного забора.
+    const added = service.waste + service.sewage;
+    const next = water?.treat ? r.purifiedWater.workersPerDay + added : 0;
+    const stable = Math.abs(next - workersWater) < EPS && Math.abs(service.sewage - sewageStaffWater) < EPS;
     if (stable || i >= WATER_MAX_ITERATIONS) {
-      r.drinkingWater!.iterations = i;
+      if (r.drinkingWater) {
+        r.drinkingWater.iterations = i;
+        r.purifiedWater.workersPerDay += added;
+        r.purifiedWater.totalPerDay += added;
+      }
+      if (direct) r.warnings.push({
+        code: "treatmentNotNeeded", resource: DRINKING_WATER, wellQuality: water.quality, outQuality,
+        message: `Wells give water quality ${water.quality}, not below treated water ${outQuality}; no treatment plants needed`,
+      });
       if (!stable) {
-        r.warnings.push({
-          code: "waterNotConverged",
-          resource: DRINKING_WATER,
-          message: `Drinking water demand did not settle in ${WATER_MAX_ITERATIONS} steps (${workersWater} → ${next} m3/day)`,
-        });
-        r.nodes[DRINKING_WATER]?.warnings.push("waterNotConverged");
+        const resource = direct ? TECH_WATER : DRINKING_WATER;
+        r.warnings.push({ code: "waterNotConverged", resource,
+          message: `Water and sewage demand did not settle in ${WATER_MAX_ITERATIONS} steps` });
+        r.nodes[resource]?.warnings.push("waterNotConverged");
       }
       return r;
     }
     workersWater = next;
+    sewageStaffWater = service.sewage;
   }
 }
 
@@ -1218,7 +1219,8 @@ function solve(ctx: CalculationContext, input: ChainInput, workersWater: number,
     postorder.push(resource);
   };
   for (const t of input.targets) if (!nodes[t.resource]) visit(t.resource);
-  if (workersWater > 0 && !nodes[DRINKING_WATER]) visit(DRINKING_WATER);
+  const staffResource = treat ? DRINKING_WATER : TECH_WATER;
+  if (workersWater > 0 && !nodes[staffResource]) visit(staffResource);
   for (const r of Object.keys(input.extraDemand ?? {})) if (!nodes[r]) visit(r);
 
   // b) Топологический порядок: потребители раньше поставщиков.
@@ -1284,7 +1286,7 @@ function solve(ctx: CalculationContext, input: ChainInput, workersWater: number,
 
   // Спрос целей добавляется к узлу (цель может быть и входом другой цели — один узел, одно округление).
   for (const t of input.targets) if (!coverSet.has(t.resource)) nodes[t.resource]!.demand += t.perDay;
-  if (workersWater > 0) nodes[DRINKING_WATER]!.demand += workersWater;
+  if (workersWater > 0) nodes[staffResource]!.demand += workersWater;
   for (const [r, v] of Object.entries(input.extraDemand ?? {})) if (v > 0) nodes[r]!.demand += v;
 
   for (const resource of order) {
@@ -1439,6 +1441,7 @@ function solve(ctx: CalculationContext, input: ChainInput, workersWater: number,
   const buildings: Record<string, ChainBuildingRow> = {};
   const totals = emptyTotals();
   let totalSewage: Sewage = NO_SEWAGE;
+  const waterServices = { wells: 0, treatment: 0, sewage: 0, waste: 0, directWorkers: 0, chainSewage: NO_SEWAGE, buildingSewage: NO_SEWAGE };
   const wasteModel = data.wasteModel;
   let totalWaste: WasteAmounts = NO_WASTE;
   for (const [id, count] of buildingCounts) {
@@ -1449,6 +1452,9 @@ function solve(ctx: CalculationContext, input: ChainInput, workersWater: number,
     const units = processUnits.get(id) ?? count;
     const sewage = sewageOf(b, staffed, techWaterTotals.get(id) ?? 0);
     totalSewage = addSewage(totalSewage, sewage);
+    if (isWaterTreatment(b)) waterServices.treatment += staffed * p.waterPerDay;
+    else if (b.typeToken === "TYPE_MINE_WATER") waterServices.wells += staffed * p.waterPerDay;
+    else waterServices.chainSewage = addSewage(waterServices.chainSewage, sewage);
     const processMW = units * p.processMW;
     const maxMW = processMW + staffed * (p.maxMW - p.processMW);
     const served = nodesOf.get(id) ?? [];
@@ -1504,6 +1510,7 @@ function solve(ctx: CalculationContext, input: ChainInput, workersWater: number,
     totals.maxMWhPerDay += t.maxMWhPerDay;
     if (t.accuracy === "estimate") totals.accuracy = "estimate";
   }
+  waterServices.buildingSewage = totalSewage;
   totals.sewagePollution = sewagePollution(totalSewage);
 
   const imports: ImportRow[] = [...importTotals.values()].filter((i) => i.perDay > EPS);
@@ -1559,7 +1566,7 @@ function solve(ctx: CalculationContext, input: ChainInput, workersWater: number,
   });
   const treeInfo: TreeInfo = { target: targetDemand, internal: internalDemand };
   const trees = input.targets.map((t) => buildTree(nodes, t.resource, t.perDay, false, true, treeInfo));
-  return { result: { nodes, targets, trees, buildings, totals, imports, existing, rawInputs, surplus, warnings, machines, drinkingWater, purifiedWater, autoProducers: {}, skippedConsumption, waste: wasteModel ? totalWaste : null, wastePath: wasteModel && data.wasteInfra ? wastePath(totalWaste, data.wasteInfra, wasteModel, input.wastePath) : null, utilities: null }, order };
+  return { result: { nodes, targets, trees, waterServices, buildings, totals, imports, existing, rawInputs, surplus, warnings, machines, drinkingWater, purifiedWater, autoProducers: {}, skippedConsumption, waste: wasteModel ? totalWaste : null, wastePath: wasteModel && data.wasteInfra ? wastePath(totalWaste, data.wasteInfra, wasteModel, input.wastePath) : null, utilities: null }, order };
 }
 
 /**

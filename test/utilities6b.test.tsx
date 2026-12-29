@@ -4,6 +4,7 @@ import { render } from "preact-render-to-string";
 import { describe, expect, it } from "vitest";
 import { calculateChain, type ChainInput, type GameData } from "../src/core";
 import { dicts } from "../src/i18n";
+import { formatNumber } from "../src/ui/format";
 import { waterNeed } from "../src/ui/connectView";
 import { BuildingsTable, Summary, TableOptions } from "../src/ui/components/Results";
 import { UtilitiesTab } from "../src/ui/components/Utilities";
@@ -84,14 +85,24 @@ describe("кнопка «Не учитывать химикаты коммуни
 
 describe("мусорная электростанция: справочно в «Электричестве»", () => {
   const power = (i: ChainInput) => vmOf(i).utilities!.power.wastePower!;
-  it("не выбрана печью: справки в разделе и строки в карточке нет; расчёт справки по-прежнему есть (×⌈поток/60⌉, 11 × поток)", () => {
+  it("не выбрана печью: справка скрыта, расчёт учитывает состав потока в печь", () => {
     const r = calculateChain(data, uranium);
     const flow = r.wastePath!.incinerator!.inputPerDay;
     expect(vmOf(uranium).utilities!.power.wastePower).toBeUndefined();
     expect(vmOf(uranium).connect.cards[0]!.rows.some((x) => x.id === "wastePower")).toBe(false);
     expect(r.utilities!.wastePower!.count).toBe(Math.ceil(flow / 60));
-    expect(r.utilities!.wastePower!.averageMWhPerDay).toBeCloseTo(11 * flow, 6);
+    const { burnable = 0, other = 0, bio = 0, plastic = 0, hazardous = 0, fertiliser = 0 } = r.wastePath!.incinerator!.input;
+    const expected = 11 * (burnable + 0.32 * other + 0.7 * bio + 0.64 * plastic + 0.5 * hazardous + 0.12 * fertiliser);
+    expect(r.utilities!.wastePower!.averageMWhPerDay).toBeCloseTo(expected, 6);
     expect(r.utilities!.power!.demandMWhPerDay).toBeCloseTo(r.totals.maxMWhPerDay + r.wastePath!.processing.maxMWhPerDay, 6);
+  });
+  it("учитывает только то, что доходит до печи после сортировки и обезвреживания", () => {
+    const r = calculateChain(data, { ...selIncinerator, wastePath: { ...selIncinerator.wastePath!, primarySorting: true, primarySortingBio: true } });
+    expect(r.wastePath!.hazardousPlant!.inputPerDay).toBeGreaterThan(0);
+    expect(r.wastePath!.primarySorted.bio).toBeGreaterThan(0);
+    const { burnable = 0, other = 0, bio = 0, plastic = 0, hazardous = 0, fertiliser = 0 } = r.wastePath!.incinerator!.input;
+    expect(r.utilities!.wastePower!.averageMWhPerDay).toBeCloseTo(
+      11 * (burnable + 0.32 * other + 0.7 * bio + 0.64 * plastic + 0.5 * hazardous + 0.12 * fertiliser), 6);
   });
   it("выбрана: «покрывает в среднем»", () => {
     const sel: ChainInput = { ...uranium, wastePath: { incinerator: "vanilla:incinerator_powerplant", dump: "vanilla:waste_storage_basic_big", primarySorting: false, primarySortingBio: false } };
@@ -102,7 +113,14 @@ describe("мусорная электростанция: справочно в �
     // В итоговой карточке — строка со средней выработкой.
     const row = vmOf(sel).connect.cards[0]!.rows.find((x) => x.id === "wastePower")!;
     expect(row.label).toBe(ru.connectWastePower);
-    expect(row.value).toMatch(/^≈ /);
+    const energy = calculateChain(data, sel).utilities!.wastePower!.averageMWhPerDay;
+    for (const lang of ["ru", "en"] as const) {
+      const shown = vmOf(sel, lang).connect.cards[0]!.rows.find(x => x.id === "wastePower")!;
+      expect(shown.unit).toBe(dicts[lang].summaryPowerUnit);
+      expect(shown.value).toBe(`≈ ${formatNumber(energy / 60, 2, lang)}`);
+      expect(shown.note).toContain(`≈ ${formatNumber(energy, 1, lang)} ${dicts[lang].summaryPowerMWhUnit} · `);
+      expect(shown.note).toContain("%");
+    }
     expect(row.hint).toBe(ru.utilWastePowerNote);
   });
 });

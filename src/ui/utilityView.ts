@@ -2,8 +2,8 @@
 // очистных (тот же вид, что выбор печи / свалки), карточки зданий и строки разделов. Только показ, числа — из ChainResult.utilities.
 import { BASE_MW_PER_WORKER, MWH_PER_MW_DAY, utilitiesOf, type ChainResult, type GameData, type UtilityBuilding, type UtilityNeeds } from "../core";
 import { dicts, fill, type Lang } from "../i18n";
-import { formatInt, formatMW, formatMWh, formatNumber, formatPercent, formatWater } from "./format";
-import { perDayUnit, pickName, resourceName } from "./names";
+import { formatInt, formatMW, formatMWh, formatQuantity, formatPercent, formatWater } from "./format";
+import { dailyFlow, pickName, resourceName } from "./names";
 import type { Dlc } from "./names";
 import { waterNeed } from "./connectView";
 import type { BuildingRow } from "./viewModel";
@@ -16,7 +16,7 @@ function outputText(u: UtilityBuilding, lang: Lang): string {
 }
 
 /** Количество входа: «24 т/день», «6,8 м³/сут.» (3 знака при < 1). */
-const amountText = (data: GameData, resource: string, v: number, lang: Lang) => `${formatNumber(v, v < 1 ? 3 : 2, lang)} ${perDayUnit(data, resource, lang)}`;
+const amountText = (data: GameData, resource: string, v: number, lang: Lang) => dailyFlow(data, resource, v, lang, v < 1 ? 3 : 2);
 
 /** Карточка здания сводки: как карточка печи — штат, выработка, электричество, входы. */
 export function utilityCard(u: UtilityBuilding, data: GameData, lang: Lang): WasteBuildingCard {
@@ -163,13 +163,13 @@ export function utilitiesView(result: ChainResult, data: GameData, lang: Lang, b
   const wp = u.wastePower;
   // Справка — только если мусорная электростанция выбрана печью пути мусора.
   if (wp && wp.selected && wp.inflowPerDay > 0) {
-    const x = formatMWh(wp.averageMWhPerDay, lang);
-    const y = wp.share > 0 ? formatPercent(wp.share, lang) : "—";
+    const x = formatQuantity(wp.averageMWhPerDay, 1, lang);
+    const y = pw?.demandMWhPerDay ? formatPercent(wp.share, lang) : "—";
     wastePower = {
       selected: wp.selected,
       text: wp.selected
-        ? fill(t.utilWastePowerSelected, { x, unit: t.summaryPowerMWhUnit, y, n: formatInt(wp.count, lang) })
-        : fill(t.utilWastePowerIf, { n: formatInt(wp.count, lang), flow: formatNumber(wp.inflowPerDay, 2, lang), cap: formatInt(wp.throughputPerDay, lang), x, unit: t.summaryPowerMWhUnit, y }),
+        ? fill(t.utilWastePowerSelected, { x, unit: t.summaryPowerMWhUnit, y, n: formatInt(wp.count, lang), yield: formatQuantity(wp.mwhPerTon, 2, lang) })
+        : fill(t.utilWastePowerIf, { n: formatInt(wp.count, lang), flow: formatQuantity(wp.inflowPerDay, 2, lang), cap: formatInt(wp.throughputPerDay, lang), x, unit: t.summaryPowerMWhUnit, y }),
       note: t.utilWastePowerNote,
     };
   }

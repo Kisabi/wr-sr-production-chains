@@ -1,4 +1,5 @@
 // Богатство залежей по шахтам (SPEC, «v2 — Второй пятилетний план», этап 1).
+import { sankeyModel } from "../src/ui/sankey";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
@@ -118,6 +119,10 @@ describe("заданные шахты построены, недостающее
   it("остальные шахты без выпуска (богатство 0): недостающее ввозится с предупреждением", () => {
     const r = run("rawbauxite", supply + 5, { deposits: { [BAUXITE]: { ...deposits[BAUXITE], rest: 0 } } });
     expect(r.nodes.rawbauxite).toMatchObject({ producerId: BAUXITE, built: 3 });
+    const m = sankeyModel(r, data, { showWater: true });
+    const toGoal = m.links.filter(l => l.target === "tgt:rawbauxite");
+    expect(toGoal.find(l => l.source === "imp:rawbauxite")?.perDay).toBeCloseTo(5, 9);
+    expect(toGoal.find(l => l.source === "b:" + BAUXITE)?.perDay).toBeCloseTo(supply, 9);
     expect(r.imports.find((i) => i.resource === "rawbauxite")!.perDay).toBeCloseTo(5, 9);
     expect(r.warnings.map((w) => w.code)).toContain("zeroOutput");
     expect(r.surplus.find((s) => s.resource === "rawbauxite")).toBeUndefined();

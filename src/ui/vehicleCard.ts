@@ -5,7 +5,7 @@ import { cargoLines, cargoTons } from "../core/cargo";
 import { cardOf, unitWeight, vehicleCost, type CostResource } from "../core/vehicleCost";
 import { linePace, lineResourceId, linesOfKind } from "../core/vehicleLine";
 import { fill, type Dict, type Lang } from "../i18n";
-import { formatGameTons, formatInt, formatPace, formatPercent, formatSignificant, formatWasteTons } from "./format";
+import { formatGameTons, formatInt, formatPace, formatPercent, formatSignificant, smallMassParts, formatWasteTons } from "./format";
 import { pickName, type Dlc } from "./names";
 import { catLabel, tabOf } from "./vehiclePicker";
 import { modelDlc, reasonText, yearsText } from "./vehicleRows";
@@ -194,7 +194,8 @@ export function vehicleCard(m: VehicleModel, catalog: VehiclesFile, lookup: Vehi
           const v = computed.resources[r];
           if (!(v !== undefined && v > 0)) continue;
           const res = lookup.resource(r);
-          rowsDay.push({ id: r, label: res.name, ...(res.icon ? { icon: res.icon } : {}), value: formatWasteTons(v * first, lang), unit: t.vehUnitTPerDay });
+          const mass = smallMassParts(v * first, lang, true);
+          rowsDay.push({ id: r, label: res.name, ...(res.icon ? { icon: res.icon } : {}), ...(mass ?? { value: formatWasteTons(v * first, lang), unit: t.vehUnitTPerDay }) });
         }
       }
     }

@@ -8,8 +8,10 @@ import { visibleWasteRows, type BuildingRow, type Cell, type NotCounted, type Re
 import { nextAutoIcon, TableWrap, type FitInfo } from "./TableWrap";
 import { BuildingCardView, SkipCardView } from "./Cards";
 import { HoverCard, InfoTip, Tip } from "./HoverCard";
-import { compactTableText, EMPTY_NUM, NumberBody, NumText } from "./NumText";
+import { compactPowerBound, compactTableText, EMPTY_NUM, NumberBody, NumText } from "./NumText";
 import { CountCell, Head } from "./TableHead";
+import { WaterEstimateTip } from "./WaterEstimate";
+import type { WaterEstimate } from "../waterEstimate";
 
 export { NumText };
 import { AutoBadge, Badge, RecycleBadge, SourceBadges } from "./Badges";
@@ -106,27 +108,32 @@ export function Summary({ t, vm, warnings, connect }: { t: Dict; vm: ViewModel; 
 
 // --- Что подключить --------------------------------------------------------
 
+function PowerBound({ text }: { text: string }) {
+  const short = compactPowerBound(text);
+  return short === text ? <>{text}</> : <Tip text={text} label={text}>{short}</Tip>;
+}
+
 function ConnectRowView({ t, r }: { t: Dict; r: ConnectRow }) {
   const label = (
     <span class="connect-label">
       {r.icon && <Icon icon={r.icon} alt="" size={16} />}
       <span class="connect-name">{r.label}</span>
       {r.count && <span class="connect-count num">{r.count}</span>}
-      {r.hint && <InfoTip text={r.hint} label={r.label} />}
+      {r.estimate ? <WaterEstimateTip estimate={r.estimate} /> : r.hint && <InfoTip text={r.hint} label={r.label} />}
     </span>
   );
   const body = (
     <>
       {label}
-      {r.value !== undefined && <span class="connect-value num">{r.value}{r.unit && <span class="connect-unit"> {r.unit}</span>}</span>}
-      {r.note && <span class="connect-note-line">{r.note}</span>}
+      {r.value !== undefined && <span class="connect-value num"><PowerBound text={r.value} />{r.unit && <span class="connect-unit"> {r.unit}</span>}</span>}
+      {r.note && <span class="connect-note-line"><PowerBound text={r.note} /></span>}
     </>
   );
   return (
     <>
       {r.sub && <li class="connect-sub" role="presentation">{r.sub}</li>}
       <li class={r.total ? "connect-row total" : "connect-row"}>
-        {r.amount ? <WasteAmount t={t} a={r.amount} name={r.label} unit={r.unit ?? ""}>{body}</WasteAmount> : body}
+        {r.amount ? <WasteAmount t={t} a={r.amount} name={r.label} unit={t.colPerDay}>{body}</WasteAmount> : body}
       </li>
     </>
   );
@@ -448,10 +455,11 @@ export function Tabs({ t, tab, onTab, statsMark, extra, children }: { t: Dict; t
 // --- Таблица ---------------------------------------------------------------
 
 /** grp — последняя колонка группы: справа тонкая вертикальная линия (`grp-end`, app.css). */
-const Num = ({ c, grp }: { c: string | Cell; grp?: boolean }) => {
+const Num = ({ c, grp, estimate, digits = 2 }: { c: string | Cell; digits?: number; grp?: boolean; estimate?: WaterEstimate }) => {
   const cls = grp ? "num grp-end" : "num";
+  if (estimate) return <td class={cls}><WaterEstimateTip estimate={estimate}><NumText hasTip text={typeof c === "string" ? c : c.text} /></WaterEstimateTip></td>;
   if (typeof c === "string") return <td class={cls}><NumText text={c} /></td>;
-  return <td class={cls}>{c.title ? <Tip text={compactTableText(c.text) === c.text ? c.title : [c.text, c.title]} label={`${c.text}. ${c.title}`}><NumText hasTip text={c.text} /></Tip> : <NumText text={c.text} />}</td>;
+  return <td class={cls}>{c.title ? <Tip text={compactTableText(c.text, digits) === c.text ? c.title : [c.text, c.title]} label={`${c.text}. ${c.title}`}><NumText hasTip digits={digits} text={c.text} /></Tip> : <NumText digits={digits} text={c.text} />}</td>;
 };
 
 /**
@@ -503,19 +511,21 @@ function OutputCell({ t, r, resourceName, onExactRow, mode, unit, card }: { card
           {i === 0 && toggle && <ExactToggle t={t} r={r} resourceName={resourceName} onExactRow={onExactRow} />}
           {/* Режим ресурса — рядом с «Без излишков»; у ресурса цели кнопки нет. */}
           {i === 0 && r.resource !== undefined && mode && <ModeButton t={t} actions={mode} resource={r.resource} name={resourceName} icon={m.icon} unit={unit} />}
-          {card ? <span class="num out-text"><NumberBody text={m.fullText ?? m.text} /></span> : m.fullText ? (
-            <Tip class="num out-text out-compact" text={m.fullText} label={m.fullText}><NumText text={m.text} /></Tip>
-          ) : <span class="num out-text"><NumText text={m.text} /></span>}
-          {/* Загрузка — в той же строке, слот закреплён у всех строк с переключателем: режим не меняет размеры. */}
-          {i === 0 && toggle && (!card || o.load) && (
-            <span class="out-load">
-              {o.load && (
-                <Tip text={fill(t.outputLoad, { value: o.load })} label={fill(t.outputLoad, { value: o.load })} focusable={false}>
-                  <span aria-hidden="true">{o.load}</span>
-                </Tip>
-              )}
-            </span>
-          )}
+          <span class="out-amount">
+            {card ? <span class="num out-text"><NumberBody text={m.fullText ?? m.text} /></span> : m.fullText ? (
+              <Tip class="num out-text out-compact" text={m.fullText} label={m.fullText}><NumText hasTip text={m.text} /></Tip>
+            ) : <span class="num out-text"><NumText text={m.text} /></span>}
+            {/* Загрузка — в той же строке, слот закреплён у всех строк с переключателем: режим не меняет размеры. */}
+            {i === 0 && toggle && (!card || o.load) && (
+              <span class="out-load">
+                {o.load && (
+                  <Tip text={fill(t.outputLoad, { value: o.load })} label={fill(t.outputLoad, { value: o.load })} focusable={false}>
+                    <span aria-hidden="true">{o.load}</span>
+                  </Tip>
+                )}
+              </span>
+            )}
+          </span>
         </span>
       ))}
       {r.existingTag && (
@@ -799,21 +809,21 @@ export function BuildingsTable({ t, vm, nameMode, detail = false, onProducer, on
   if (rows.length === 0 && treatment === 0) return <p class="muted">{t.noBuildings}</p>;
   const ic = vm.icons;
   const cols = detail ? 10 : 6;
-  const cells = (r: BuildingRow) =>
+  const cells = (r: BuildingRow, estimates?: ViewModel["waterEstimates"]) =>
     detail ? (
       <>
         <WorkersCell r={r} />
-        <Num c={r.water} />
+        <Num c={r.water} estimate={estimates?.drinking} />
         <Num c={r.techWater} />
-        <Num c={{ text: r.sewage, ...(r.sewageTitle ? { title: r.sewageTitle } : {}) }} grp />
+        <Num c={{ text: r.sewage, ...(r.sewageTitle ? { title: r.sewageTitle } : {}) }} grp estimate={estimates?.sewage} />
         <Num c={r.processMW} />
         <Num c={r.totalMW} />
-        <Num c={r.totalMWh} />
+        <Num c={r.totalMWh} digits={1} />
       </>
     ) : (
       <>
         <WorkersCell r={r} />
-        <Num c={{ text: r.waterTotal, ...(r.waterTotalTitle ? { title: r.waterTotalTitle } : {}) }} grp />
+        <Num c={{ text: r.waterTotal, ...(r.waterTotalTitle ? { title: r.waterTotalTitle } : {}) }} grp estimate={estimates?.consumption} />
         <Num c={r.totalMW} />
       </>
     );
@@ -853,14 +863,21 @@ export function BuildingsTable({ t, vm, nameMode, detail = false, onProducer, on
     </div>
   );
   const numCols = detail ? ["workers", "water", "water", "sewage", "proc", "mw", "mwh"] : ["workers", "wt", "mw"];
+  // Оставляем место для жирных итогов, пробелов и знака ≥ даже при крупных целях.
+  const powerWidth = (text: string, minChars: number) => `calc(${Math.max(minChars, text.length)}ch + 12px)`;
   const rs = detail ? 2 : undefined;
   /** Числовые колонки, которыми кончается группа (`grp-end`): работники, вода. */
   const grpCols = new Set(detail ? [0, 3] : [0, 1]);
   return (
     <TableWrap onFit={onFit}>
-      <table class={`dt buildings ${detail ? "detail" : "brief"}${iconOnly ? " compact" : ""}${autoIcon && nameMode !== "icon" ? " auto-icon" : ""}`}>
+      <table class={`dt buildings ${detail ? "detail" : "brief"}${iconOnly ? " compact" : ""}${autoIcon && nameMode !== "icon" ? " auto-icon" : ""}`}
+        style={{
+          "--w-proc": powerWidth(vm.total.processMW, 6),
+          "--w-mw": powerWidth(compactPowerBound(vm.total.totalMW.text), 8),
+          "--w-mwh": powerWidth(compactPowerBound(vm.total.totalMWh.text), 9),
+        }}>
         <caption class="sr-only">{t.buildingsTitle}</caption>
-        {/* table-layout: fixed — ширины заданы явно (app.css), переключение режима и данные их не меняют. */}
+        {/* table-layout: fixed — для столбцов и минимальной ширины таблицы используются общие размеры. */}
         <colgroup>
           <col class="col-name" />
           <col class="col-count" />
@@ -877,7 +894,7 @@ export function BuildingsTable({ t, vm, nameMode, detail = false, onProducer, on
               <>
                 {/* Иконка — только у названия группы; под ним текстовые подписи колонок. */}
                 <Head hint={t.colGroupWaterHint} icon={ic.drinking} svg={DropIcon} text={t.colGroupWater} group colSpan={2} />
-                <Head hint={t.colSewageHint} icon={ic.sewage} svg={DropIcon} grp />
+                <Head hint={t.colSewageHint} icon={ic.sewage} svg={DropIcon} group grp />
                 <Head hint={t.colGroupPowerHint} icon={ic.power} svg={BoltIcon} text={t.colGroupPower} group colSpan={3} />
               </>
             ) : (
@@ -948,7 +965,7 @@ export function BuildingsTable({ t, vm, nameMode, detail = false, onProducer, on
               <th scope="row" class={iconOnly ? "name name-icon" : "name"}>{vm.total.name}</th>
               <Num c={vm.total.count} />
               <td class="grp-end" />
-              {cells(vm.total)}
+              {cells(vm.total, vm.waterEstimates)}
             </tr>
           </tfoot>
         )}

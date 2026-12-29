@@ -129,6 +129,14 @@ describe("загрузка: в компактном режиме только в
   const node: LabelNode = { id: "b", kind: "building", buildingId: Object.keys(real.buildings)[0]!, built: 3, load: 0.42, inPerDay: 1, outPerDay: 1 } as LabelNode;
   const ctx = { t: ru, lang: "ru" as const, data: real, labels, nameMode: "iconName" as const };
 
+  it("A2 — единица малой массы не применяется к воде и энергии", () => {
+    const head = (resource: string) => nodeLines({ ...ctx, expanded: false },
+      { id: "tgt:" + resource, kind: "target", resource, inPerDay: 0.001, outPerDay: 0 }).head;
+    expect(head("steel")).toBe("1 кг/день");
+    expect(head("water")).toBe("0,001 " + ru.colPerDayM3);
+    expect(head("eletric")).toBe("0,001 " + ru.summaryPowerMWhUnit);
+  });
+
   it("компактный — без строки загрузки", () => {
     expect(nodeLines({ ...ctx, expanded: false }, node).sub).toBeUndefined();
   });

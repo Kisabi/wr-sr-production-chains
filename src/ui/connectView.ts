@@ -2,15 +2,17 @@
 // Только показ: числа берутся из уже посчитанного (ChainResult, ViewModel), новых формул нет.
 // Шаг 6б: только показ, как после шага 4: в карточке — не более одной строки «иконка + здание ×N» на тип здания (электричество — выбранная
 // станция, вода и стоки — очистная, мусор — пути переработки); выбор, формулы и нужды — на вкладке «Коммуникации».
-import { DRINKING_WATER, SEWAGE, TECH_WATER, type ChainResult, type GameData } from "../core";
+import { MWH_PER_MW_DAY, DRINKING_WATER, SEWAGE, TECH_WATER, type ChainResult, type GameData } from "../core";
 import { dicts, fill, type Lang } from "../i18n";
-import { formatDumps, formatInt, formatMW, formatMWh, formatNumber, formatPercent, formatWater } from "./format";
+import { smallMassParts, formatDumps, formatInt, formatMW, formatMWh, formatQuantity, formatPercent, formatWater } from "./format";
 import type { BuildingRow, WasteAmountView, WasteView } from "./viewModel";
 import { pickName } from "./names";
 import type { UtilitiesSection } from "./storage";
 import type { WastePathView } from "./wastePathView";
+import type { WaterEstimate, WaterEstimates } from "./waterEstimate";
 
 export interface ConnectRow {
+  estimate?: WaterEstimate;
   id: string;
   label: string;
   /** Число; у строки без числа (первичная сортировка, свалка) — нет. */
@@ -50,6 +52,7 @@ export interface ConnectView {
 }
 
 export interface ConnectInput {
+  waterEstimates?: WaterEstimates;
   result: ChainResult;
   data: GameData;
   lang: Lang;
@@ -70,7 +73,7 @@ export function waterNeed(result: ChainResult): { total: number; workers: number
   const p = result.purifiedWater;
   const treated = result.drinkingWater !== null;
   const dirty = Math.max(0, result.totals.techWaterPerDay - (treated ? p.productionPerDay : 0));
-  const workers = treated ? p.workersPerDay : result.totals.waterPerDay;
+  const workers = treated ? p.workersPerDay : result.totals.waterPerDay + (result.waterServices?.sewage ?? 0) + (result.waterServices?.waste ?? 0);
   const purified = treated ? p.totalPerDay : 0;
   return { total: (treated ? purified : workers) + dirty, workers, purified, production: treated ? p.productionPerDay : 0, dirty, treated };
 }
@@ -91,9 +94,9 @@ export function connectView(i: ConnectInput): ConnectView {
     power.push({
       id: "sum",
       label: t.connectPowerTotal,
-      value: lowerBound(formatNumber(result.totals.maxMW + proc.maxMW, 2, lang)),
+      value: lowerBound(formatQuantity(result.totals.maxMW + proc.maxMW, 2, lang)),
       unit: t.summaryPowerUnit,
-      note: `${lowerBound(formatNumber(result.totals.maxMWhPerDay + proc.maxMWhPerDay, 1, lang))} ${t.summaryPowerMWhUnit}`,
+      note: `${lowerBound(formatQuantity(result.totals.maxMWhPerDay + proc.maxMWhPerDay, 1, lang))} ${t.summaryPowerMWhUnit}`,
       total: true,
     });
   }
@@ -108,7 +111,13 @@ export function connectView(i: ConnectInput): ConnectView {
   if (u?.power && u.power.count > 0) power.push({ ...stage(u.power.id, u.power.count), id: "plants" });
   // Мусорная электростанция выбрана печью: средняя выработка (справочно, в итоги не входит).
   if (wpw?.selected && wpw.inflowPerDay > 0) {
-    power.push({ id: "wastePower", label: t.connectWastePower, value: `≈ ${formatMWh(wpw.averageMWhPerDay, lang)}`, unit: t.summaryPowerMWhUnit, note: fill(t.connectWastePowerShare, { y: wpw.share > 0 ? formatPercent(wpw.share, lang) : "—" }), hint: t.utilWastePowerNote, ...(data.utilityInfra?.find((b) => b.id === wpw.id)?.icon ? { icon: data.utilityInfra!.find((b) => b.id === wpw.id)!.icon! } : {}) });
+    const icon = data.utilityInfra?.find((b) => b.id === wpw.id)?.icon;
+    power.push({
+      id: "wastePower", label: t.connectWastePower,
+      value: `≈ ${formatQuantity(wpw.averageMWhPerDay / MWH_PER_MW_DAY, 2, lang)}`, unit: t.summaryPowerUnit,
+      note: `≈ ${formatQuantity(wpw.averageMWhPerDay, 1, lang)} ${t.summaryPowerMWhUnit} · ${fill(t.connectWastePowerShare, { y: u?.power?.demandMWhPerDay ? formatPercent(wpw.share, lang) : "—" })}`,
+      hint: t.utilWastePowerNote, ...(icon ? { icon } : {}),
+    });
   }
 
   // --- Вода и стоки ---
@@ -123,7 +132,8 @@ export function connectView(i: ConnectInput): ConnectView {
   wat.push({
     id: "need",
     label: t.connectWaterNeed,
-    value: water(need.total),
+    value: i.waterEstimates?.consumption.chain ?? water(need.total),
+    estimate: i.waterEstimates?.consumption,
     unit: m3,
     icon: icon(TECH_WATER),
     sub: t.connectSubWater,
@@ -131,13 +141,18 @@ export function connectView(i: ConnectInput): ConnectView {
       ? fill(t.connectWaterNeedHint, { workers: part(need.workers), production: part(need.production), dirty: part(need.dirty) })
       : fill(t.connectWaterNeedHintRaw, { workers: part(need.workers), dirty: part(need.dirty) }),
   });
-  if (dw) wat.push({ id: "purified", label: t.connectWaterPurified, value: i.purified.total, unit: m3, icon: icon(DRINKING_WATER), hint: [i.purified.hint, ...plantLines].join(" "), total: true });
+  if (dw) wat.push({
+    id: "purified", label: t.connectWaterPurified,
+    value: i.waterEstimates?.purified.chain ?? i.purified.total,
+    estimate: i.waterEstimates?.purified, unit: m3, icon: icon(DRINKING_WATER),
+    hint: [i.purified.hint, ...plantLines].join(" "), total: true,
+  });
   // Скважины и водоочистные станции цепочки — «иконка + здание ×N» в подблоке «Вода» (только показ; выбор — на вкладке).
   for (const r of i.buildings ?? []) {
     if ((!r.well && !r.treatment) || r.id === null) continue;
     wat.push({ id: `${r.well ? "well" : "treat"}:${r.id}`, label: r.name, count: `×${r.count}`, ...(r.icon ? { icon: r.icon } : {}) });
   }
-  wat.push({ id: "sewage", label: t.connectSewage, value: i.total.sewage, unit: m3, icon: icon(SEWAGE), note: fill(t.connectSewagePollution, { value: i.total.sewagePollution }), hint: t.summarySewageHint, sub: t.connectSubSewage });
+  wat.push({ id: "sewage", label: t.connectSewage, value: i.total.sewage, estimate: i.waterEstimates?.sewage, unit: m3, icon: icon(SEWAGE), note: fill(t.connectSewagePollution, { value: i.total.sewagePollution }), hint: t.summarySewageHint, sub: t.connectSubSewage });
   if (u?.sewage && u.sewage.count > 0) wat.push({ ...stage(u.sewage.id, u.sewage.count), id: "sewagePlants" });
 
   // --- Мусор ---
@@ -148,8 +163,8 @@ export function connectView(i: ConnectInput): ConnectView {
   const w = i.waste;
   if (w) {
     const rows: ConnectRow[] = [
-      { id: "mixed", label: w.mixedName, value: w.mixed.value > 0 ? w.mixed.text : "0", unit: w.unit, amount: w.mixed, ...(w.mixedIcon ? { icon: w.mixedIcon } : {}) },
-      { id: "hazardous", label: w.hazardousName, value: w.hazardous.value > 0 ? w.hazardous.text : "0", unit: w.unit, amount: w.hazardous, ...(w.hazardousIcon ? { icon: w.hazardousIcon } : {}) },
+      { id: "mixed", label: w.mixedName, ...(smallMassParts(w.mixed.value, lang, true) ?? { value: w.mixed.value > 0 ? w.mixed.text : "0", unit: w.unit }), amount: w.mixed, ...(w.mixedIcon ? { icon: w.mixedIcon } : {}) },
+      { id: "hazardous", label: w.hazardousName, ...(smallMassParts(w.hazardous.value, lang, true) ?? { value: w.hazardous.value > 0 ? w.hazardous.text : "0", unit: w.unit }), amount: w.hazardous, ...(w.hazardousIcon ? { icon: w.hazardousIcon } : {}) },
     ];
     const p = result.wastePath;
     const wp = i.wastePath;

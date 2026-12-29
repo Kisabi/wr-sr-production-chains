@@ -138,17 +138,36 @@ describe("расчёт: N станций, очистных, мусорной Э�
     near(s.needs.maxMWhPerDay, (0.154 + 20 * 0.0005) * 60, 1e-12);
   });
 
-  it("мусорная ЭС — справочно: 660 МВт·ч/сут на 60 т/сут → 11 МВт·ч/т; N = ⌈поток / 60⌉; в среднем ∝ потоку", () => {
+  it("S-122: мусорная ЭС — выработка по составу, число печей по всей массе", () => {
     const wp = infra("vanilla:incinerator_powerplant");
     expect(wp.role).toBe("wastePower");
     expect(wp.outputPerDay).toBe(660);
     expect(wp.consumables).toEqual([{ resource: "waste", perDay: 60 }]);
-    const st = wastePowerStage(wp, 100, 1000, false)!;
+    const furnace = data.wasteInfra!.find(b => b.id === wp.id)!;
+    const st = wastePowerStage(wp, furnace, { burnable: 100 }, 1000, false)!;
     expect(st).toMatchObject({ count: 2, mwhPerTon: 11, selected: false });
     near(st.averageMWhPerDay, 1100, 1e-9);
     near(st.share, 1.1, 1e-9);
-    expect(wastePowerStage(wp, 60, 1000, true)!).toMatchObject({ count: 1, selected: true });
-    expect(wastePowerStage(wp, 0, 1000, false)?.count ?? 0).toBe(0);
+    const mix = wastePowerStage(wp, furnace, { burnable: 13, other: 13 }, 1000, true)!;
+    expect(mix).toMatchObject({ count: 1, selected: true });
+    near(mix.averageMWhPerDay, 188.76, 1e-9);
+    near(mix.mwhPerTon, 7.26, 1e-9);
+    near(mix.share, 0.18876, 1e-9);
+    expect(wastePowerStage(wp, furnace, {}, 0, true)).toMatchObject({ count: 0, mwhPerTon: 0, share: 0 });
+    expect(wastePowerStage(wp, furnace, { ash: 60, construction: 1 }, 1000, true))
+      .toMatchObject({ count: 2, averageMWhPerDay: 0, share: 0 });
+    expect(wastePowerStage(wp, { ...furnace, calorificValue: undefined }, { burnable: 1 }, 1000, true)).toBeNull();
+  });
+
+  it.each([
+    ["burnable", 220], ["other", 70.4], ["plastic", 140.8],
+    ["bio", 154], ["hazardous", 110], ["fertiliser", 26.4],
+  ] as const)("20 т чистой фракции %s", (kind, expected) => {
+    const wp = infra("vanilla:incinerator_powerplant");
+    const furnace = data.wasteInfra!.find(b => b.id === wp.id)!;
+    const result = wastePowerStage(wp, furnace, { [kind]: 20 }, 0, true)!;
+    near(result.averageMWhPerDay, expected, 1e-9);
+    expect(result.share).toBe(0);
   });
 
   it("выбор: по умолчанию угольная vanilla, большая очистная, большая скважина; неизвестный id — по умолчанию", () => {

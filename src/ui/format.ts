@@ -26,7 +26,27 @@ export function formatNumber(v: number, digits: number, lang: Lang): string {
   return nf(lang, digits).format(Math.abs(v) < step / 2 ? 0 : v);
 }
 
-export const formatTons = (v: number, lang: Lang) => formatNumber(v, 2, lang);
+/** Храним читаемую полную запись для подсказок. Пороговую запись выбирает таблица. */
+export function formatQuantity(v: number, digits: number, lang: Lang): string {
+  return v !== 0 && Math.abs(v) < 10 ** -digits / 2 ? formatSignificant(v, 12, lang) : formatNumber(v, digits, lang);
+}
+
+export const formatTons = (v: number, lang: Lang) => formatQuantity(v, 2, lang);
+
+/** Только для массы вне таблиц. Суточный период сохраняется при смене единицы. */
+export function smallMassParts(v: number, lang: Lang, daily: boolean) {
+  const size = Math.abs(v);
+  if (!(size > 0 && size < 0.005)) return undefined;
+  const t = dicts[lang];
+  const grams = size < 0.001;
+  const unit = grams ? (daily ? t.gramsPerDay : t.grams) : (daily ? t.kgPerDay : t.kg);
+  return { value: formatSignificant(v * (grams ? 1e6 : 1e3), 4, lang), unit };
+}
+
+export function smallMass(v: number, lang: Lang, daily: boolean): string | undefined {
+  const parts = smallMassParts(v, lang, daily);
+  return parts && `${parts.value} ${parts.unit}`;
+}
 /**
  * Тонны, как в игре (замеры Multicar M21 и Ан-22, 2026-12-12): ≥ 10 т — целое (дробь отброшена: 69, 19 при 19,8); от 1 до 10 — один знак,
  * в том числе «,0»: «5,0», «2,5», «9,9»; < 1 — два знака: «0,90», «0,50»; если два знака дают «0,00» — до первой значащей цифры («0,004»).
@@ -45,8 +65,8 @@ export function formatGameTons(v: number, lang: Lang): string {
   if (r2 === 0) return formatSignificant(v, 1, lang);
   return formatNumber(r2, 2, lang);
 }
-/** Мусор, т/день: ноль → «—»; 0 < x < 0,005 (округлилось бы в «0,00») → «< 0,01». */
-export const formatWasteTons = (v: number, lang: Lang) => (!(v > 0) ? DASH : v < 0.005 ? `< ${formatNumber(0.01, 2, lang)}` : formatTons(v, lang));
+/** Мусор, т/день. При малом потоке сохраняем число для состава и подсказок. */
+export const formatWasteTons = (v: number, lang: Lang) => v > 0 ? formatTons(v, lang) : DASH;
 /** Доля в составе: 0 < x < 0,05 % (округлилось бы в «0 %») → «< 0,1 %». */
 export function formatWastePercent(share: number, lang: Lang): string {
   if (share > 0 && share < 0.0005) return `< ${formatNumber(0.1, 1, lang)}${lang === "ru" ? " %" : "%"}`;
@@ -55,10 +75,10 @@ export function formatWastePercent(share: number, lang: Lang): string {
 /** Тонны без хвостовых нулей: «375», «12,5» — компактная запись, когда полная не помещается в колонку. */
 export const formatTonsCompact = (v: number, lang: Lang) => {
   const f = new Intl.NumberFormat(LOCALE[lang], { maximumFractionDigits: 2 });
-  return f.format(Math.abs(v) < 0.005 ? 0 : v);
+  return Math.abs(v) < 0.005 && v !== 0 ? formatTons(v, lang) : f.format(v);
 };
-export const formatWater = (v: number, lang: Lang) => formatNumber(v, 2, lang);
-/** Вода в колонках таблицы: ноль (после округления) → «—». */
+export const formatWater = (v: number, lang: Lang) => formatQuantity(v, 2, lang);
+/** Вода в колонках таблицы: только точный ноль → «—». */
 export const formatWaterOrDash = (v: number, lang: Lang) => orDash(v, 2, lang);
 export const formatInt = (v: number, lang: Lang) => formatNumber(v, 0, lang);
 /** Доля 0–1 → «90 %» / «90%» (без дробной части, если она нулевая). */
@@ -68,9 +88,9 @@ export function formatPercent(share: number, lang: Lang): string {
   return lang === "ru" ? `${text} %` : `${text}%`;
 }
 
-/** Ноль (после округления) → «—». */
+/** Только точный ноль → «—». */
 function orDash(v: number, digits: number, lang: Lang): string {
-  return Math.abs(v) < 10 ** -digits / 2 ? DASH : formatNumber(v, digits, lang);
+  return v === 0 ? DASH : formatQuantity(v, digits, lang);
 }
 
 const PLURAL_KEY = { one: "buildingsOne", few: "buildingsFew", many: "buildingsMany", other: "buildingsOther" } as const;

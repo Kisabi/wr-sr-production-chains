@@ -7,7 +7,7 @@ import { calculateChain, type ChainInput, type GameData } from "../src/core";
 import { dicts } from "../src/i18n";
 import { BuildingsTable } from "../src/ui/components/Results";
 import { placeDetail } from "../src/ui/components/Select";
-import { formatTonsCompact } from "../src/ui/format";
+import { formatTonsCompact, formatTons, formatWaterOrDash, smallMass } from "../src/ui/format";
 import { OUTPUT_FULL_CHARS, toViewModel } from "../src/ui/viewModel";
 
 const real = JSON.parse(readFileSync("public/data/data.json", "utf8")) as GameData;
@@ -127,10 +127,34 @@ describe("заголовки электричества", () => {
   });
 });
 
+describe("A2 — малые количества", () => {
+  it.each(["ru", "en"] as const)("округление на границе и единицы, %s", lang => {
+    const ru = lang === "ru";
+    const short = (v: number) => compactTableText(formatTons(v, lang));
+    expect(short(0)).toBe(ru ? "0,00" : "0.00");
+    for (const n of [0.001, 0.004999]) expect(short(n)).toBe(ru ? "< 0,01" : "< 0.01");
+    for (const n of [0.005, 0.005001, 0.01]) expect(short(n)).toBe(ru ? "0,01" : "0.01");
+    expect(short(-0.001)).toBe(ru ? "> −0,01" : "> −0.01");
+    expect(formatWaterOrDash(0.001, lang)).toBe(ru ? "0,001" : "0.001");
+    expect(smallMass(0.001, lang, true)).toBe(ru ? "1 кг/день" : "1 kg/day");
+    expect(smallMass(0.000025, lang, false)).toBe(ru ? "25 г" : "25 g");
+    expect(smallMass(0.005, lang, true)).toBeUndefined();
+  });
+  it("не смешивает масштабы и знаки сравнения", () => {
+    expect(compactTableText("0,001 из 5 000,40 т")).toBe("< 0,01 из 5 000 т");
+    expect(compactTableText("0.04", 1)).toBe("< 0.1");
+    expect(compactTableText("≥ 0,001")).toBe("≥ 0,001");
+    expect(compactTableText("10,001")).toBe("10,001");
+  });
+});
+
 describe("Крупные значения в числовых ячейках", () => {
   it("сохраняет единицы и исходную точность в подсказке", () => {
     expect(compactTableText("4 999,99")).toBe("4 999,99");
     expect(compactTableText("5 000,00")).toBe("5 000");
+    expect(compactTableText("5 000,01")).toBe("5 000");
+    expect(compactTableText("4,999.99")).toBe("4,999.99");
+    expect(compactTableText("5,000.00")).toBe("5,000");
     expect(compactTableText("8,260.50")).toBe("8,261");
     expect(compactTableText("10 000,00")).toBe("10 000");
     expect(compactTableText("≥ 171 175,54 МВт")).toBe("≥ 171 176 МВт");

@@ -6776,6 +6776,14 @@
     "waste_toxic": 0.5,
     "waste_other": 0.8
    },
+   "calorificValue": {
+    "waste_bio": 0.5,
+    "fertiliser": 0.2,
+    "waste_burnable": 1,
+    "waste_plastic": 0.4,
+    "waste_toxic": 0.5,
+    "waste_other": 0.2
+   },
    "ash": true,
    "workersWasteDisabled": true,
    "icon": "icons/buildings/vanilla-incinerator_heat.webp"
@@ -6798,6 +6806,14 @@
     "waste_plastic": 0.8,
     "waste_toxic": 0.5,
     "waste_other": 0.8
+   },
+   "calorificValue": {
+    "waste_bio": 0.5,
+    "fertiliser": 0.2,
+    "waste_burnable": 1,
+    "waste_plastic": 0.4,
+    "waste_toxic": 0.5,
+    "waste_other": 0.2
    },
    "ash": true,
    "workersWasteDisabled": true,

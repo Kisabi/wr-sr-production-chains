@@ -27,8 +27,8 @@ describe("format", () => {
   it("ноль в колонках электричества — «—»", () => {
     expect(formatMW(0, "ru")).toBe(DASH);
     expect(formatMWh(0, "en")).toBe(DASH);
-    expect(formatMW(0.001, "en")).toBe(DASH); // округляется до 0.00
-    expect(formatMWh(0.04, "en")).toBe(DASH);
+    expect(formatMW(0.001, "en")).toBe("0.001");
+    expect(formatMWh(0.04, "en")).toBe("0.04");
   });
   it("ноль в остальных колонках — число, без «-0»", () => {
     expect(formatTons(0, "en")).toBe("0.00");

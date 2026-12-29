@@ -3,7 +3,8 @@
 // Чистые функции: без DOM и fs. Только показ: здания сводки, их работники, топливо и электричество в итоги цепочки не входят;
 // химикаты очистных идут в спрос только при выключенной кнопке «Не учитывать химикаты…» (calculateChain, итерация химикатов).
 import { BASE_MW_PER_WORKER, MWH_PER_MW_DAY } from "./power";
-import type { GameData, UtilityBuilding, UtilityRole } from "./types";
+import type { GameData, UtilityBuilding, UtilityRole, WasteInfraBuilding } from "./types";
+import { WASTE_KINDS, WASTE_KIND_RESOURCE, type WasteComposition } from "./waste";
 import { CHEMICALS } from "./water";
 
 /** Выбор зданий раздела «Коммуникации»: id из data.utilityInfra. */
@@ -64,9 +65,8 @@ export interface SewageStage extends UtilityStage {
 }
 
 /**
- * Мусорная электростанция — справочно (шаг 6б, решение автора): выработка 33 × 20 = 660 МВт·ч/день при полном штате (C4), вход —
- * мусор 60 т/день, значит ≈ 11 МВт·ч на 1 т мусора; в среднем пропорционально потоку (по аналогии с другими станциями, не
- * проверено). Не источник для N станций и не входит в итоги. Мусор подвозят волнами — выработка неравномерная.
+ * Мусорная электростанция — справочно. Мусор подвозят партиями, поэтому
+ * средняя выработка не уменьшает расчётное число основных станций.
  */
 export interface WastePowerStage {
   id: string;
@@ -76,9 +76,9 @@ export interface WastePowerStage {
   throughputPerDay: number;
   /** ⌈поток / 60⌉. */
   count: number;
-  /** МВт·ч с 1 т мусора (выработка / вход = 11). */
+  /** Средняя выработка с тонны входящей смеси, МВт·ч/т. */
   mwhPerTon: number;
-  /** В среднем, МВт·ч/сут = 11 × поток. */
+  /** В среднем, МВт·ч/сут. */
   averageMWhPerDay: number;
   /** Доля нужд цепочки (электричество цепочки и переработки), 0–1+; 0 — нужд нет. */
   share: number;
@@ -102,7 +102,7 @@ export interface UtilitiesDemand {
   sewagePerDay: number;
   sewagePollution: number | null;
   /** Выбранная печь пути и её поток, т/сут; нет печи — null. */
-  incinerator?: { id: string; inflowPerDay: number } | null;
+  incinerator?: { id: string; input: WasteComposition } | null;
 }
 
 const EPS = 1e-9;
@@ -148,17 +148,26 @@ export function sewageStage(u: UtilityBuilding, flowPerDay: number, pollution: n
   return { id: u.id, count, outputPerDay: fmax, flowPerDay, pollution, deltaQ, limitedBy: byPollution > byFlow ? "pollution" : "flow", chemicalsPerDay, needs };
 }
 
-/** Мусорная электростанция справочно: поток в печь × (выработка / вход одной станции). */
-export function wastePowerStage(u: UtilityBuilding, inflowPerDay: number, demandMWhPerDay: number, selected: boolean): WastePowerStage | null {
+/** Считаем по составу после обработки. Пропускная способность нужна для всей массы, включая золу. */
+export function wastePowerStage(u: UtilityBuilding, furnace: WasteInfraBuilding, mixture: WasteComposition, demandMWhPerDay: number, selected: boolean): WastePowerStage | null {
   const input = (u.consumables ?? []).find((c) => c.resource === "waste")?.perDay ?? 0;
-  if (!(input > 0) || !(u.outputPerDay > 0)) return null;
-  const mwhPerTon = u.outputPerDay / input;
-  const averageMWhPerDay = mwhPerTon * inflowPerDay;
+  if (!(input > 0) || !(u.outputPerDay > 0) || !furnace.calorificValue || !furnace.destruction) return null;
+  const inflowPerDay = Object.values(mixture).reduce((sum, tons) => sum + tons, 0);
+  let effectiveTons = 0;
+  for (const kind of WASTE_KINDS) {
+    const resource = WASTE_KIND_RESOURCE[kind];
+    const destroyed = furnace.destruction[resource] ?? 0;
+    const heat = furnace.calorificValue[resource] ?? 0;
+    // Ограничение действует на каждую фракцию до смешивания.
+    effectiveTons += (mixture[kind] ?? 0) * Math.min(1, 2 * destroyed * heat);
+  }
+  const averageMWhPerDay = (u.outputPerDay / input) * effectiveTons;
+  const mwhPerTon = inflowPerDay > 0 ? averageMWhPerDay / inflowPerDay : 0;
   return { id: u.id, inflowPerDay, throughputPerDay: input, count: ceilN(inflowPerDay / input), mwhPerTon, averageMWhPerDay, share: demandMWhPerDay > EPS ? averageMWhPerDay / demandMWhPerDay : 0, selected };
 }
 
 /** Сводка по спросу цепочки. Неизвестный id — по умолчанию; нет и его — стадия null. */
-export function utilities(data: Pick<GameData, "utilityInfra">, demand: UtilitiesDemand, params: Partial<UtilityParams> = {}): UtilitiesResult | null {
+export function utilities(data: Pick<GameData, "utilityInfra" | "wasteInfra">, demand: UtilitiesDemand, params: Partial<UtilityParams> = {}): UtilitiesResult | null {
   if (!data.utilityInfra) return null;
   const p: UtilityParams = { ...DEFAULT_UTILITIES, ...params };
   const pick = (role: "power" | "sewage", id: string): UtilityBuilding | undefined => {
@@ -166,12 +175,13 @@ export function utilities(data: Pick<GameData, "utilityInfra">, demand: Utilitie
     return list.find((b) => b.id === id) ?? list.find((b) => b.id === DEFAULT_UTILITIES[role]);
   };
   const wp = utilitiesOf(data, "wastePower")[0];
+  const furnace = wp && data.wasteInfra?.find((b) => b.id === wp.id);
   const pw = pick("power", p.power);
   const sw = pick("sewage", p.sewage);
   return {
     params: p,
     power: pw ? powerStage(pw, demand.powerMWhPerDay) : null,
     sewage: sw ? sewageStage(sw, demand.sewagePerDay, demand.sewagePollution) : null,
-    wastePower: wp && demand.incinerator ? wastePowerStage(wp, demand.incinerator.inflowPerDay, demand.powerMWhPerDay, demand.incinerator.id === wp.id) : null,
+    wastePower: wp && furnace && demand.incinerator ? wastePowerStage(wp, furnace, demand.incinerator.input, demand.powerMWhPerDay, demand.incinerator.id === wp.id) : null,
   };
 }

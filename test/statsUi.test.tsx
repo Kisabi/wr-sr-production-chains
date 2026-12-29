@@ -20,6 +20,11 @@ const summary = summarizeStats(parseStatsRecords(readFileSync("test/fixtures/sta
 const view = statsView(data, { fileName: "stats.ini", summary }, false, "ru");
 
 describe("раздел «Статистика сохранения»", () => {
+  it("сохраняет малый расход и отрицательный остаток без автозаполнения", () => {
+    const resources = { steel: { produced: 0, spend: { f: 0.001, s: 0, c: 0, v: 0 }, import: 0, export: 0 } };
+    const tiny = statsView(data, { fileName: "stats.ini", summary: { ...summary, resources } }, false, "ru");
+    expect(tiny.rows[0]).toMatchObject({ spend: "0,001", free: "-0,001", fillable: false });
+  });
   const html = render(<SaveStats t={ru} view={view} loading={false} autofill onAutofill={noop} onFile={noop} onForget={noop} />);
 
   it("выбор файла .ini, переключатели экспорта (выкл.) и автозаполнения (вкл.), дата, короткая история, «Забыть»", () => {

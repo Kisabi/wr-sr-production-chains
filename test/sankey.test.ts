@@ -110,6 +110,37 @@ function expectLayoutFinite(m: SankeyModel) {
 }
 
 // A ← B ← C: A 1 т (ест 1.5 B), B 1 т (ест 2.5 C), C — шахта 2 т (значения на здание, 10 рабочих).
+describe("вывоз цели после внутреннего потребления", () => {
+  const data = game({
+    mill: { out: { steel: 4.3 } },
+    a: { out: { a: 1 }, in: { steel: 0.1 } },
+    b: { out: { b: 1 }, in: { steel: 0.05 } },
+  });
+  it.each([
+    [43, true, 0, 41.5, 0], [43, false, 0, 43, 41.5],
+    [1.5, true, 0, 0, 0], [1, true, 0, 0, 0],
+    [43, true, 0.6, 42.1, 0], [1, true, 0.25, 0, 0],
+  ] as const)("цель %s, покрытие %s, запас %s", (perDay, coversChain, stock, exported, surplus) => {
+    const r = run(data, {}, { targets: [{ resource: "steel", perDay, coversChain },
+      { resource: "a", perDay: 10 }, { resource: "b", perDay: 10 }],
+      existing: { steel: stock }, exactLoad: perDay < 43 });
+    for (const showWater of [true, false]) {
+      const m = sankeyModel(r, data, { showWater });
+      expectBalance(m, r, data);
+      const n = m.nodes.find(n => n.id === "tgt:steel")!;
+      expect(n.balance!.internal).toBeCloseTo(1.5);
+      expect(n.balance!.surplus).toBeCloseTo(surplus);
+      expect(sum(m.links.filter(l => l.source === "stk:steel").map(l => l.perDay))).toBeCloseTo(stock);
+      const incoming = m.links.filter(l => l.target === n.id);
+      expect(incoming.length).toBe(exported ? 1 : 0);
+      expect(incoming[0]?.perDay ?? 0).toBeCloseTo(exported);
+      const laid = layoutSankey(m, 800).nodes.find(x => x.id === n.id)!;
+      expect(laid.inPerDay).toBeCloseTo(exported);
+      expect(Number.isFinite(laid.by0)).toBe(true);
+    }
+  });
+});
+
 const LINEAR = game({
   "vanilla:a": { out: { A: 0.1 }, in: { B: 0.15 } },
   "vanilla:b": { out: { B: 0.1 }, in: { C: 0.25 } },

@@ -7,6 +7,7 @@ import { calculateChain, splitWaste, workerKgOf, workerShares, type ChainInput, 
 import { dicts } from "../src/i18n";
 import { BuildingsTable, Summary, WasteCompositionView, WasteTab, WasteTable } from "../src/ui/components/Results";
 import { parseSaved } from "../src/ui/storage";
+import { compactTableText } from "../src/ui/components/NumText";
 import { formatWastePercent, formatWasteTons } from "../src/ui/format";
 import { toViewModel, visibleWasteRows, wasteComposition } from "../src/ui/viewModel";
 
@@ -182,8 +183,8 @@ describe("мусор: малые значения и мусор работник
 
   it("формат: 0 → «—», 0 < x < 0,005 → «< 0,01», доли — «< 0,1 %»", () => {
     expect(formatWasteTons(0, "ru")).toBe("—");
-    expect(formatWasteTons(0.0043, "ru")).toBe("< 0,01");
-    expect(formatWasteTons(0.0043, "en")).toBe("< 0.01");
+    expect(compactTableText(formatWasteTons(0.0043, "ru"))).toBe("< 0,01");
+    expect(compactTableText(formatWasteTons(0.0043, "en"))).toBe("< 0.01");
     expect(formatWasteTons(0.005, "ru")).toBe("0,01");
     expect(formatWasteTons(1.5, "ru")).toBe("1,50");
     expect(formatWastePercent(0.0002, "ru")).toBe("< 0,1 %");
@@ -197,7 +198,7 @@ describe("мусор: малые значения и мусор работник
     expect(Object.values(w.mixedComposition).reduce((s, v) => s + v, 0)).toBeCloseTo(w.mixed, 12);
     const rows = wasteComposition(w.mixedComposition, data, "ru");
     expect(rows.map((r) => r.kind)).toEqual(["construction", "bio", "burnable", "other"]);
-    expect(rows.map((r) => r.text)).toEqual(["< 0,01", "< 0,01", "< 0,01", "< 0,01"]);
+    expect(rows.map((r) => r.text)).toEqual(["0,0011", "0,001", "0,0012", "0,001"]);
     expect(rows.map((r) => r.share)).toEqual(["25,6 %", "23,3 %", "27,9 %", "23,3 %"]);
   });
 

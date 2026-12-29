@@ -1,7 +1,7 @@
 // Показ статистики сохранения: строка «статистика на …», таблица ресурсов, отчёт. Чистые функции (тесты без DOM).
 import { spendTotal, statsDayToDate, statsRemainder, type GameData, type StatsDate, type StatsSummary } from "../../core";
 import { dicts, fill, type Lang } from "../../i18n";
-import { DASH, formatNumber } from "../format";
+import { DASH, formatQuantity } from "../format";
 import { pickName } from "../names";
 import { STATS_NOT_FILLED } from "./fill";
 import type { StoredStats } from "./store";
@@ -47,7 +47,7 @@ export interface StatsView {
   report: string[];
 }
 
-const fmt = (v: number, lang: Lang): string => (Math.abs(v) < 0.005 ? DASH : formatNumber(v, 2, lang));
+const fmt = (v: number, lang: Lang): string => (v === 0 ? DASH : formatQuantity(v, 2, lang));
 
 function unitOf(data: GameData, r: string, lang: Lang): string {
   const u = data.resources[r]?.unit;
@@ -55,16 +55,18 @@ function unitOf(data: GameData, r: string, lang: Lang): string {
   return u === "m3" ? t.colPerDayM3 : u === "MWh" ? t.statsPerDayMWh : t.colPerDay;
 }
 
-/** Строки — ресурсы с хотя бы одним потоком ≥ 0,005 в день, по названию. */
+/** Строки — ресурсы с хотя бы одним ненулевым потоком в день, по названию. */
 export function statsView(data: GameData, stored: StoredStats, exportFree: boolean, lang: Lang): StatsView {
   const t = dicts[lang];
   const s: StatsSummary = stored.summary;
   const rows: StatsRowView[] = [];
   for (const [r, f] of Object.entries(s.resources)) {
     const spend = spendTotal(f);
-    if (![f.produced, spend, f.import, f.export].some((v) => Math.abs(v) >= 0.005)) continue;
+    if (![f.produced, spend, f.import, f.export].some((v) => v !== 0)) continue;
     const blocked = STATS_NOT_FILLED.has(r);
-    const free = statsRemainder(f, exportFree);
+    const balance = statsRemainder(f, exportFree);
+    // Взаимное вычитание равных потоков может оставить машинный шум.
+    const free = Math.abs(balance) <= Number.EPSILON * 4 * Math.max(f.produced, spend, exportFree ? 0 : f.export) ? 0 : balance;
     rows.push({
       resource: r,
       name: pickName(data.resources[r], r, lang),

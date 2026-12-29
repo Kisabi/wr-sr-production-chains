@@ -377,6 +377,11 @@ fieldset { margin: 0; padding: 0; border: none; min-width: 0; }
 .deposits .dep-open { gap: 10px; min-height: 32px; }
 
 .modal.dep-dialog { background: var(--bg); border-color: var(--border-strong); width: min(1000px, 100%); overflow: hidden; scrollbar-gutter: auto; }
+/* Совмещаем границы вложенной прокрутки с сеткой пикселей при масштабе 100 %. */
+@supports (height: round(nearest, 1vh, 1px)) {
+  .modal-backdrop:has(.dep-dialog) { padding-top: round(nearest, 6vh, 1px); }
+  .modal.dep-dialog { max-height: round(nearest, 88vh, 1px); }
+}
 .dep-dialog .modal-head { flex: none; }
 .dep-content { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; overscroll-behavior: contain; padding: 4px; margin: -4px; }
 .dep-content > * { flex: none; }
@@ -386,23 +391,21 @@ fieldset { margin: 0; padding: 0; border: none; min-width: 0; }
 .dep-type { display: flex; flex-direction: column; min-width: 0; gap: 10px; padding: 14px; background: var(--surface); border: 1px solid color-mix(in srgb, var(--border-strong) 55%, var(--line)); box-shadow: var(--shadow); border-radius: 8px; }
 .dep-type:focus-within { border-color: var(--accent); }
 .dep-section { grid-column: 1 / -1; margin-top: 6px; }
-.dep-section h3 { margin: 0; font-size: 13px; color: var(--text-muted); }
+.dep-section h3 { margin: 0; font-size: 13px; line-height: 16px; color: var(--text-muted); }
 .dep-outside { border-style: dashed; box-shadow: none; }
 .dep-outside .dep-name { color: var(--text-muted); }
 .dep-row { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
 .dep-head { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
 .dep-head .icon { flex: none; }
 .dep-head .dep-name { font-weight: 600; overflow-wrap: anywhere; margin-bottom: 3px; }
-.dep-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
-.dep-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: 14px; }
-.dep-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.dep-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dep-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: 14px; line-height: 18px; }
+.dep-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; font-size: 12px; line-height: 16px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .dep-workers { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
 .dep-workers svg { width: 13px; height: 13px; flex: none; }
 .dep-prof { margin-inline-start: 3px; }
 /* «i» у лесозаготовительной базы: заметка про лесовозы — в подсказке. */
-.dep-info { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; border: 1px solid var(--border-strong); border-radius: 50%;
-  color: var(--text-muted); font-size: 12px; font-weight: 700; font-style: italic; font-family: Georgia, serif; line-height: 1; text-decoration: none; }
-.dep-info:hover { color: var(--text); border-color: var(--accent); }
+.dep-info { width: 20px; height: 20px; font-size: 12px; }
 .dep-chevron { display: inline-flex; flex: none; width: 16px; height: 16px; color: var(--text-muted); }
 .dep-chevron svg { width: 16px; height: 16px; }
 .dep-body { display: flex; flex-direction: column; gap: 8px; }
@@ -490,9 +493,10 @@ table.buildings.compact .dep-breakdown { padding-left: 0; }
 .field-inline { display: inline-flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; }
 .settings .box > .field-inline { display: flex; }
 .settings .box > .field + .field, .settings .box > .field + .field-inline, .settings .box > .field-inline + .field, .settings .box > .field-inline + .field-inline { margin-top: 8px; }
-.info-tip { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 18px; height: 18px; border: 1px solid var(--border-strong); border-radius: 50%;
-  color: var(--text-muted); font-size: 11px; font-weight: 700; font-style: italic; font-family: Georgia, serif; line-height: 1; text-decoration: none; text-transform: none; letter-spacing: 0; }
-.info-tip:hover, .info-tip:focus-visible { color: var(--text); border-color: var(--accent); }
+.info-tip, .dep-info { display: inline-flex; align-items: center; justify-content: center; flex: none; border: 1px solid var(--border-strong); border-radius: 50%;
+  color: var(--text-muted); font-weight: 700; font-style: italic; font-family: Georgia, serif; line-height: 1; text-decoration: none; text-transform: none; letter-spacing: 0; }
+.info-tip { width: 18px; height: 18px; font-size: 11px; }
+:is(.info-tip, .dep-info):is(:hover, :focus-visible) { color: var(--text); border-color: var(--accent); }
 .input-narrow { width: 106px; }
 @media (max-width: 720px) {
   .settings-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
@@ -720,24 +724,23 @@ table.dt tr.lvl-gap > td { height: 0; padding: 0; border-bottom: 0; border-top: 
 table.dt tbody tr.lvl-gap:hover > td { background: none; }
 .table-legend { margin: 8px 0 0; font-size: 12px; color: var(--text-muted); }
 
-/* Таблица зданий: table-layout: fixed, ширины колонок заданы явно — переключение «полная мощность / по потребности»
-   не меняет ни одну колонку и строку. Название здания — гибкая колонка, остальные фиксированные. */
+/* Название здания занимает свободное место. Колонки электричества расширяются для длинных итогов. */
 /* Группы колонок «Зданий» — тонкими вертикальными линиями (2.2c, итерация 5): после названия, «Выпуск», работников, воды;
    inset-тенью, а не border: при border-collapse граница закреплённой колонки названия уезжает при прокрутке. */
 table.buildings { --w-count: 40px; --w-output: 252px; --w-fixed: calc(var(--w-count) + var(--w-output) + var(--w-nums));
-  --w-nums: 458px; /* «Подробно»: рабочие 66, вода 72 + 72 + 72, процесс 48, МВт 58, МВт·ч 70 — см. col-* ниже */
+  --w-nums: calc(282px + var(--w-proc) + var(--w-mw) + var(--w-mwh)); /* рабочие 66 + вода 3 × 72 */
   --w-name: 200px; /* название читается; «Подробно» при 1280 px — небольшая горизонтальная прокрутка, шапка липнет (TableWrap) */
   table-layout: fixed; width: 100%; min-width: calc(var(--w-fixed) + var(--w-name)); }
-table.buildings.brief { --w-nums: 200px; --w-name: 214px; } /* «Кратко»: рабочие 66, вода 76, МВт 58 + кнопка раскрытия в названии */
+table.buildings.brief { --w-nums: calc(142px + var(--w-mw)); --w-name: 214px; }
 table.buildings col.col-count { width: var(--w-count); }
 table.buildings col.col-output { width: var(--w-output); }
 table.buildings col.col-workers { width: 66px; }
 table.buildings col.col-water { width: 72px; }
 table.buildings col.col-sewage { width: 72px; }
 table.buildings col.col-wt { width: 76px; }
-table.buildings col.col-proc { width: 48px; }
-table.buildings col.col-mw { width: 58px; } /* итого, МВт: «≥ 99,99» жирным */
-table.buildings col.col-mwh { width: 70px; } /* итого, МВт·ч: «≥ 1 245,3» жирным (≈ 62 px + отступы) */
+table.buildings col.col-proc { width: var(--w-proc); }
+table.buildings col.col-mw { width: var(--w-mw); }
+table.buildings col.col-mwh { width: var(--w-mwh); }
 /* Шапка «Подробно» в два уровня (2.2c, итерация 3): группы «Вода, м³/сут.» и «Электричество» — иконка и название,
    под ними текстовые подписи колонок; работники — иконка на две строки. Высота первой строки фиксирована: вторая липнет под ней. */
 table.buildings { --th-row: 34px; }
@@ -794,7 +797,9 @@ table.buildings.compact tbody tr:not(.lvl-gap):not(.row-details):not(.not-counte
 /* Отступы плотнее (2.2c, итерация 5): строка — 6 px сверху и снизу, у колонки в конце группы — 8 px до линии. */
 table.dt.buildings tbody > tr > *, table.dt.buildings tfoot > tr > * { padding-block: 6px; }
 table.dt.buildings .grp-end { padding-inline-end: 8px; }
-table.dt.buildings .grp-end, table.dt.buildings th.name, table.dt.buildings thead th.th-name, table.dt.buildings td.gap-name { box-shadow: inset -1px 0 0 var(--line); }
+table.dt.buildings th.th-group.grp-end { padding-inline-start: 8px; }
+table.dt.buildings .grp-end, table.dt.buildings tr:not(.not-counted) > th.name, table.dt.buildings thead th.th-name, table.dt.buildings td.gap-name { box-shadow: inset -1px 0 0 var(--line); }
+table.dt.buildings .th-sub th.grp-end { padding-inline: 8px; text-align: center; }
 table.dt.buildings .grp-end + *, table.dt.buildings th.name + *, table.dt.buildings thead th.th-name + * { padding-inline-start: 8px; }
 table.buildings tfoot th.name { overflow: hidden; text-overflow: ellipsis; }
 /* Подпись колонки: иконка и текст; текст переносится внутри колонки фиксированной ширины и не налезает на соседние. */
@@ -821,11 +826,11 @@ th.th-group .th-head, th.th-group .th-inner { justify-content: center; text-alig
    Слот загрузки закреплён у всех строк с переключателем, режим не меняет ни ширину, ни высоту. */
 td.output { font-variant-numeric: tabular-nums; overflow: hidden; }
 .out-main { display: flex; align-items: center; gap: 4px; height: 24px; white-space: nowrap; }
+.out-amount { display: inline-flex; align-items: baseline; gap: inherit; }
 /* Значение не обрезается: колонка рассчитана на «9 999,99 из 9 999,99 т», длиннее — компактная запись (viewModel). */
 .out-text { flex: none; white-space: nowrap; }
 .out-main:has(.out-compact) { gap: 2px; }
 .out-main .out-compact { font-size: 13px; }
-.out-main .out-load { position: relative; top: 1px; }
 .out-load { white-space: nowrap; flex: none; width: 40px; font-size: 12px; color: var(--text-muted); cursor: help; }
 .exact-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px; padding: 2px;
   background: none; border: 1px solid transparent; border-radius: 4px; color: var(--text-muted); cursor: pointer; }
@@ -961,6 +966,8 @@ table.res-table .mode-btn-text { width: 100%; justify-content: flex-start; }
 .hcard-dl { display: grid; grid-template-columns: auto auto; gap: 2px 12px; margin: 4px 0 0; }
 .hcard-dl dt { color: var(--text-muted); }
 .hcard-dl dd { margin: 0; text-align: right; }
+.water-estimate dd { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.water-estimate strong { color: var(--text); }
 
 /* «Сырьё на входе» под таблицей. */
 .raw-inputs { margin-top: 16px; }
@@ -1348,6 +1355,11 @@ table.dt th.th-group .th-head { justify-content: center; }
 .switch-sm .switch-track { width: 28px; height: 16px; border-radius: 8px; }
 .switch-sm .switch-track::after { width: 10px; height: 10px; }
 .switch-sm input:checked + .switch-track::after { transform: translateX(12px); }
+
+/* Целые высоты строк для закреплённой панели и прокручиваемого списка шахт.
+   При переходе между обычной и закреплённой позицией не оставляем полпикселя. */
+.sections, .chain-label, .panel-title, .dep-dialog .modal-head h2 { line-height: 22px; }
+.target-sub, :is(.panel, .dep-dialog) :is(.field-label, .btn, .sel-trigger, .switch, input[type="number"], input[type="text"]) { line-height: 20px; }
 
 /* Завод (итерация 3, п. 4): здание линии, ряд слотов-иконок моделей с долями и «+». Слоты переносятся — горизонтальной прокрутки в панели нет. */
 .veh-line-icon { cursor: default; padding: 0 6px; }
