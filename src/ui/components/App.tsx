@@ -1,6 +1,6 @@
 import { baselineInput, buildChainInput } from "../chainInput";
 import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
-import { calculateChain, factoryLineKind, factoryTargets, hasDepositGroups, lineResourceId, modelLinePace, outputPerBuilding, resolveVehicleTargets, selectedProducer, withoutDepositGroups, type ChainInput, type DlcId, type ChainResult, type GameData, type MachineChoice, type LineKind, type VehicleDemand, type VehicleTargetError, type VehicleTargetMode } from "../../core";
+import { calculateChain, factoryCycle, factoryLineKind, factoryTargets, hasDepositGroups, lineResourceId, modelLinePace, outputPerBuilding, resolveVehicleTargets, selectedProducer, withoutDepositGroups, type ChainInput, type DlcId, type ChainResult, type GameData, type MachineChoice, type LineKind, type VehicleDemand, type VehicleTargetError, type VehicleTargetMode } from "../../core";
 import { dicts, fill, type Dict, type Lang } from "../../i18n";
 import { loadData, SCHEMA_VERSION, type LoadResult } from "../data";
 import { buildingTargetResources, depositsFromSaved, depositsToSaved, depositsView, isDepositBuilding, pruneDepositsInput, resolveDeposits, withoutDepositResources, type DepositsInput } from "../deposits";
@@ -92,10 +92,11 @@ import { ChainsDialog } from "./Chains";
 import { InputPanel, PanelRail, type Inputs, type Invalid, type TargetRowView } from "./InputPanel";
 import type { ResourceGroupView } from "./ResourcePicker";
 import { ModelCardContext } from "./ModelIcon";
-import { dropForeignKinds, factoryAdd, factoryRemove, factoryReplace, factoryShare, switchVehicleMode } from "../factory";
+import { factoryMode, factoryMove, dropForeignKinds, factoryAdd, factoryRemove, factoryReplace, factoryShare, switchVehicleMode } from "../factory";
 import { checkUtilityOptions, DEFAULT_UTILITY_OPTIONS, type UtilityOptions } from "../utilityOptions";
 import { checkWasteOptions, DEFAULT_WASTE_OPTIONS, type WasteOptions } from "../wasteOptions";
-import { BuildingsTable, HowItWorks, ResourcesTab, Summary, TableOptions, TableView, Tabs, WarningsList, WasteTab, type StatsLineView, type StatsMark } from "./Results";
+import { Help, HelpLink } from "./Help";
+import { BuildingsTable, ResourcesTab, Summary, TableOptions, TableView, Tabs, WarningsList, WasteTab, type StatsLineView, type StatsMark } from "./Results";
 import { Scheme } from "./Scheme";
 import { UtilitiesTab } from "./Utilities";
 import { Settings, SETTINGS_ANCHORS } from "./Settings";
@@ -125,7 +126,8 @@ function groupViews(d: GameData, lang: Lang, t: Dict): ResourceGroupView[] {
   })).filter((v) => v.options.length > 0);
 }
 
-const sectionOf = (hash: string): Section => (hash.startsWith("#settings") ? "settings" : "calc");
+const sectionOf = (hash: string): Section =>
+  hash.startsWith("#settings") ? "settings" : hash === "#help" || hash.startsWith("#help-") ? "help" : "calc";
 
 /** Настройки из settings.v1; если их ещё нет — техника из старого ключа (до M5b.2). */
 function initialSettings(saved: Saved): SettingsState {
@@ -147,7 +149,8 @@ export function App({ saved }: { saved: Saved }) {
   const [lang, setLang] = useState<Lang>(saved.lang ?? defaultLang(navigator.language));
   const [theme, setTheme] = useState<Theme>(saved.theme ?? "system");
   const [tab, setTab] = useState<Tab>(saved.tab ?? "buildings");
-  const [section, setSection] = useState<Section>(sectionOf(location.hash));
+  const [hash, setHash] = useState(location.hash);
+  const section = sectionOf(hash);
   const [inputs, setInputs] = useState<Inputs>({
     year: saved.year ?? DEFAULT_YEAR_FIELD,
     quality: saved.quality ?? DEFAULT_QUALITY_FIELD,
@@ -239,9 +242,9 @@ export function App({ saved }: { saved: Saved }) {
     });
   }, []);
 
-  // Раздел — из адреса (#calc, #settings, #settings-<раздел>): работают «назад» и прямые ссылки.
+  // Раздел — из адреса (#calc, #settings, #settings-<раздел>, #help-<тема>): работают «назад» и прямые ссылки.
   useEffect(() => {
-    const onHash = () => setSection(sectionOf(location.hash));
+    const onHash = () => setHash(location.hash);
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -265,6 +268,7 @@ export function App({ saved }: { saved: Saved }) {
     const notes: Record<number, { sig: string; texts: string[] }> = {};
     let changed = false;
     const out = list.map((v) => {
+      if (v.queue) return v;
       const all = factoryModelsOf(v);
       const known = all.filter((m) => !isPendingVehicleModel(catalog, m.model));
       if (known.length < 2) return v;
@@ -343,7 +347,17 @@ export function App({ saved }: { saved: Saved }) {
   const targetModesKey = JSON.stringify(targets.map((tg) => [tg.resource, tg.targetMode]));
   // Завод (режим «зданий» цели-техники) считает мощность по штату выбранной линии, поэтому в режиме «меньше всего рабочих»
   // линия вида завода, как и здание цели «N зданий», закреплена за фиксированным умолчанием: автовыбор не подменит её (загрузка 100 %).
-  const factoryKinds = vehicleCatalog ? [...new Set(vehTargets.filter((v) => v.period === "buildings").map((v) => factoryLineKind(vehicleCatalog, factoryModelsOf(v))).filter((k): k is LineKind => k !== null))].sort() : [];
+  const factoryKinds = useMemo(() => {
+    const kinds = new Set<LineKind>();
+    if (vehicleCatalog) for (const v of vehTargets) {
+      if (v.period !== "buildings") continue;
+      // Не фиксировать производителя других целей из-за неактивной очереди.
+      if (v.queue?.some(b => !vehicleCatalog.vehicles.some(m => m.id === b.model && m.status === "ok"))) continue;
+      const kind = factoryLineKind(vehicleCatalog, factoryModelsOf(v));
+      if (kind) kinds.add(kind);
+    }
+    return [...kinds].sort();
+  }, [vehicleCatalog, vehTargets]);
   const factoryKindsKey = factoryKinds.join(",");
   const recipe = useMemo(() => {
     const plain = { ...baseRecipe, ...activeOverrides };
@@ -411,7 +425,7 @@ export function App({ saved }: { saved: Saved }) {
   const lineBuilding = (kind: LineKind) => (data && outOpts ? selectedProducer(data, lineResourceId(kind), recipe, outOpts) : undefined);
   const paceOf = (model: string): number | null => (vehicleCatalog ? modelLinePace(vehicleCatalog, model, (k) => lineBuilding(k)?.workers) : null);
   // Режим «зданий» — завод (итерация 3, п. 4): N линий выбранного в recipe здания (то же, что в расчёте цепочки: выбор не зависит от
-  // результата, цикла нет), мощность W = N × штат линии делится по долям ряда; каждая модель — шт/сут = доля × W / трудодни на штуку.
+  // результата, цикла нет). В очереди доли следуют из партий. В режиме долей каждая модель — шт/сут = доля × W / трудодни на штуку.
   const factoryKind = (v: VehicleState): LineKind | null => (vehicleCatalog ? factoryLineKind(vehicleCatalog, factoryModelsOf(v)) : null);
   const factoryWorkers = (v: VehicleState): number => {
     const k = factoryKind(v);
@@ -421,12 +435,24 @@ export function App({ saved }: { saved: Saved }) {
     () => new Set(vehicleCatalog ? vehTargets.flatMap((v) => factoryModelsOf(v).map((m) => m.model)).filter((id) => isPendingVehicleModel(vehicleCatalog, id)) : []),
     [vehicleCatalog, vehTargets],
   );
+  const cycles = useMemo(() => {
+    const results = new Map<number, ReturnType<typeof factoryCycle>>();
+    if (vehicleCatalog) for (const v of vehTargets) {
+      if (!v.queue || v.queue.some(b => pendingVehicleModels.has(b.model))) continue;
+      results.set(v.key, factoryCycle(vehicleCatalog, { queue: v.queue, lines: vehicleAmount(v) ?? 0, workers: factoryWorkers(v) }));
+    }
+    return results;
+  }, [vehicleCatalog, vehTargets, pendingVehicleModels, data, recipe, outOpts]);
   const vehPerDay = vehTargets.flatMap((v): { model: string; unitsPerDay: number | null }[] => {
     if (v.period !== "buildings") return pendingVehicleModels.has(v.model) ? [] : [{ model: v.model, unitsPerDay: vehiclePerDay(v) }];
     const n = vehicleAmount(v);
     const models = factoryModelsOf(v);
     if (n === null) return models.filter((m) => !pendingVehicleModels.has(m.model)).map((m) => ({ model: m.model, unitsPerDay: null }));
     if (!vehicleCatalog) return models.map((m) => ({ model: m.model, unitsPerDay: 0 }));
+    if (v.queue) {
+      const result = cycles.get(v.key);
+      return result?.ok ? result.cycle.demands : [];
+    }
     return factoryTargets(vehicleCatalog, { lines: n, workers: factoryWorkers(v), models });
   });
   const vehInvalid = vehPerDay.some((v) => v.unitsPerDay === null);
@@ -473,6 +499,8 @@ export function App({ saved }: { saved: Saved }) {
     patchVehicle(key, (v) => switchVehicleMode(v, period, paceOf(v.model)).v);
   // Ряд завода: добавить, заменить, убрать модель, ввести долю. Недопустимое действие (повтор, переполнение) ничего не меняет.
   const patchFactory = (key: number, f: (v: VehicleState) => VehicleState | null) => setVehTargets((vs) => vs.map((v) => (v.key === key ? (f(v) ?? v) : v)));
+  const onFactoryMode = (key: number, queued: boolean) => patchFactory(key, v => factoryMode(v, queued));
+  const onFactoryMove = (key: number, index: number, delta: number) => patchFactory(key, v => factoryMove(v, index, delta));
   const onFactoryAdd = (key: number, model: string) => patchFactory(key, (v) => factoryAdd(v, model));
   const onFactoryReplace = (key: number, index: number, model: string) => patchFactory(key, (v) => factoryReplace(v, index, model));
   const onFactoryRemove = (key: number, index: number) => patchFactory(key, (v) => factoryRemove(v, index));
@@ -553,7 +581,7 @@ export function App({ saved }: { saved: Saved }) {
     const b = kind ? lineBuilding(kind) : undefined;
     const lineResource = kind ? lineResourceId(kind) : null;
     const producer = data && outOpts && b && lineResource ? targetProducerView(data, lineResource, b.id, lang, settings.machines, labels ?? undefined, { ...outOpts, wellQuality: settings.water.quality / 100 }, settings.dlcs) : undefined;
-    return { workers: b?.workers ?? 0, lineName: b ? (labels?.[b.id]?.short ?? b.id) : "", kind, lineResource, ...(producer ? { producer } : {}), overridden: lineResource !== null && overrides[lineResource] !== undefined };
+    return { data, cycle: cycles.get(v.key), workers: b?.workers ?? 0, lineName: b ? (labels?.[b.id]?.short ?? b.id) : "", kind, lineResource, ...(producer ? { producer } : {}), overridden: lineResource !== null && overrides[lineResource] !== undefined };
   }, pendingVehicleModels);
   for (const v of vehRows) {
     const n = vehNotes[v.key];
@@ -566,9 +594,14 @@ export function App({ saved }: { saved: Saved }) {
   );
   const baseline = shownCalc?.baseline;
   // Модели целей-техники для «Выпуска» линий и узлов схемы: название, иконка, период цели (этап 5).
-  const vehShowTargets = vehTargets.flatMap((v) => factoryModelsOf(v).map((m) => ({ model: m.model, period: v.period })));
-  const vehShowsKey = JSON.stringify(vehShowTargets);
-  const vehShows = useMemo(() => vehicleShows(vehicleCatalog, vehShowTargets, lang), [vehicleCatalog, vehShowsKey, lang]);
+  const vehShowTargets = vehRows.flatMap(row => {
+    const cycle = row.factory?.cycle;
+    if (row.input.queue && !cycle) return [];
+    return factoryModelsOf(row.input).map(m => ({ model: m.model, period: row.input.period, cycle }));
+  });
+  const vehShowsKey = JSON.stringify(vehShowTargets.map(({ model, period }) => [model, period]));
+  const vehShows = useMemo(() => vehicleShows(vehicleCatalog, vehShowTargets, lang)
+    .map((show, i) => ({ ...show, cycle: vehShowTargets[i]!.cycle })), [vehicleCatalog, vehShowsKey, lang, cycles]);
   const vm0 = useMemo(
     () => (shown && data ? toViewModel(shown, data, lang, { overrides: activeOverrides, flow, modes, stats, ...(baseline ? { baseline } : {}), pending: { recipe: pending, name: (id) => storedBuildingName(mods, id, lang) }, vehicles: vehShows, dlcs: settings.dlcs }) : null),
     [shown, baseline, data, lang, activeOverrides, flow, modes, stats, pending, mods, vehShows],
@@ -885,7 +918,9 @@ export function App({ saved }: { saved: Saved }) {
   }
 
   let main;
-  if (section === "settings") {
+  if (section === "help") {
+    main = <Help t={t} hash={hash} />;
+  } else if (section === "settings") {
     main = (
       <main class="settings-layout">
         {notReady ?? (
@@ -964,6 +999,7 @@ export function App({ saved }: { saved: Saved }) {
             <div class="stock-actions">
               <button type="button" class="btn btn-sm" onClick={() => { setStockStatus(null); setStock(undefined); }}>{t.stockLocal}</button>
               {canFreeze && <button type="button" class="btn btn-sm" onClick={refreshStock}>{t.stockRefresh}</button>}
+              <HelpLink t={t} topic="stats" />
             </div>
             <div role="status" aria-live="polite">{stockStatus?.text}</div>
           </section>
@@ -1021,7 +1057,6 @@ export function App({ saved }: { saved: Saved }) {
             ) : null,
           }}
         </Tabs>
-        <HowItWorks t={t} />
       </>
     ));
     const layoutClass = rail ? `layout layout-rail${overlay ? " panel-open" : ""}` : "layout";
@@ -1062,6 +1097,8 @@ export function App({ saved }: { saved: Saved }) {
               onAmount: onVehAmount,
               onPeriod: onVehPeriod,
               onModel: onVehModel,
+              onFactoryMode,
+              onFactoryMove,
               onFactoryAdd,
               onFactoryReplace,
               onFactoryRemove,

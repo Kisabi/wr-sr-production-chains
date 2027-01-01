@@ -251,8 +251,8 @@ describe("targets.v2: поле vehicles", () => {
     expect(same.unknown).toEqual([]);
   });
 
-  it("новая цель-техника — 1 шт в месяц", () => {
-    expect(defaultVehicleTarget("x")).toEqual({ model: "x", amount: "1", period: "month" });
+  it("новая цель-техника — один завод с одной машиной в очереди", () => {
+    expect(defaultVehicleTarget("x")).toEqual({ model: "x", amount: "1", period: "buildings", queue: [{ model: "x", count: 1 }] });
   });
 });
 

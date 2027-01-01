@@ -97,6 +97,19 @@ describe("пункты окна", () => {
     expect(catLabel(ru, "ru", undefined, "bus")).toBe("bus");
   });
 
+  it("валюта покупки фильтрует вкладки и виды вместе с годом и поиском", () => {
+    for (const currency of ["rub", "usd"] as const) {
+      const subset = itemsRu.filter(it => model(it.id).currency === currency);
+      expect(subset.length).toBeGreaterThan(0);
+      for (const options of [{}, { year: 1960 }, { query: "ЗиЛ-130" }, { tab: "air" as const }]) {
+        expect(filterPicker(itemsRu, f({ ...options, currency }))).toEqual(filterPicker(subset, f(options)));
+      }
+    }
+    const unknown = [{ ...itemsRu[0]!, tab: "vehicle" as const, currency: undefined }];
+    expect(filterPicker(unknown, f()).list).toHaveLength(1);
+    for (const currency of ["rub", "usd"] as const) expect(filterPicker(unknown, f({ currency })).list).toHaveLength(0);
+  });
+
   it("вкладки с числами: Дорожная 871, Ж/д 217, Авиация 35, Суда 27; у каждой модели есть вкладка", () => {
     expect(filterPicker(itemsRu, f()).tabCounts).toEqual({ vehicle: 871, rail: 217, air: 35, dock: 27 });
     expect(itemsRu).toHaveLength(catalog.vehicles.length);

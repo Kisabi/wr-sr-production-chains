@@ -19,12 +19,15 @@ export {
   usableDemands,
   withLineFlows,
   MAX_FACTORY_MODELS,
+  MAX_FACTORY_QUEUE,
+  factoryCycle,
   normalizeShares,
   setShare,
   displayShares,
   factoryLineKind,
   factoryTargets,
 } from "./vehicleTarget";
+export type { FactoryBatch, FactoryCycle, FactoryCycleInput, FactoryCycleResult } from "./vehicleTarget";
 export type { FactoryInput, FactoryModelInput, VehicleCatalog, VehicleCatalogModel, VehicleDemand, VehiclePeriod, VehicleTargetError, VehicleTargetMode, VehicleTargetInput } from "./vehicleTarget";
 export {
   addWaste,

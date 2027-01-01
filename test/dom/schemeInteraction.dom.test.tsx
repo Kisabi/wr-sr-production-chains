@@ -54,6 +54,8 @@ for (const lang of ["ru", "en"] as const) {
     expect(document.querySelector(".hcard")?.textContent).toContain(data.resources.wood!.names[lang]);
     await key(link, "Escape");
     expect(document.querySelector(".hcard")).toBeNull();
+    expect(plant.getAttribute("aria-pressed")).toBe("true");
+    await key(link, "Escape");
     expect(plant.getAttribute("aria-pressed")).toBe("false");
     expect(expand.getAttribute("aria-expanded")).toBe("true");
     await key(link, "Escape");

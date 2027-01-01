@@ -117,7 +117,8 @@ describe("список производителя в «Настройках»", 
     const rows = await open(s, "chemicals");
     const muted = rows.filter((r) => r.classList.contains("sel-muted"));
     expect(muted.length).toBe(1);
-    expect(muted[0]!.title).toBe("dlc3:chemical_plant");
+    expect(muted[0]!.title).toBe("");
+    expect(muted[0]!.getAttribute("aria-description")).toBe("dlc3:chemical_plant");
     expect(muted[0]!.textContent).toContain("Нужен DLC Early Start");
     expect(muted[0]!.getAttribute("aria-selected")).toBe("true");
     // Кнопка списка тоже показывает метку.

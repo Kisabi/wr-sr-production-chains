@@ -88,6 +88,7 @@ export function VehiclePicker(p: VehiclePickerProps) {
   const [cat, setCat] = useState(CAT_ALL);
   const [excludeMods, setExcludeMods] = useState(false);
   const [onlyYear, setOnlyYear] = useState(false);
+  const [currency, setCurrency] = useState<PickerItem["currency"]>();
   const [ordinarySort, setSortState] = useState<{ field: PickerSort; dir: SortDir }>(p.sort ?? { field: DEFAULT_SORT, dir: DEFAULT_SORT_DIR });
   const [skillSort, setSkillSort] = useState<{ field: PickerSort; dir: SortDir } | null>(null);
   const sortState = skillSort ?? ordinarySort;
@@ -106,8 +107,8 @@ export function VehiclePicker(p: VehiclePickerProps) {
 
   const catName = (id: string) => (id === CAT_ALL ? t.vehKindAll : (p.catName?.(id) ?? id));
   const view = useMemo(
-    () => filterPicker(excludeMods ? (items ?? []).filter((item) => !workshopItemId(item.id)) : items ?? [], { tab, cat, query, year: onlyYear ? p.year : null, sort, dir: sortState.dir, lang, catName, dlcs: p.dlcs }),
-    [items, tab, cat, query, excludeMods, onlyYear, p.year, sort, sortState.dir, lang, p.dlcs],
+    () => filterPicker(excludeMods ? (items ?? []).filter((item) => !workshopItemId(item.id)) : items ?? [], { tab, cat, query, currency, year: onlyYear ? p.year : null, sort, dir: sortState.dir, lang, catName, dlcs: p.dlcs }),
+    [items, tab, cat, query, currency, excludeMods, onlyYear, p.year, sort, sortState.dir, lang, p.dlcs],
   );
   const list = view.list;
   const activeIndex = active === null ? -1 : list.findIndex((i) => i.id === active);
@@ -264,6 +265,22 @@ export function VehiclePicker(p: VehiclePickerProps) {
   }, [items, tab, cat, p.dlcs]);
   for (const [field, name] of skills) sortName[field] = fill(t.vehSortSkill, { name });
   const fields = [...SORT_FIELDS, ...skills.keys()];
+  const sortButtons = (keys: readonly PickerSort[], label: string) => (
+    <span class="vp-quick" role="group" aria-label={label}>
+      {keys.map(f => {
+        const next = quickSort(f, sortState);
+        const dir = sort === f ? sortState.dir : next.dir;
+        return (
+          <button key={f} type="button" class="vp-quick-btn" aria-pressed={sort === f}
+            aria-label={sortName[f] + ", " + (dir === "asc" ? t.vehSortAsc : t.vehSortDesc)}
+            onClick={() => setSort(next)}>
+            {skills.get(f) ?? sortName[f]}
+            <span class="vp-quick-arrow" aria-hidden="true">{dir === "asc" ? "↑" : "↓"}</span>
+          </button>
+        );
+      })}
+    </span>
+  );
   const lockMessage = p.lockKind ? fill(t.vehTabLocked, { kind: p.lineName || tabLabel(t, p.lockKind) }) : "";
   const sortOptions = fields.map((f) => ({ id: f, name: sortName[f] }));
   const replace = p.current !== undefined;
@@ -313,27 +330,27 @@ export function VehiclePicker(p: VehiclePickerProps) {
             />
           </span>
         </div>
-        <div class="vp-tabs" role="tablist" aria-label={t.vehTabsLabel}>
-          {PICKER_TABS.map((k) => (
-            <HintButton
-              key={k}
-              hint={k !== p.lockKind ? lockMessage : ""}
-              id={`${uid}-tab-${k}`}
-              type="button"
-              role="tab"
-              class={view.tabCounts[k] === 0 ? "vp-tab vp-tab-empty" : "vp-tab"}
-              aria-selected={k === tab}
-              aria-controls={listId}
-              tabIndex={k === tab ? 0 : -1}
-              {...(p.lockKind && k !== p.lockKind ? { "aria-disabled": "true" as const, "aria-label": tabLabel(t, k) + ". " + lockMessage } : {})}
-              onClick={() => k !== tab && setTab(k)}
-              onKeyDown={onTabKey}
-            >
-              {tabLabel(t, k)} <span class="vp-tab-count">{view.tabCounts[k]}</span>
-            </HintButton>
-          ))}
-        </div>
-        <div class="vp-filters">
+        <div class="vp-categories">
+          <div class="vp-tabs" role="tablist" aria-label={t.vehTabsLabel}>
+            {PICKER_TABS.map((k) => (
+              <HintButton
+                key={k}
+                hint={k !== p.lockKind ? lockMessage : ""}
+                id={`${uid}-tab-${k}`}
+                type="button"
+                role="tab"
+                class={view.tabCounts[k] === 0 ? "vp-tab vp-tab-empty" : "vp-tab"}
+                aria-selected={k === tab}
+                aria-controls={listId}
+                tabIndex={k === tab ? 0 : -1}
+                {...(p.lockKind && k !== p.lockKind ? { "aria-disabled": "true" as const, "aria-label": tabLabel(t, k) + ". " + lockMessage } : {})}
+                onClick={() => k !== tab && setTab(k)}
+                onKeyDown={onTabKey}
+              >
+                {tabLabel(t, k)} <span class="vp-tab-count">{view.tabCounts[k]}</span>
+              </HintButton>
+            ))}
+          </div>
           <span class="vp-kind">
             <span class="vp-filter-label" aria-hidden="true">{t.vehKind}:</span>
             <KindGrid
@@ -347,41 +364,45 @@ export function VehiclePicker(p: VehiclePickerProps) {
               }}
             />
           </span>
+        </div>
+        <div class="vp-filters">
           <span class="vp-sort">
             <span class="vp-filter-label" aria-hidden="true">{t.vehSort}:</span>
-            <Select options={sortOptions} value={sort} label={`${t.vehSort}: ${sortName[sort]}`} class="vp-sort-sel" noIcons onPick={(f) => setSort({ field: f as PickerSort, dir: f.startsWith("skill:") ? "desc" : sortState.dir })}>
-              {/* Все подписи в одной ячейке сетки, видна выбранная: кнопка всегда по самой длинной подписи языка. */}
-              <span class="vp-sort-face">
-                {fields.map((f) => (
-                  <span key={f} class={f === sort ? "" : "vp-sort-ghost"} aria-hidden={f === sort ? undefined : "true"}>{sortName[f]}</span>
-                ))}
-              </span>
+            <Select options={sortOptions} value={sort} label={t.vehSort + ": " + sortName[sort]}
+              class="vp-sort-sel" noIcons onPick={field => setSort({ field: field as PickerSort, dir: field.startsWith("skill:") ? "desc" : sortState.dir })}>
+              <span class="vp-sort-face">{sortName[sort]}</span>
             </Select>
-            <button
-              type="button"
-              class="vp-sort-dir"
-              aria-label={`${t.vehSort}: ${sortState.dir === "asc" ? t.vehSortAsc : t.vehSortDesc}`}
+            <button type="button" class="vp-sort-dir"
+              aria-label={t.vehSort + ": " + (sortState.dir === "asc" ? t.vehSortAsc : t.vehSortDesc)}
               title={sortState.dir === "asc" ? t.vehSortAsc : t.vehSortDesc}
-              onClick={() => setSort({ field: sort, dir: sortState.dir === "asc" ? "desc" : "asc" })}
-            >
+              onClick={() => setSort({ field: sort, dir: sortState.dir === "asc" ? "desc" : "asc" })}>
               <span aria-hidden="true">{sortState.dir === "asc" ? "↑" : "↓"}</span>
             </button>
-          {/* Быстрый доступ, как кнопки сортировки в игре («Nazwa», «Pojemność całkowita», «Prędkość»): повторный щелчок меняет направление. */}
-          <span class="vp-quick" role="group" aria-label={t.vehSort}>
-            {[...QUICK_SORTS, ...skills.keys()].map((f) => (
-              <button
-                key={f}
-                type="button"
-                class="vp-quick-btn"
-                aria-pressed={sort === f}
-                onClick={() => setSort(quickSort(f, sortState))}
-              >
-                {skills.get(f) ?? sortName[f]}
-                <span class="vp-quick-arrow" aria-hidden="true">{(sort === f ? sortState.dir : quickSort(f, sortState).dir) === "asc" ? "↑" : "↓"}</span>
-              </button>
-            ))}
           </span>
+          <span class="vp-currency" role="radiogroup" aria-label={t.vehCurrencyFilter}>
+            <span class="vp-filter-label" aria-hidden="true">{t.vehCardCurrency}:</span>
+            <span class="seg">
+              {([undefined, "rub", "usd"] as const).map(value => {
+                const label = value === "rub" ? t.vehCurrencyRub : value === "usd" ? t.vehCurrencyUsd : t.vehKindAll;
+                return (
+                  <label key={value ?? "all"} class="seg-item" title={label}>
+                    <input type="radio" name={uid + "-currency"} value={value ?? "all"} aria-label={label}
+                      checked={currency === value} onChange={() => { setCurrency(value); setActive(null); }} />
+                    <span>{value === "rub" ? "₽" : value === "usd" ? "$" : label}</span>
+                  </label>
+                );
+              })}
+            </span>
           </span>
+        </div>
+        <div class="vp-shortcuts">
+          {sortButtons(QUICK_SORTS, t.vehSort)}
+          {skills.size > 0 && (
+            <div class="vp-skills">
+              <span class="vp-filter-label">{t.vehSkillsLabel}:</span>
+              {sortButtons([...skills.keys()], t.vehSkillsLabel)}
+            </div>
+          )}
         </div>
         <div class={activeItem ? "vp-body vp-has-card" : "vp-body"}>
           <div class="vp-list-wrap" role="tabpanel" aria-labelledby={`${uid}-tab-${tab}`}>
@@ -428,7 +449,11 @@ export function VehiclePicker(p: VehiclePickerProps) {
                     </li>
                   ))}
                   {range.bottom > 0 && <li class="vp-spacer" role="presentation" style={{ height: `${range.bottom}px` }} />}
-                  {list.length === 0 && <li class="sel-empty" role="presentation">{t.vehNothing}</li>}
+                  {list.length === 0 && (
+                    <li class="sel-empty" role="presentation">
+                      {cat !== CAT_ALL || currency || (onlyYear && p.year !== null) || excludeMods ? t.vehFilteredEmpty : t.vehNothing}
+                    </li>
+                  )}
                 </ul>
               </>
             )}

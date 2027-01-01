@@ -90,7 +90,7 @@ export function statsView(data: GameData, stored: StoredStats, exportFree: boole
   return {
     title: fill(t.statsAsOf, { date: statsDateText(s.last, lang), file: stored.fileName }),
     period: fill(t.statsPeriod, { days: s.days, records: s.records }),
-    ...(s.short ? { shortWarning: fill(t.statsShort, { days: s.days }) } : {}),
+    ...(s.short ? { shortWarning: s.days === 1 ? t.statsShortOne : fill(t.statsShort, { days: s.days }) } : {}),
     rows,
     report,
   };

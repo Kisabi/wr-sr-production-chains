@@ -193,9 +193,9 @@ describe("S-128 — машины работают независимо от шт
     expect(row.waste!.production).toBeCloseTo(made * data.wasteModel!.rateMine, 10);
     expect(r.surplus.find(x => x.resource === "rawgravel")?.perDay ?? 0).toBeCloseTo(made - need);
     const m = sankeyModel(r, data, { showWater: true });
-    expect(m.links.find(x => x.target === "sur:rawgravel")?.perDay ?? 0).toBeCloseTo(made - need);
+    expect(m.links.some(x => x.target === "sur:rawgravel")).toBe(false);
     const hidden = withoutSurplus(m);
-    expect(hidden.links.find(x => x.target === "tgt:rawgravel")?.perDay).toBeCloseTo(need);
+    expect(hidden.links.find(x => x.target === "tgt:rawgravel")?.perDay).toBeCloseTo(made);
     expect(hidden.links.some(x => x.target === "sur:rawgravel")).toBe(false);
   });
   it("машины, свободные слоты и разные группы не смешиваются", () => {

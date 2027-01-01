@@ -45,11 +45,11 @@ export function pendingChoices(data: Pick<GameData, "buildings">, recipe: Record
 export function requiredMods(state: {
   recipe: Record<string, string>;
   deposits: Record<string, unknown>;
-  vehicleTargets?: readonly { model: string; models?: readonly { model: string }[] }[];
+  vehicleTargets?: readonly { model: string; models?: readonly { model: string }[]; queue?: readonly { model: string }[] }[];
 }): string[] {
   const ids = [...Object.values(state.recipe), ...Object.keys(state.deposits)];
   for (const target of state.vehicleTargets ?? []) {
-    ids.push(target.model, ...(target.models ?? []).map((m) => m.model));
+    ids.push(target.model, ...(target.queue ?? target.models ?? []).map((m) => m.model));
   }
   for (const deposit of Object.values(state.deposits)) {
     if (typeof deposit !== "object" || deposit === null) continue;

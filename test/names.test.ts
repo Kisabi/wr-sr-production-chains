@@ -62,7 +62,7 @@ describe("buildingLabels: правила названий зданий", () => {
     expect(ru["vanilla:gravelmine"]!.name).toBe("Гравийный карьер · 40 раб.");
     expect(ru["vanilla:gravel_mine_big"]!.name).toBe("Гравийный карьер · 100 раб.");
     expect(ru["dlc3:distillery_small"]!.name).toBe("Ликёрка · 35 раб.");
-    expect(buildingLabels(data, "en")["vanilla:gravelmine"]!.name).toBe("Гравийный карьер EN · 40 workers");
+    expect(buildingLabels(data, "en")["vanilla:gravelmine"]!.name).toBe("Гравийный карьер EN · Workers: 40");
     // short — без различителя (таблица, где рабочие в своей колонке).
     expect(ru["vanilla:gravelmine"]!.short).toBe("Гравийный карьер");
   });

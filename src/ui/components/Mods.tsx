@@ -1,6 +1,7 @@
 // Настройки → «Моды»: список модов сверху, «Добавить моды» раскрывает зону загрузки (перетаскивание или выбор папки), отчёт загрузки.
 // Переключатели «… в автовыборе» — в разделе «Производители» (2.2c, итерация 6).
-import { useId, useRef, useState } from "preact/hooks";
+import { useId, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { SettingSwitch } from "./SettingSwitch";
 import { fill, type Dict } from "../../i18n";
 import { markDirectoryPicker, takePickedFiles, type AnyEntry } from "../mods/files";
 import type { ModView, ReportView } from "../mods/view";
@@ -36,9 +37,17 @@ function Collapsed({ title, items }: { title?: string; items: string[] }) {
   );
 }
 
-/** Один мод; initialConfirm — открыть сразу с «Удалить? Да / Нет» (тесты разметки без DOM). */
+/** initialConfirm открывает подтверждение удаления в тестах разметки. */
 export function ModItem({ t, m, onToggle, onRemove, initialConfirm = false }: { t: Dict; m: ModView; onToggle: ModsProps["onToggle"]; onRemove: ModsProps["onRemove"]; initialConfirm?: boolean }) {
   const [confirm, setConfirm] = useState(initialConfirm);
+  const remove = useRef<HTMLButtonElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const wasConfirming = useRef(false);
+  useLayoutEffect(() => {
+    if (confirm) cancel.current?.focus();
+    else if (wasConfirming.current) remove.current?.focus();
+    wasConfirming.current = confirm;
+  }, [confirm]);
   return (
     <li class={m.enabled ? "mod" : "mod mod-off"}>
       <div class="mod-head">
@@ -47,19 +56,25 @@ export function ModItem({ t, m, onToggle, onRemove, initialConfirm = false }: { 
           <strong>{m.name}</strong>
           <span class="muted num">{m.itemId}</span>
         </span>
-        <label class="switch">
-          <input type="checkbox" role="switch" checked={m.enabled} onChange={(e) => onToggle(m.itemId, (e.currentTarget as HTMLInputElement).checked)} />
-          <span class="switch-track" aria-hidden="true" />
-          <span>{t.modsEnabled}</span>
-        </label>
+        <SettingSwitch label={t.modsEnabled} ariaLabel={`${t.modsEnabled}: ${m.name}`} checked={m.enabled} onChange={(on) => onToggle(m.itemId, on)} />
         {confirm ? (
-          <span class="mod-confirm" role="group" aria-label={`${t.modsRemoveConfirm} ${m.name}`}>
+          <span class="mod-confirm" role="group" aria-label={`${t.modsRemoveConfirm} ${m.name}`}
+            onKeyDown={(e) => {
+              if (e.key !== "Escape") return;
+              e.preventDefault();
+              e.stopPropagation();
+              setConfirm(false);
+            }}>
             <span>{t.modsRemoveConfirm}</span>
-            <button type="button" class="btn btn-danger" onClick={() => onRemove(m.itemId)}>{t.modsYes}</button>
-            <button type="button" class="btn" onClick={() => setConfirm(false)}>{t.modsNo}</button>
+            <button type="button" class="btn btn-danger" onClick={(e) => {
+              // После удаления строка исчезнет, в том числе у последнего мода.
+              e.currentTarget.closest("section")?.focus({ preventScroll: true });
+              onRemove(m.itemId);
+            }}>{t.modsYes}</button>
+            <button ref={cancel} type="button" class="btn" onClick={() => setConfirm(false)}>{t.modsNo}</button>
           </span>
         ) : (
-          <button type="button" class="btn" onClick={() => setConfirm(true)}>{t.modsRemove}</button>
+          <button ref={remove} type="button" class="btn" aria-label={`${t.modsRemove} ${m.name}`} onClick={() => setConfirm(true)}>{t.modsRemove}</button>
         )}
       </div>
       {m.buildings.length > 0 && (

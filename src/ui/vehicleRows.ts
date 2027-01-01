@@ -1,15 +1,16 @@
 // Строки целей-техника в панели (этап «Техника», шаг 4, этап 3; план 2.2.0, п. 4.1): название и иконка модели, пометка
 // «Расход не известен», подсказка «≈ N шт/сут · <линия>: K линий, загрузка X %», предупреждения. Чистые функции, без DOM.
-import { displayShares, factoryTargets, MAX_FACTORY_MODELS, lineResourceId, type ChainResult, type LineKind, type VehicleCatalog, type VehicleTargetError } from "../core";
+import { MAX_FACTORY_QUEUE, type FactoryCycleResult, type GameData, DAYS_PER_YEAR, DAYS_PER_MONTH, displayShares, factoryTargets, MAX_FACTORY_MODELS, lineResourceId, type ChainResult, type LineKind, type VehicleCatalog, type VehicleTargetError } from "../core";
 import { fill, type Dict, type Lang } from "../i18n";
-import { formatLines, formatPace, formatPercent, formatUnitsPerDay } from "./format";
-import { pickName, type BuildingLabel, type Dlc } from "./names";
+import { vehicleRateText, smallMass, formatVehicleDailyRate, formatVehicleAmount, formatTons, formatLines, formatPace, formatNonzeroPercent, formatPercent, formatUnitsPerDay } from "./format";
+import { resourceName, pickName, type BuildingLabel, type Dlc } from "./names";
 import { factoryModelsOf, vehicleAmount, vehiclePerDay, type VehicleTargetInput } from "./targets";
 import type { TargetProducerView } from "./viewModel";
 import type { VehicleModel, VehiclesFile } from "./vehiclesData";
 
 /** Строка цели-техники, готовая к показу. */
 export interface VehicleRowView {
+  pendingMod?: boolean;
   key: number;
   input: VehicleTargetInput;
   /** Название модели; каталог ещё не загружен (или не загрузился) — id. */
@@ -44,7 +45,14 @@ export interface FactorySlotView {
 }
 
 /** Завод в строке: ряд (1–5 слотов), вид линии, здание линии (выбор как «Строится на»). */
+export interface CycleView {
+  title: string;
+  models: { model: string; icon?: string; name: string; count: number; day: string; month: string; year: string }[];
+  materials: { name: string; icon?: string; cycle: string; day: string }[];
+}
+
 export interface FactoryView {
+  cycle?: CycleView;
   slots: FactorySlotView[];
   /** Ряд заполнен: слота «+» нет. */
   full: boolean;
@@ -83,6 +91,8 @@ export function yearsText(t: Dict, years: VehicleModel["years"]): string {
  * выбор здания (как «Строится на») и признак «выбор переопределён». Собирает App — здесь только показ.
  */
 export interface FactoryCtx {
+  cycle?: FactoryCycleResult | undefined;
+  data?: GameData | null;
   workers: number;
   lineName: string;
   kind: LineKind | null;
@@ -107,13 +117,13 @@ export function vehicleHint(
   if (input.period === "buildings") return { hint: "", shared: false };
   const perDay = vehiclePerDay(input);
   if (perDay === null) return { hint: "", shared: false };
-  const pd = formatUnitsPerDay(perDay, lang);
+  const pd = vehicleRateText(formatUnitsPerDay(perDay, lang), "day", lang);
   const row = result?.vehicles?.find((v) => v.model === input.model);
   const node = row ? result?.nodes[lineResourceId(row.line)] : undefined;
   if (!row || !row.producerId || !node || node.built <= 0) return { hint: fill(t.vehRowPerDay, { perDay: pd }), shared: false };
   const line = labels?.[row.producerId]?.short ?? row.producerId;
   const shared = (result?.vehicles ?? []).filter((v) => v.line === row.line).length > 1;
-  return { hint: fill(t.vehRowHint, { perDay: pd, line, lines: formatLines(node.built, lang), load: formatPercent(node.load, lang) }), shared };
+  return { hint: fill(t.vehRowHint, { perDay: pd, line, lines: formatLines(node.built, lang), load: formatNonzeroPercent(node.load, lang) }), shared };
 }
 
 /**
@@ -148,6 +158,7 @@ export function vehicleRows(
       ...(shared ? { hintShared: t.vehRowHintShared } : {}),
       invalid: vehicleAmount(v) === null,
       ...(notComputed ? { notComputed } : {}),
+      ...(pendingModels.has(v.model) ? { pendingMod: true } : {}),
     };
   });
 }
@@ -159,7 +170,8 @@ export function vehicleRows(
  */
 function factoryRow(v: VehicleTargetInput & { key: number }, catalog: VehiclesFile | null, errors: readonly VehicleTargetError[], t: Dict, lang: Lang, ctx: FactoryCtx | undefined, pendingModels: ReadonlySet<string>): VehicleRowView {
   const models = factoryModelsOf(v);
-  const shares = displayShares(models.map((m) => m.weight));
+  const cycle = ctx?.cycle?.ok ? ctx.cycle.cycle : undefined;
+  const shares = displayShares(cycle ? cycle.batches.map(b => b.workDays) : models.map((m) => m.weight));
   const failed = (id: string) => errors.find((e) => e.model === id && e.reason === "notComputed");
   const slots: FactorySlotView[] = models.map((m, i) => {
     const info = findModel(catalog, m.model);
@@ -177,23 +189,48 @@ function factoryRow(v: VehicleTargetInput & { key: number }, catalog: VehiclesFi
   });
   const first = slots[0]!;
   const bad = slots.filter((s) => s.notComputed);
-  const notComputed = bad.length === 0 ? undefined : slots.length === 1 ? bad[0]!.notComputed : bad.map((s) => `${s.name} — ${s.notComputed}`).join("; ");
+  const unavailable = [...new Set(slots.filter(s => pendingModels.has(s.model) || (catalog && !findModel(catalog, s.model))).map(s => s.name))];
+  const notComputed = v.queue && unavailable.length ? fill(t.vehInactive, { names: unavailable.join(", ") })
+    : v.queue && ctx?.cycle && !ctx.cycle.ok ? t.vehIncompatible
+    : bad.length === 0 ? undefined : slots.length === 1 ? bad[0]!.notComputed : bad.map((s) => `${s.name} — ${s.notComputed}`).join("; ");
   const n = vehicleAmount(v);
   let hint = "";
   let hintShared: string | undefined;
-  if (n !== null && ctx && ctx.workers > 0 && catalog && !(bad.length === slots.length)) {
+  let cycleView: CycleView | undefined;
+  if (v.queue && cycle?.days && ctx && n && !notComputed) {
+    const days = cycle.days;
+    const count = v.queue.reduce((sum, b) => sum + b.count, 0);
+    hint = fill(t.vehCycle, { count, days: formatVehicleAmount(days, lang) });
+    cycleView = {
+      title: hint,
+      models: cycle.demands.map(d => {
+        const s = slots.find(s => s.model === d.model)!;
+        return { model: d.model, name: s.name, ...(s.icon ? { icon: s.icon } : {}),
+          count: cycle.batches.reduce((sum, b) => sum + (b.model === d.model ? b.count : 0), 0),
+          day: formatVehicleDailyRate(d.unitsPerDay, lang), month: formatVehicleAmount(d.unitsPerDay * DAYS_PER_MONTH, lang),
+          year: formatVehicleAmount(d.unitsPerDay * DAYS_PER_YEAR, lang) };
+      }),
+      materials: Object.entries(cycle.resources).filter(([, tons]) => tons > 0).sort((a,b) => b[1] - a[1]).map(([id, tons]) => {
+        const icon = ctx.data?.resources[id]?.icon;
+        const mass = (value: number) => smallMass(value, lang, false) ?? formatTons(value, lang) + " " + t.unitT;
+        return { name: ctx.data ? resourceName(ctx.data, id, lang) : id, ...(icon ? { icon } : {}),
+          cycle: mass(tons), day: mass(tons * n / days) };
+      }),
+    };
+  } else if (!v.queue && n !== null && ctx && ctx.workers > 0 && catalog && !(bad.length === slots.length)) {
     const perDay = factoryTargets(catalog as VehicleCatalog, { lines: n, workers: ctx.workers, models });
     const load = slots.reduce((a, s, i) => a + ((perDay[i]?.unitsPerDay ?? 0) > 0 ? s.share / 100 : 0), 0);
     if (slots.length === 1) {
       hint = fill(t.vehRowHintBuildings, { amount: formatPace(perDay[0]?.unitsPerDay ?? 0, lang), line: ctx.lineName, lines: formatLines(n, lang) });
     } else {
-      hint = fill(t.vehRowHintFactory, { line: ctx.lineName, lines: formatLines(n, lang), load: formatPercent(load, lang) });
+      hint = fill(t.vehRowHintFactory, { line: ctx.lineName, lines: formatLines(n, lang), load: formatNonzeroPercent(load, lang) });
       hintShared = slots.map((s, i) => fill(t.vehFactoryTipRow, { model: s.name, amount: formatPace(perDay[i]?.unitsPerDay ?? 0, lang), share: formatPercent(s.share / 100, lang) })).join("\n");
     }
   }
   const factory: FactoryView = {
     slots,
-    full: slots.length >= MAX_FACTORY_MODELS,
+    ...(cycleView ? { cycle: cycleView } : {}),
+    full: slots.length >= (v.queue ? MAX_FACTORY_QUEUE : MAX_FACTORY_MODELS),
     kind: ctx?.kind ?? null,
     lineResource: ctx?.lineResource ?? null,
     ...(ctx?.producer ? { producer: ctx.producer } : {}),
@@ -201,7 +238,7 @@ function factoryRow(v: VehicleTargetInput & { key: number }, catalog: VehiclesFi
   };
   return {
     key: v.key,
-    input: { model: first.model, amount: v.amount, period: v.period, models: models.map((m) => ({ ...m })) },
+    input: { model: first.model, amount: v.amount, period: v.period, ...(v.queue ? { queue: v.queue } : { models: models.map((m) => ({ ...m })) }) },
     name: first.name,
     ...(first.icon ? { icon: first.icon } : {}),
     ...(first.dlc ? { dlc: first.dlc } : {}),
@@ -209,6 +246,7 @@ function factoryRow(v: VehicleTargetInput & { key: number }, catalog: VehiclesFi
     ...(hintShared ? { hintShared } : {}),
     invalid: n === null,
     ...(notComputed ? { notComputed } : {}),
+    ...(models.some(m => pendingModels.has(m.model)) ? { pendingMod: true } : {}),
     factory,
   };
 }

@@ -121,14 +121,14 @@ describe("панель «Мусор»: составы по контейнера�
     expect(html).toContain(`>${ru.wasteColTotal}</th>`);
   });
 
-  it("оговорок модели в подписях нет — только в «Как считается»", () => {
+  it("оговорок модели в подписях нет — только в справке", () => {
     const html = render(<WasteTab t={ru} w={w} />);
     expect(html).not.toMatch(/оценк|модел/i);
     expect(ru.howWaste).toMatch(/оценк/);
     expect(dicts.en.howWaste).toMatch(/estimate/);
   });
 
-  it("«Как считается»: карточки и баки, максимум, мусор работников, хранение скота отдельно, моды — оценка (en и ru)", () => {
+  it("«Справка»: карточки и баки, максимум, мусор работников, хранение скота отдельно, моды — оценка (en и ru)", () => {
     for (const re of [/карточк/, /баков/, /максимум при полном выпуске/, /работников показан максимум отходов/, /Хранение скота/, /при полном складе/, /моделей? модов|модов — оценка/i]) expect(ru.howWaste).toMatch(re);
     for (const t of [ru, dicts.en]) expect(t.howWaste).toContain(t.wastePrimaryBio);
     expect(ru.howWaste).toMatch(/биоотходы работников уходят в отдельный контейнер/);

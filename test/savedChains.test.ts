@@ -131,16 +131,31 @@ describe("requiredMods", () => {
   });
 });
 
+it("очереди требуют формат 5 только в затронутых снимках и пакетах", () => {
+  const F125 = "vanilla:personal_f125", T813 = "vanilla:open_t813_6x6tp";
+  const queue = [F125, T813, F125].map((model, i) => ({ model, count: i + 1 }));
+  const withQueue = makeSnapshot(state({ vehicleTargets: [{ model: F125, amount: "1", period: "buildings", queue }] }), "Очередь", ctx());
+  const usual = makeSnapshot(state(), "Без очереди", ctx());
+  expect(withQueue.version).toBe(5);
+  expect(usual.version).toBe(4);
+  const text = exportBundleText([usual, withQueue]);
+  expect(JSON.parse(text).version).toBe(5);
+  expect(JSON.parse(exportBundleText([usual])).version).toBe(4);
+  const parsed = parseImportText(text, data, ctx());
+  expect(parsed.ok).toBe(true);
+  if (parsed.ok) expect(parsed.value[1]!.state.vehicleTargets[0]!.queue).toEqual(queue);
+});
+
 describe("разбор: отказы", () => {
-  it("version 5 — отказ с понятным текстом", () => {
-    const s = { ...(roundTrip(makeSnapshot(state(), "x", ctx())) as object), version: 5 };
+  it("version 6 — отказ с понятным текстом", () => {
+    const s = { ...(roundTrip(makeSnapshot(state(), "x", ctx())) as object), version: 6 };
     const p = parseSnapshot(s, ctx());
-    expect(p).toEqual({ ok: false, error: { kind: "version", version: 5 } });
+    expect(p).toEqual({ ok: false, error: { kind: "version", version: 6 } });
     const f = parseImportText(JSON.stringify(s), data, ctx());
     expect(f.ok).toBe(false);
-    if (!f.ok) expect(parseErrorText(f.error, "ru")).toContain("4");
-    const b = parseImportText(JSON.stringify({ format: BUNDLE_FORMAT, version: 5, chains: [] }), data, ctx());
-    expect(b).toEqual({ ok: false, error: { kind: "version", version: 5 } });
+    if (!f.ok) expect(parseErrorText(f.error, "ru")).toContain("5");
+    const b = parseImportText(JSON.stringify({ format: BUNDLE_FORMAT, version: 6, chains: [] }), data, ctx());
+    expect(b).toEqual({ ok: false, error: { kind: "version", version: 6 } });
   });
 
   it("файл не того формата — отказ с текстом; не JSON — отказ", () => {
@@ -317,9 +332,9 @@ describe("действия", () => {
 
   it("имя одной цели учитывает режим и единицы", () => {
     const steel = { resource: "steel", targetMode: "perDay" as const, perDay: "45,5" };
-    expect(defaultChainName(data, [steel], "ru")).toBe("Сталь — 45,5 т/сут.");
+    expect(defaultChainName(data, [steel], "ru")).toBe("Сталь — 45,5 т/день");
     expect(defaultChainName(data, [steel], "en")).toBe("Steel — 45.5 t/day");
-    expect(defaultChainName(data, [{ ...steel, perDay: "1.125" }], "ru")).toBe("Сталь — 1,125 т/сут.");
+    expect(defaultChainName(data, [{ ...steel, perDay: "1.125" }], "ru")).toBe("Сталь — 1,125 т/день");
     expect(defaultChainName(data, [{ ...steel, perDay: "1e90" }], "ru").length).toBeLessThanOrEqual(40);
     expect(defaultChainName(data, [{ ...steel, resource: "water" }], "ru")).toBe("Вода — 45,5 м³/сут.");
     expect(defaultChainName(data, [{ ...steel, perDay: "" }], "ru")).toBe("Сталь");

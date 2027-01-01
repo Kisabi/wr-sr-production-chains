@@ -38,7 +38,7 @@ const vehProps = (rows: VehicleRowView[], over: Partial<VehicleTargetsProps> = {
   onFactoryAdd: noop,
   onFactoryReplace: noop,
   onFactoryRemove: noop,
-  onFactoryShare: () => true,
+  onFactoryMode: noop, onFactoryMove: noop, onFactoryShare: () => true,
   onRemove: noop,
   onAdd: () => null,
   ...over,

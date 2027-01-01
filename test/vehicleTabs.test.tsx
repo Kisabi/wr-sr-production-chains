@@ -1,6 +1,6 @@
 // Вкладки результата с целями-техникой (этап «Техника», шаг 4, этап 5; план 2.2.0, п. 4.4, тесты п. 7): «Здания» (строка линии,
 // «Выпуск» — модели в шт/период, подсказка с трудоднями), «Ресурсы» без line:*, «Мусор» (строка линии с составом), «Схема»
-// (узел цели-техники на модель, баланс трудодней и толщина по массе), «Как считается», «Производители». Настоящие data.json и
+// (узел цели-техники на модель, баланс трудодней и толщина по массе), «Справка», «Производители». Настоящие data.json и
 // vehicles.json; цепочка: три модели на двух линиях + цель-ресурс.
 import { existsSync, readFileSync } from "node:fs";
 import { render } from "preact-render-to-string";
@@ -8,9 +8,10 @@ import { describe, expect, it } from "vitest";
 import { calculateChain, resolveVehicleTargets, unitsPerDay, type ChainResult, type GameData, type VehiclePeriod } from "../src/core";
 import { dicts } from "../src/i18n";
 import { buildChainInput } from "../src/ui/chainInput";
-import { BuildingsTable, HowItWorks, howGroups, WasteTab } from "../src/ui/components/Results";
+import { Help, helpTopics } from "../src/ui/components/Help";
+import { BuildingsTable, WasteTab } from "../src/ui/components/Results";
 import { Scheme } from "../src/ui/components/Scheme";
-import { buildingLabels } from "../src/ui/names";
+import { buildingLabels, dailyFlow } from "../src/ui/names";
 import { sankeyModel } from "../src/ui/sankey";
 import { layoutSankey } from "../src/ui/sankeyLayout";
 import { emptySettings, producerChoices } from "../src/ui/settings";
@@ -34,6 +35,10 @@ describe("форматы выпуска техники", () => {
     expect(amountText(unitsPerDay(30, "month"), "month", "ru")).toBe("30 шт/мес");
     expect(amountText(unitsPerDay(12, "year"), "month", "ru")).toBe("1 шт/мес");
     expect(amountText(unitsPerDay(12, "year"), "year", "en")).toBe("12 units/yr");
+    expect(amountText(unitsPerDay(1, "year"), "year", "en")).toBe("1 unit/yr");
+    expect(amountText(unitsPerDay(1.001, "month"), "month", "en")).toBe("1 unit/mo");
+    expect(amountText(unitsPerDay(2, "month"), "month", "en")).toBe("2 units/mo");
+    expect(amountText(1, "buildings", "en")).toBe("1 unit/day");
     expect(formatWorkdays(87.09, "ru")).toBe("87 трудодней");
     expect(formatWorkdays(1, "ru")).toBe("1,0 трудодня");
     expect(formatWorkdays(21, "ru")).toBe("21 трудодень");
@@ -67,6 +72,56 @@ describe.skipIf(!existsSync(VEH) || !existsSync(DATA))("вкладки резу�
   const lineRow = (id: string) => vm.buildings.find((b) => b.id === id)!;
 
   describe("«Здания»", () => {
+    it.each(["month", "year"] as const)("ЗиУ-10 · 1 шт. за %s — загрузка линии и доля модели", period => {
+      const { result, shows } = run([{ model: "vanilla:bust_ziu10", amount: 1, period }], { targets: [] });
+      const vehicle = result.vehicles![0]!;
+      for (const lang of ["ru", "en"] as const) {
+        const output = toViewModel(result, data, lang, { vehicles: shows }).buildings.find(b => b.id === vehicle.producerId)!.output!;
+        expect(output.vehiclesHead).toContain(formatVehicleAmount(vehicle.workDaysPerDay, lang));
+        expect(output.vehiclesHead).toContain(output.load);
+        expect(output.vehiclesTable![0]!.share).toBe(lang === "ru" ? "100 %" : "100%");
+      }
+    });
+
+    it.each(["ru", "en"] as const)("материалы каждой линии совпадают с её входами и потоками схемы · %s", (lang) => {
+      for (const rows of [ROWS, [{ model: F125, amount: 1, period: "year" as const }], [{ model: F125, amount: 360, period: "month" as const }]]) {
+        const { result, shows } = run(rows);
+        const links = sankeyModel(result, data, { showWater: true }).links;
+        const buildings = toViewModel(result, data, lang, { vehicles: shows }).buildings;
+        const lines = buildings.filter(b => b.output?.vehicles);
+        expect(lines).toHaveLength(rows === ROWS ? 2 : 1);
+        for (const b of lines) {
+          const models = result.vehicles!.filter(v => v.producerId === b.id);
+          const inputs = result.nodes[`line:${models[0]!.line}`]!.inputs;
+          const needs = b.output!.lineNeeds!;
+          expect(needs.map(f => f.resource).sort()).toEqual(inputs.filter(i => i.perDay > 0).map(i => i.resource).sort());
+          for (const f of needs) {
+            const total = sum(models.map(v => v.resources[f.resource] ?? 0));
+            expect(inputs.find(i => i.resource === f.resource)!.perDay).toBeCloseTo(total, 9);
+            expect(sum(links.filter(l => l.target === "b:" + b.id && l.resource === f.resource).map(l => l.perDay))).toBeCloseTo(total, 9);
+            expect(f.text).toBe(dailyFlow(data, f.resource, total, lang));
+          }
+        }
+      }
+    });
+    it("недоступная модель без производителя не попадает в потребности действующей линии", () => {
+      const missing = { ...result.vehicles![0]!, model: "missing", producerId: null, resources: { steel: 500 } };
+      const withMissing = toViewModel({ ...result, vehicles: [...result.vehicles!, missing] }, data, "ru", { vehicles: shows });
+      const id = "vanilla:production_vehicle";
+      expect(withMissing.buildings.find(b => b.id === id)!.output!.lineNeeds).toEqual(lineRow(id).output!.lineNeeds);
+    });
+    it("собственная сталь меняет поставщика, а не потребность линии", () => {
+      const { demands } = resolveVehicleTargets(catalog, [{ model: F125, unitsPerDay: 1 }]);
+      const base = buildChainInput({ targets: [], year: 1960, quality: 0.6, settings: emptySettings(), recipe: {}, vehicles: demands });
+      const get = (own: boolean) => {
+        const result = calculateChain(data, own ? { ...base, existing: { steel: "all" } } : base);
+        if (own) expect(result.nodes.steel!.existing).toBeGreaterThan(0);
+        return toViewModel(result, data, "ru", { vehicles: shows }).buildings.find(b => b.output?.vehicles)?.output?.lineNeeds;
+      };
+      const needs = get(false);
+      expect(needs?.some(f => f.resource === "steel")).toBe(true);
+      expect(get(true)).toEqual(needs);
+    });
     it("линия — строка здания: ×N, работники + инженеры, вода, МВт, выбор vanilla / ES, без «Без излишков»", () => {
       const r = lineRow("vanilla:production_vehicle");
       expect(r.count).toBe("1");
@@ -106,7 +161,7 @@ describe.skipIf(!existsSync(VEH) || !existsSync(DATA))("вкладки резу�
       const wd = sum(result.vehicles!.filter((v) => v.line === "vehicle").map((v) => v.workDaysPerDay));
       expect(node.demand).toBeCloseTo(wd, 9);
       const load = String(Math.round(result.buildings["vanilla:production_vehicle"]!.load * 1000) / 10).replace(".", ",");
-      expect(r.output!.vehiclesHead).toBe(`Загрузка линии: ${Math.round(wd)} из 400 трудодней в сутки (${load} %)`);
+      expect(r.output!.vehiclesHead).toBe(`Загрузка линии: ${formatVehicleAmount(wd, "ru")} из 400 трудодней в сутки (${load} %)`);
       const rows = r.output!.vehiclesTable!;
       expect(rows).toHaveLength(2);
       expect(rows[0]).toMatchObject({ model: F125, name: "Ф-125П", perDay: "0,99", perMonth: "30", perYear: "360" });
@@ -250,17 +305,17 @@ describe.skipIf(!existsSync(VEH) || !existsSync(DATA))("вкладки резу�
   });
 });
 
-describe("«Как считается»: группа «Техника»", () => {
+describe("«Справка»: группа «Техника»", () => {
   it("ru и en, порядок «что считается → что не учитывается → в какую сторону игра»", () => {
     for (const t of [ru, en]) {
-      const g = howGroups(t).find(([title]) => title === t.howGroupVehicles)!;
+      const g = helpTopics(t).find(item => item.id === 'vehicles')!.details![0]!;
       expect(g[1]).toEqual([t.howVehicles1, t.howVehicles2, t.howVehicles3]);
     }
     expect(ru.howVehicles1).toContain("365/12");
     expect(ru.howVehicles2).toContain("0,0125");
     expect(en.howVehicles2).toContain("0.0125");
     expect(ru.howVehicles3).toMatch(/^Не учитываются/);
-    expect(render(<HowItWorks t={ru} />)).toContain("<h3>Техника</h3>");
+    expect(render(<Help t={ru} hash="#help-vehicles" />)).toContain(">Техника</h3>");
   });
 });
 

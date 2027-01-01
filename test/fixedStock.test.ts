@@ -34,6 +34,21 @@ const fixedStock = freezeStock(before, stats, conditions);
 const fixed = makeSnapshot({ ...state, fixedStock }, "A", ctx);
 const dynamic = makeSnapshot(state, "A", { ...ctx, newId: () => "two" });
 
+it("A10.6 · формат 5 сохраняет очередь с повторами и зафиксированные остатки в файле и пакете", () => {
+  const model = "vanilla:personal_f125";
+  const queue = [model, "vanilla:open_t813_6x6tp", model].map((model, i) => ({ model, count: i + 1 }));
+  const withLine = makeSnapshot({ ...state, fixedStock, vehicleTargets: [{ model, period: "buildings", amount: "1", queue }] }, "L", ctx);
+  for (const text of [exportChainText(withLine), exportBundleText([withLine, dynamic])]) {
+    expect(JSON.parse(text).version).toBe(5);
+    const parsed = parseImportText(text, data, ctx);
+    if (!parsed.ok) throw Error(parsed.error.kind);
+    const stored = parseSavedChains(serializeSavedChains(parsed.value), ctx).chains;
+    expect(stored[0]!.state.vehicleTargets[0]!.queue).toEqual(queue);
+    expect(stored[0]!.state.fixedStock).toEqual(fixedStock);
+    if (stored.length > 1) expect(stored[1]!.version).toBe(4);
+  }
+});
+
 it("4231 · файл и пакет воспроизводят весь физический расчёт в чистом и другом профиле", () => {
   expect(fixedStock.amounts).toEqual({ steel: 5.81 });
   expect(before.existing).toContainEqual({ resource: "steel", available: 5.81, used: 1.5 });

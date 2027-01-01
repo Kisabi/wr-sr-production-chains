@@ -20,6 +20,17 @@ export function staffView(plan: Staffing, lang: Lang, services: ReadonlySet<stri
     else groups.set(g.buildingId, [g]);
   }
 
+  const breakdown = (s: StaffTotals) => {
+    const pair = (kind: keyof StaffTotals["places"]) => ({
+      required: n(s.required[kind]), places: n(s.places[kind]),
+    });
+    return {
+      workers: pair("workers"),
+      engineers: s.places.professors ? pair("professors") : undefined,
+      total: pair("total"),
+    };
+  };
+
   return {
     summary: {
       rows: [
@@ -32,16 +43,23 @@ export function staffView(plan: Staffing, lang: Lang, services: ReadonlySet<stri
       total: row(t.totalRow, plan),
     },
     chainTip: [t.staffChain + " · " + needed(chain, lang)],
+    chainBreakdown: breakdown(chain),
+    buildingBreakdown(id: string) {
+      const list = groups.get(id);
+      return list && breakdown(staffSubtotal(list));
+    },
     buildingTip(id: string, reserve: boolean) {
       const list = groups.get(id);
       if (!list) return;
       const lines: string[] = [];
+      let firstNote = "";
       for (const [i, g] of list.entries()) {
         const parts = [];
         if (g.deposit) {
           parts.push(fill(t.staffDeposit, { n: i + 1, quality: formatPercent(g.deposit.quality, lang) }));
           if (g.deposit.skill) parts.push(fill(t.machineSkill, { skill: g.deposit.skill }));
         }
+        if (list.length === 1) firstNote = parts.join(" · ");
         parts.push(needed(g, lang));
         lines.push(parts.join(" · "));
         if (g.count < 2 || !g.required.total || g.required.total === g.places.total) continue;
@@ -56,8 +74,13 @@ export function staffView(plan: Staffing, lang: Lang, services: ReadonlySet<stri
         lines.push(t.staffEven + " · " + arrangement(g.even), t.staffSequence + " · " + arrangement(g.sequential));
       }
       if (reserve) lines.push(t.staffReserve);
-      if (list.some(g => g.deposit?.skill)) lines.push(t.staffMachine);
-      return lines;
+      const machinesOnly = list.every(g => g.deposit?.noWorkers);
+      if (machinesOnly) lines.push(t.machineNoWorkersHint);
+      else if (list.some(g => g.deposit?.skill)) lines.push(t.staffMachine);
+      // Единственная группа уже представлена таблицей. Сохраняем условия залежи.
+      const notes = list.length === 1 ? lines.slice(1) : [...lines];
+      if (firstNote) notes.unshift(firstNote);
+      return { lines, notes, machinesOnly };
     },
   };
 }

@@ -1,7 +1,7 @@
 // Содержимое карточек при наведении: здание и машина.
 // BuildingCardView — общая карточка здания (таблица, схема, списки выбора здания; позже — вики): выпуск, входы, работники
 // и люди с высшим образованием отдельно, вода работникам, электричество процесса и всего.
-import { SourceBadges } from "./Badges";
+import { RecycleBadge, SourceBadges } from "./Badges";
 import { fill, type Dict } from "../../i18n";
 import type { BuildingCard, CardFlow, MachineCard, SkipInfo } from "../viewModel";
 import { HoverCard } from "./HoverCard";
@@ -17,7 +17,21 @@ export function SkipCardView({ info }: { info: SkipInfo }) {
   );
 }
 
-function Flows({ items }: { items: CardFlow[] }) {
+export type Metric = [string, string, string?];
+
+export function MetricTable({ title, rows, note, emphasis, symbol }: { symbol?: import('preact').ComponentChildren; emphasis?: string; title?: string; rows: Metric[]; note?: string }) {
+  return (
+    <div class="building-tip">
+      {title && <strong class="metric-heading">{symbol}{title}</strong>}
+      <table><tbody>{rows.map(([name, value, icon]) => (
+        <tr key={name} class={name === emphasis ? "metric-total" : undefined}><th scope="row">{icon && <Icon icon={icon} alt="" size={16} />}{name}</th><td class="num">{value}</td></tr>
+      ))}</tbody></table>
+      {note && <p class="hcard-line">{note}</p>}
+    </div>
+  );
+}
+
+export function Flows({ items }: { items: CardFlow[] }) {
   return (
     <ul class="hcard-flows">
       {items.map((f) => (
@@ -70,7 +84,7 @@ export function BuildingCardView({ t, c, load }: { t: Dict; c: BuildingCard; loa
           <strong>{c.name}</strong>
           <span class="hcard-badges">
             <SourceBadges t={t} dlc={c.dlc} horse={c.horse} />
-            {c.recycling && <span class="recycle" aria-label={t.recycling}>♻</span>}
+            {c.recycling && <RecycleBadge t={t} />}
           </span>
         </span>
       </div>
@@ -99,6 +113,10 @@ export function BuildingCardView({ t, c, load }: { t: Dict; c: BuildingCard; loa
           </ul>
         </>
       )}
+      {c.lineNeeds && <>
+        <strong class="hcard-sub line-materials">{t.lineNeeds}</strong>
+        <Flows items={c.lineNeeds} />
+      </>}
       <p class="hcard-sub">{t.cardPerBuilding}</p>
       {c.outputs.length > 0 && (
         <>

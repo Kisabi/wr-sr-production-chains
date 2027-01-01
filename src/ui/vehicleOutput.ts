@@ -1,15 +1,16 @@
 // Выпуск линий техникой (этап «Техника», шаг 4, этап 5; план 2.2.0, п. 4.4; S-73): строки моделей в колонке «Выпуск»
 // вкладки «Здания», подсказка с трудоднями и загрузкой, подписи узла цели-техники и ленты «линия → техника» на схеме.
 // Чистые функции, без DOM: на входе результат расчёта (result.vehicles) и сведения о моделях из каталога.
-import { DAYS_PER_MONTH, DAYS_PER_YEAR, lineResourceId, unitsPerDay, type ChainResult, type ChainVehicleRow, type LineKind, type VehiclePeriod, type VehicleTargetMode } from "../core";
+import { DAYS_PER_MONTH, DAYS_PER_YEAR, lineResourceId, unitsPerDay, type ChainResult, type ChainVehicleRow, type LineKind, type VehicleTargetMode } from "../core";
 import { dicts, fill, type Lang } from "../i18n";
-import { formatNumber, formatPace, formatPercent, formatSignificant, formatTons, formatUnitsPerDay, formatVehicleAmount } from "./format";
+import { vehicleRateText, formatNumber, formatPace, formatNonzeroPercent, formatVehicleDailyRate, formatTons, formatUnitsPerDay, formatVehicleAmount } from "./format";
 import { pickName, type Dlc } from "./names";
 import { findModel, modelDlc } from "./vehicleRows";
 import type { VehiclesFile } from "./vehiclesData";
 
 /** Модель цели-техники для показа: название, иконка, метка DLC (из каталога) и период цели. */
 export interface VehicleShow {
+  cycle?: import("./vehicleRows").CycleView;
   model: string;
   name: string;
   icon?: string;
@@ -51,10 +52,9 @@ export interface VehicleOutput {
 
 export { formatVehicleAmount };
 
-const unitOf = (period: VehiclePeriod, lang: Lang) => (period === "month" ? dicts[lang].vehUnitMonth : dicts[lang].vehUnitYear);
 /** «30 шт/мес». */
 export const amountText = (perDay: number, period: VehicleTargetMode, lang: Lang): string =>
-  period === "buildings" ? formatPace(perDay, lang) : `${formatVehicleAmount(perDay / unitsPerDay(1, period), lang)} ${unitOf(period, lang)}`;
+  period === "buildings" ? formatPace(perDay, lang) : vehicleRateText(formatVehicleAmount(perDay / unitsPerDay(1, period), lang), period, lang);
 
 const WORKDAYS_KEY = { one: "workdaysOne", few: "workdaysFew", many: "workdaysMany", other: "workdaysOther" } as const;
 /** «87 трудодней», «1 трудодень», «2,5 трудодня»: от 10 — целые, меньше — 1 знак. */
@@ -95,7 +95,7 @@ export function vehicleOutputs(result: Pick<ChainResult, "vehicles">, shows: rea
       period,
       amount,
       lineAmount: amountText(r.unitsPerDay, linePeriod(r.line), lang),
-      linkText: fill(dicts[lang].lineLinkText, { perDay: formatUnitsPerDay(r.unitsPerDay, lang), amount }),
+      linkText: fill(dicts[lang].lineLinkText, { perDay: vehicleRateText(formatUnitsPerDay(r.unitsPerDay, lang), "day", lang), amount }),
     };
   });
 }
@@ -144,16 +144,16 @@ export function lineOutput(result: Pick<ChainResult, "vehicles" | "nodes" | "bui
   const used = list.reduce((a, v) => a + v.workDaysPerDay, 0);
   const max = node ? node.built * node.outPerBuilding : used;
   const load = result.buildings[buildingId]?.load ?? (max > 0 ? used / max : 0);
-  const head = fill(t.lineLoadHead, { used: formatNumber(used, used >= 10 ? 0 : 1, lang), max: formatNumber(max, 0, lang), load: formatPercent(load, lang) });
+  const head = fill(t.lineLoadHead, { used: formatVehicleAmount(used, lang), max: formatVehicleAmount(max, lang), load: formatNonzeroPercent(load, lang) });
   // Числа — по правилу значащих цифр сайта (formatVehicleAmount): без хвостовых нулей, малые — 2 значащие цифры; период — 365/12 суток.
   const rows = list.map((v): LineTipRow => ({
     model: v.model,
     name: v.name,
     ...(v.icon ? { icon: v.icon } : {}),
-    perDay: v.unitsPerDay > 0 && v.unitsPerDay < 1 ? formatSignificant(v.unitsPerDay, 2, lang) : formatVehicleAmount(v.unitsPerDay, lang),
+    perDay: formatVehicleDailyRate(v.unitsPerDay, lang),
     perMonth: formatVehicleAmount(v.unitsPerDay * DAYS_PER_MONTH, lang),
     perYear: formatVehicleAmount(v.unitsPerDay * DAYS_PER_YEAR, lang),
-    share: formatPercent(used > 0 ? v.workDaysPerDay / used : 0, lang),
+    share: formatNonzeroPercent(used > 0 ? v.workDaysPerDay / used : 0, lang),
   }));
   return {
     items: list.map((v) => ({

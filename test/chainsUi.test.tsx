@@ -69,7 +69,7 @@ describe("слот текущей цепочки", () => {
     expect(html).toContain("Сталь");
     expect(html).toContain("chain-dot");
     expect(html).toContain(ru.chainModified);
-    expect(html).toContain(`title="${ru.chainModifiedHint}"`);
+    expect(html).toContain(`aria-label="${ru.chainModified}. ${ru.chainModifiedHint}"`);
     expect(bar({ t: dicts.en, slot: chainSlot({ name: "Steel", state: st("1960") }, true) })).toContain("There are unsaved changes");
   });
   it("текущей цепочки нет: «Без названия», без точки; подпись «Сохранить» и она открывает «Сохранить как…»", () => {
@@ -108,6 +108,8 @@ describe("слот текущей цепочки", () => {
     expect(chainSlotModel(chainSlot(undefined, false)).confirmNew).toBe(false);
     const html = bar({ slot: chainSlot({ name: "Сталь", state: st("1960") }, true), initialConfirm: true });
     expect(html).toContain('<span class="chain-confirm-text">Цепочка «Сталь» изменена. Сохранить изменения?</span>');
+    expect(html.match(/btn-confirm/g)).toHaveLength(1);
+    expect(html).toMatch(/btn-confirm"[^>]*>Сохранить</);
     for (const label of [ru.chainSaveContinue, ru.chainReplace, ru.chainCancel]) expect(html).toContain(`>${label}<`);
     expect(ru.chainSaveContinue).toBe("Сохранить");
     expect(dicts.en.chainSaveContinue).toBe("Save");
@@ -195,7 +197,7 @@ describe("диалог: список", () => {
     expect(html.indexOf("Новая")).toBeLessThan(html.indexOf("Старая"));
     expect(html).toContain(`aria-label="${ru.chainsTargets.replace("{list}", "Сталь, Электродетали")}"`);
     for (const label of [ru.chainLoad, ru.chainRename, ru.chainExport, ru.chainDelete]) expect(html).toContain(`>${label}<`);
-    expect(html.split('class="chain-mod"').length - 1).toBe(1);
+    expect(html.split('class="hc-trigger tip chain-mod"').length - 1).toBe(1);
     expect(html).toContain('accept=".json,application/json"');
     expect(html).toContain("multiple");
     expect(html).toContain(ru.chainsExportAll);
@@ -240,7 +242,7 @@ describe("диалог: Esc и фокус", () => {
 });
 
 describe("диалог: подтверждения в строке", () => {
-  it("удаление — «Удалить? Да / Нет» в строке, фокус на «Нет»", () => {
+  it("удаление — «Удалить цепочку? Удалить / Отмена» в строке, фокус на «Отмена»", () => {
     const ui: DialogUi = dialogReducer(initialDialogUi(), { type: "askDelete", id: "b" });
     expect(ui.row).toEqual({ kind: "confirmDelete", id: "b" });
     const html = dialog({ initialUi: ui });
@@ -257,6 +259,8 @@ describe("диалог: подтверждения в строке", () => {
     expect(needsLoadConfirm(undefined, true)).toBe(true);
     const html = dialog({ initialUi: dialogReducer(initialDialogUi(), { type: "askLoad", id: "b" }) });
     expect(html).toContain('<span class="chain-confirm-text">Цепочка «Старая» изменена. Сохранить изменения?</span>');
+    expect(html.match(/btn-confirm/g)).toHaveLength(2); // смена цепочки и «Сохранить как»
+    expect(html).toMatch(/type="submit" class="btn btn-confirm"/);
     expect(html).not.toContain("Цепочка «Новая» изменена");
     expect(dialog({ t: dicts.en, initialUi: dialogReducer(initialDialogUi(), { type: "askLoad", id: "b" }) })).toContain("The chain “Старая” has changed. Save changes?");
     for (const label of [ru.chainSaveContinue, ru.chainReplace, ru.chainCancel]) expect(html).toContain(`>${label}<`);

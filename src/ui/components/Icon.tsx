@@ -64,6 +64,7 @@ export const FolderIcon = svg("M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 
 export const FactoryIcon = svg("M3 21V10l5 3V10l5 3V6l3-3h3v18H3Zm4-4h2m4 0h2");
 export const WorkerIcon = svg("M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 10a7 7 0 0 1 14 0");
 export const BoltIcon = svg("M13 2 4 14h7l-1 8 9-12h-7l1-8Z");
+export const BookIcon = svg("M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14");
 export const DropIcon = svg("M12 3s7 7.5 7 12a7 7 0 0 1-14 0c0-4.5 7-12 7-12Z");
 export const WarnIcon = svg("M12 3 2 21h20L12 3Zm0 7v5m0 3v.01");
 /** «Уже есть»: ящик (свой запас). */

@@ -68,7 +68,9 @@ export function formatGameTons(v: number, lang: Lang): string {
 /** Мусор, т/день. При малом потоке сохраняем число для состава и подсказок. */
 export const formatWasteTons = (v: number, lang: Lang) => v > 0 ? formatTons(v, lang) : DASH;
 /** Доля в составе: 0 < x < 0,05 % (округлилось бы в «0 %») → «< 0,1 %». */
-export function formatWastePercent(share: number, lang: Lang): string {
+export const formatWastePercent = formatNonzeroPercent;
+
+export function formatNonzeroPercent(share: number, lang: Lang): string {
   if (share > 0 && share < 0.0005) return `< ${formatNumber(0.1, 1, lang)}${lang === "ru" ? " %" : "%"}`;
   return formatPercent(share, lang);
 }
@@ -156,19 +158,32 @@ export function formatVehicleAmount(v: number, lang: Lang): string {
   return new Intl.NumberFormat(lang === "ru" ? "ru-RU" : "en-US", { maximumFractionDigits: 2 }).format(v);
 }
 
+/** Одинаковая точность в таблицах цикла и выпуска здания. */
+export const formatVehicleDailyRate = (v: number, lang: Lang): string =>
+  v > 0 && v < 1 ? formatSignificant(v, 2, lang) : formatVehicleAmount(v, lang);
+
 /** Порог выбора периода темпа: значение периода ≥ 0,25 показывается в нём, иначе берётся следующий (сут → мес → год). */
 export const PACE_MIN = 0.25;
 /** Допуск сравнения с порогом: 0,25 шт/мес, пересчитанное в сутки и обратно, не должно проваливаться в «год» из-за округления double. */
 const PACE_EPS = 1e-9;
+
+/** Выбираем единицу после округления, по видимому числу. */
+export function vehicleRateText(value: string, period: "day" | "month" | "year", lang: Lang): string {
+  const d = dicts[lang];
+  const one = /^1(?:\.0+)?$/.test(value);
+  const unit = period === "day" ? (one ? d.vehUnitDayOne : d.vehUnitDay)
+    : period === "month" ? (one ? d.vehUnitMonthOne : d.vehUnitMonth)
+    : (one ? d.vehUnitYearOne : d.vehUnitYear);
+  return value + " " + unit;
+}
 
 /**
  * Темп техники «v шт/сут» в читаемом периоде (SPEC, правило периода темпа): v ≥ 0,25 — «шт/сут»; иначе m = v × DAYS_PER_MONTH,
  * m ≥ 0,25 — «шт/мес»; иначе «шт/год». Число — formatVehicleAmount (до 2 знаков, малые — 2 значащие цифры).
  */
 export function formatPace(perDay: number, lang: Lang): string {
-  const d = dicts[lang];
-  if (perDay >= PACE_MIN - PACE_EPS) return `${formatVehicleAmount(perDay, lang)} ${d.vehUnitDay}`;
+  if (perDay >= PACE_MIN - PACE_EPS) return vehicleRateText(formatVehicleAmount(perDay, lang), "day", lang);
   const m = perDay * DAYS_PER_MONTH;
-  if (m >= PACE_MIN - PACE_EPS) return `${formatVehicleAmount(m, lang)} ${d.vehUnitMonth}`;
-  return `${formatVehicleAmount(perDay * DAYS_PER_YEAR, lang)} ${d.vehUnitYear}`;
+  if (m >= PACE_MIN - PACE_EPS) return vehicleRateText(formatVehicleAmount(m, lang), "month", lang);
+  return vehicleRateText(formatVehicleAmount(perDay * DAYS_PER_YEAR, lang), "year", lang);
 }

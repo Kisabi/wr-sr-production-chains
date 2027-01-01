@@ -23,6 +23,28 @@ const noop = () => {};
 
 for (const lang of ["ru", "en"] as const) {
   const t = dicts[lang];
+  it(lang + " · профессии суммируются один раз, карточка закрывается по Esc и снаружи", async () => {
+    const vm = toViewModel(run("nuclearfuel", 0.1, { recipe: { nuclearfuel: "vanilla:nuclear_fuel_plant" } }), data, lang);
+    for (const detail of [false, true]) {
+      await act(() => { render(<BuildingsTable t={t} vm={vm} detail={detail} nameMode="iconName"
+        onProducer={noop} onResetProducer={noop} onExactRow={noop} />, host); });
+      const tip = [...host.querySelectorAll<HTMLElement>("td.num .tip")].find(el => el.getAttribute("aria-label")?.includes(t.staffPair))!;
+      await act(() => { tip.focus(); });
+      const table = document.querySelector<HTMLTableElement>(".building-tip table")!;
+      expect([...table.rows].map(row => [...row.cells].map(cell => cell.textContent))).toEqual([
+        [t.staffCategory, t.staffRequired, t.staffPositions],
+        [t.staffWorkers, "53", "100"], [t.staffSpecialists, "74", "140"], [t.totalRow, "127", "240"],
+      ]);
+      await act(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
+      expect(document.querySelector(".building-tip")).toBeNull();
+      await act(() => { tip.blur(); });
+      await act(() => { tip.focus(); });
+      expect(document.querySelector(".building-tip")).not.toBeNull();
+      await act(() => { document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); });
+      expect(document.querySelector(".building-tip")).toBeNull();
+      await act(() => { tip.blur(); });
+    }
+  });
   it(lang + " · сводка раскрывается, обновляется и не сворачивает коммуникации", async () => {
     const r = run("fabric", 7.5, { utilities: { power: "vanilla:powerplant_nuclear_single" },
       wastePath: { incinerator: "vanilla:incinerator_powerplant" } });
@@ -102,5 +124,22 @@ for (const lang of ["ru", "en"] as const) {
     const machine = toViewModel(gravel, data, lang).buildings.find(b => b.id === quarry)!.staffTip!;
     expect(machine).toContain(t.staffMachine);
     expect(machine[0]).toMatch(/0.*100/);
+    const unmanned = run("rawgravel", 70, { excludeRaw: false, recipe: { rawgravel: quarry },
+      machines: { [quarry]: { vehicleId: "vanilla:service_exvacator_e10011", count: 1, noWorkers: true } } });
+    const row = toViewModel(unmanned, data, lang).buildings.find(b => b.id === quarry)!;
+    expect(row.staffBreakdown?.total.required).toBe("0");
+    expect(row.staffNotes).toContain(t.machineNoWorkersHint);
+    expect(row.staffNotes).not.toContain(t.staffMachine);
+  });
+
+  it(lang + " · полный резерв воды, в итоге только производитель явной цели", () => {
+    for (const resource of ["water", "fabric"]) {
+      const vm = toViewModel(run(resource, 70, { excludeRaw: false }), data, lang);
+      const well = vm.buildings.find(r => r.resource === "water")!;
+      expect(!!well.well).toBe(resource !== "water");
+      expect(well.staffNotes).toContain(t.staffReserve);
+      expect(well.staffBreakdown?.total.required).toBe(well.staffBreakdown?.total.places);
+      expect(vm.total.staffBreakdown?.total.required).toBe(vm.total.workers);
+    }
   });
 }

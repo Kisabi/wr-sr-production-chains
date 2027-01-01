@@ -10,6 +10,8 @@ const EDGE = 8;
 const HOVER_DELAY = 150;
 /** Нажатие сразу после фокуса не закрывает карточку (касание = фокус + click). */
 const TAP_AFTER_FOCUS = 400;
+// Смена подсказки не снимает фокус и не меняет выбор на схеме.
+let closeActive: (() => void) | undefined;
 
 type Pos = { left: number; top: number };
 
@@ -23,9 +25,10 @@ export function placeCard(trigger: { left: number; top: number; right: number; b
   if (trigger.right + GAP + card.width + EDGE <= view.width) return { left: trigger.right + GAP, top: clampY(trigger.top) };
   if (trigger.bottom + GAP + card.height + EDGE <= view.height) return { left: clampX(trigger.left), top: trigger.bottom + GAP };
   if (trigger.top - GAP - card.height >= EDGE) return { left: clampX(trigger.left), top: trigger.top - GAP - card.height };
-  // Нигде целиком не помещается — там, где места больше; может перекрыть край окна, но не элемент.
+  if (trigger.left - GAP - card.width >= EDGE) return { left: trigger.left - GAP - card.width, top: clampY(trigger.top) };
+  // На узком экране удерживаем карточку в окне, даже если придётся перекрыть часть элемента.
   const below = view.height - trigger.bottom;
-  return below >= trigger.top ? { left: clampX(trigger.left), top: trigger.bottom + GAP } : { left: clampX(trigger.left), top: Math.max(EDGE, trigger.top - GAP - card.height) };
+  return { left: clampX(trigger.left), top: clampY(below >= trigger.top ? trigger.bottom + GAP : trigger.top - GAP - card.height) };
 }
 
 interface Props {
@@ -65,6 +68,15 @@ export function useHoverCard(content: () => ComponentChildren, focusable = true)
   const card = useRef<HTMLDivElement>(null);
   const timer = useRef<number | undefined>(undefined);
   const focusedAt = useRef(0);
+  const placedAt = useRef<DOMRect | null>(null);
+  const canScroll = () => card.current?.hasAttribute("data-scrollable") === true;
+  const leave = (e: PointerEvent) => {
+    if (e.pointerType !== "mouse") return;
+    window.clearTimeout(timer.current);
+    // Даём мыши пересечь зазор между элементом и прокручиваемой карточкой.
+    if (canScroll()) timer.current = window.setTimeout(hide, HOVER_DELAY);
+    else hide();
+  };
 
   const show = () => {
     window.clearTimeout(timer.current);
@@ -78,9 +90,20 @@ export function useHoverCard(content: () => ComponentChildren, focusable = true)
 
   useLayoutEffect(() => {
     if (!open) return;
+    closeActive?.();
+    closeActive = hide;
+    return () => { if (closeActive === hide) closeActive = undefined; };
+  }, [open]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
     const t = trigger.current?.getBoundingClientRect();
     const c = card.current;
     if (!t || !c) return;
+    placedAt.current = t;
+    if (c.querySelector(".line-tip, .building-tip, .line-materials, .veh-card") && (c.scrollHeight > c.clientHeight || c.scrollWidth > c.clientWidth)) {
+      c.setAttribute("data-scrollable", "");
+    }
     setPos(placeCard(t, { width: c.offsetWidth, height: c.offsetHeight }, { width: window.innerWidth, height: window.innerHeight }));
   }, [open]);
 
@@ -88,18 +111,36 @@ export function useHoverCard(content: () => ComponentChildren, focusable = true)
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") hide();
+      const el = card.current;
+      if (!el || !canScroll() || trigger.current !== document.activeElement) return;
+      const step = e.key === "PageDown" ? 1 : e.key === "PageUp" ? -1 : 0;
+      if (step) {
+        e.preventDefault();
+        el.scrollTop += step * Math.max(1, el.clientHeight - 24);
+      }
     };
     const onDown = (e: PointerEvent) => {
+      if (card.current?.contains(e.target as Node)) return;
       if (!trigger.current?.contains(e.target as Node)) hide();
+    };
+    const onScroll = (e: Event) => {
+      if (e.target === card.current) return;
+      // При Tab браузер уже прокрутил к ячейке до размещения карточки,
+      // но событие scroll может прийти позже. Проверяем фактическое смещение.
+      if (trigger.current && trigger.current === document.activeElement) {
+        const rect = trigger.current.getBoundingClientRect();
+        if (rect.top === placedAt.current?.top && rect.left === placedAt.current.left) return;
+      }
+      hide();
     };
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onDown);
-    window.addEventListener("scroll", hide, true);
+    window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", hide);
     return () => {
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("pointerdown", onDown);
-      window.removeEventListener("scroll", hide, true);
+      window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", hide);
     };
   }, [open]);
@@ -119,9 +160,7 @@ export function useHoverCard(content: () => ComponentChildren, focusable = true)
         window.clearTimeout(timer.current);
         timer.current = window.setTimeout(show, HOVER_DELAY);
       },
-      onPointerLeave: (e) => {
-        if (e.pointerType === "mouse") hide();
-      },
+      onPointerLeave: leave,
       onFocus: () => {
         focusedAt.current = Date.now();
         show();
@@ -141,6 +180,9 @@ export function useHoverCard(content: () => ComponentChildren, focusable = true)
             id={id}
             role="tooltip"
             class="hcard"
+            onPointerEnter={() => window.clearTimeout(timer.current)}
+            onPointerLeave={leave}
+            onMouseDown={(e) => e.preventDefault()}
             style={pos ? { left: `${pos.left}px`, top: `${pos.top}px` } : { left: "0px", top: "0px", visibility: "hidden" }}
           >
             {content()}

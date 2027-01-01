@@ -66,7 +66,7 @@ describe("таблица «Здания»: водоочистные вынесе
 describe("кнопка «Не учитывать химикаты коммуникаций» (п. 5): химикаты завода опасных отходов и очистных", () => {
   it("название и подсказка; en", () => {
     expect(ru.toggleExcludeTreatmentChemicals).toBe("Не учитывать химикаты коммуникаций");
-    expect(ru.toggleExcludeTreatmentChemicalsHint).toMatch(/Водоочистные.*очистные стоков.*опасных отходов/);
+    expect(ru.toggleExcludeTreatmentChemicalsHint).toMatch(/водоподготовки.*очистки сточных вод.*опасных отходов.*не добавляется к спросу.*Выключено.*входит в спрос/);
     expect(render(<TableOptions t={ru} excludeRaw exactLoad={false} excludeTreatmentChemicals onExcludeRaw={noop} onExactLoad={noop} onExcludeTreatmentChemicals={noop} />)).toContain(ru.toggleExcludeTreatmentChemicals);
     expect(dicts.en.toggleExcludeTreatmentChemicals).toBe("Exclude utilities chemicals");
   });

@@ -2,7 +2,29 @@
 
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Русская версия — [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
-## Unreleased
+## 2.8.0 — 2027-01-01 — Interface, tooltips and help
+
+- New vehicle targets start in Buildings mode with Queue selected. Drag a model icon or use Ctrl + ←/→ to reorder batches. Tooltips highlight daily inputs and show small amounts in kilograms or grams. The line and Buildings tooltips now round daily vehicle output consistently. English output labels now use the singular for one vehicle (1 unit/mo).
+- Buildings mode now supports a repeating vehicle queue with up to 24 entries. Change batch sizes, reorder models and check cycle time, output and materials. A missing model pauses that line without losing the queue.
+- Saved chains with queues and bundles containing them use format 5. Other files stay on format 4. Existing workday shares are preserved.
+
+- Filter vehicles by purchase currency. Type sits beside the transport tabs, with sorting and currency below. Quick sorts and relevant skills share a separate row.
+- In Buildings, the shared refinery load control and percentage are centered across product rows. Fuel and bitumen amounts line up.
+
+- Tooltips stay open when the browser scrolls to the focused value. If a Workshop vehicle is unavailable, its warning links directly to the Mods section in Settings and preserves the target. Long vehicle cards fit the window and support scrolling with the mouse wheel or Page Up and Page Down.
+
+- Open **Help** from the header. A book icon marks links to individual topics. Each of the ten topics has its own link, a worked example and a note on limitations. Open relevant topics from staffing, resource supply or the diagram and return to the same draft.
+- Buildings separates monthly or yearly vehicle output from the line load percentage. The tooltip shows fractional workdays. Tooltip tables highlight the key figure and use familiar icons for materials, water and power.
+
+- Diagram targets now include surplus in final output. Hiding separate surplus nodes leaves target flows intact. Staffing tooltips highlight required headcount. Factory cards show daily inputs for the selected vehicle mix across the whole line, separately from per-building figures.
+
+- Mine tooltips show total mining required, output from the mines in the row and their capacity in exact load mode. Long labels wrap so large daily amounts stay visible. Resource balance tooltips now separate production used to meet demand from surplus. Power and waste tooltips show a breakdown. In diagrams, Esc closes an open tooltip first and keeps the selected building highlighted.
+
+- In Buildings, the line load tooltip now shows output by model and daily material requirements for the entire line. Number tooltips show required staff and available positions, demand and output, water use, sewage, power and daily energy consumption.
+
+- Save and rename confirmations now have a green tint in both themes. Long button labels wrap. When removing a mod, focus starts on Cancel and Esc returns it to Remove…
+
+- Clarified Russian and English labels and hints. The balance identifies demand covered by your own supply. The diagram labels the part of a target left after internal use as “Final output”. Updated daily units, the statistics period and guidance on when treatment chemicals count towards demand.
 
 ## 2.7.0 — 2026-12-29 — Staffing, refineries and shared chains
 

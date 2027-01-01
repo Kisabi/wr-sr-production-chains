@@ -1,6 +1,7 @@
 // Сохранённые цепочки (v2, этап 2): строка текущей цепочки на панели «Параметры» и диалог «Цепочки».
 // Логика строк, клавиатуры и фокуса — чистые функции ui/chainsView.ts; действия со списком выполняет App.
 import { SettingSwitch } from "./SettingSwitch";
+import { Tip } from "./HoverCard";
 import { createPortal } from "preact/compat";
 import { useEffect, useId, useLayoutEffect, useReducer, useRef, useState } from "preact/hooks";
 import { fill, type Dict } from "../../i18n";
@@ -81,10 +82,10 @@ export function ChainBar(p: ChainBarProps) {
         )}
         <span class={m.muted ? "chain-title muted" : "chain-title"} title={shown}>{shown}</span>
         {m.modified && (
-          <span class="chain-mod" title={t.chainModifiedHint}>
+          <Tip class="chain-mod" text={t.chainModifiedHint} label={t.chainModified + ". " + t.chainModifiedHint}>
             <span class="chain-dot" aria-hidden="true" />
             {t.chainModified}
-          </span>
+          </Tip>
         )}
       </span>
       {slot.savedYear && (
@@ -97,13 +98,13 @@ export function ChainBar(p: ChainBarProps) {
         <span class="chain-confirm" role="group" aria-label={question}
           onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancel(); } }}>
           <span class="chain-confirm-text">{question}</span>
-          <button type="button" class="btn btn-sm" disabled={p.empty} onClick={done(p.onSaveAndNew)}>{t.chainSaveContinue}</button>
+          <button type="button" class="btn btn-sm btn-confirm" disabled={p.empty} onClick={done(p.onSaveAndNew)}>{t.chainSaveContinue}</button>
           <button type="button" class="btn btn-sm" onClick={done(p.onNew)}>{t.chainReplace}</button>
           <button ref={cancelRef} type="button" class="btn btn-sm" onClick={cancel}>{t.chainCancel}</button>
         </span>
       ) : (
         <span class="chain-buttons">
-          <button type="button" class="btn btn-sm" disabled={p.empty} title={p.empty ? t.emptySaveHint : m.hasCurrent ? fill(t.chainUpdateHint, { name: shown }) : t.chainSaveAs}
+          <button type="button" class={m.hasCurrent ? "btn btn-sm" : "btn btn-sm btn-confirm"} disabled={p.empty} title={p.empty ? t.emptySaveHint : m.hasCurrent ? fill(t.chainUpdateHint, { name: shown }) : t.chainSaveAs}
             aria-haspopup={m.hasCurrent ? undefined : "dialog"} onClick={p.onUpdate}>{m.updateButton === "update" ? t.chainUpdate : t.chainSaveNew}</button>
           <button ref={p.saveRef} disabled={p.empty} type="button" class="btn btn-sm" aria-haspopup="dialog" onClick={p.onSaveAs}>{t.chainSaveAs}</button>
           <button ref={newRef} type="button" class="btn btn-sm" title={t.chainNewHint} onClick={() => (m.confirmNew ? setConfirm(true) : p.onNew())}>{t.chainNew}</button>
@@ -282,7 +283,7 @@ export function ChainsDialog(p: ChainsDialogProps) {
           <span class="chains-saveas-row">
             <input disabled={p.empty} id={`${titleId}-name`} type="text" value={ui.saveAs} placeholder={p.defaultName} aria-label={t.chainSaveAsLabel}
               onInput={(e) => dispatch({ type: "saveAsDraft", value: (e.currentTarget as HTMLInputElement).value })} />
-            <button type="submit" class="btn" disabled={p.empty}>{t.chainSaveAsButton}</button>
+            <button type="submit" class="btn btn-confirm" disabled={p.empty}>{t.chainSaveAsButton}</button>
           </span>
           <SettingSwitch compact label={t.stockFreeze} checked={freeze} onChange={setFreeze}
             disabled={p.empty || (!p.frozen && !p.canFreeze)}
@@ -341,7 +342,7 @@ function ChainRow(p: {
     actions = (
       <span class="chain-confirm" role="group" aria-label={question}>
         <span class="chain-confirm-text">{question}</span>
-        <button type="button" class="btn btn-sm" disabled={p.empty} onClick={() => p.load(row.id, true)}>{t.chainSaveContinue}</button>
+        <button type="button" class="btn btn-sm btn-confirm" disabled={p.empty} onClick={() => p.load(row.id, true)}>{t.chainSaveContinue}</button>
         <button type="button" class="btn btn-sm" onClick={() => p.load(row.id, false)}>{t.chainReplace}</button>
         <button type="button" class="btn btn-sm" data-autofocus onClick={p.cancelRow}>{t.chainCancel}</button>
       </span>
@@ -369,7 +370,7 @@ function ChainRow(p: {
                   p.commitRename();
                 }
               }} />
-            <button type="button" class="btn btn-sm" onClick={p.commitRename}>{t.chainRenameOk}</button>
+            <button type="button" class="btn btn-sm btn-confirm" onClick={p.commitRename}>{t.chainRenameOk}</button>
             <button type="button" class="btn btn-sm" onClick={p.cancelRow}>{t.chainCancel}</button>
           </span>
         ) : (
@@ -379,10 +380,10 @@ function ChainRow(p: {
         {row.frozen && <span class="badge">{t.stockFixed}</span>}
         {row.current && <span class="badge">{t.chainsCurrentMark}</span>}
         {row.modified && (
-          <span class="chain-mod" title={t.chainModifiedHint}>
+          <Tip class="chain-mod" text={t.chainModifiedHint} label={t.chainModified + ". " + t.chainModifiedHint}>
             <span class="chain-dot" aria-hidden="true" />
             {t.chainModified}
-          </span>
+          </Tip>
         )}
         <span class="chain-meta">
           <time class="muted" dateTime={row.updatedAt}>{fill(t.chainsUpdated, { date: row.date })}</time>

@@ -45,7 +45,7 @@ describe("схема: электроника, настройки по умолч
 
   it("число узлов и лент совпадает с моделью", () => {
     expect(model.nodes.length).toBeGreaterThan(3);
-    expect(html.includes("Скрыть излишки на схеме")).toBe(model.nodes.some(n => n.kind === "surplus"));
+    expect(html.includes("Скрыть отдельные узлы излишков")).toBe(model.nodes.some(n => n.kind === "surplus"));
     expect(count(html, /class="scheme-node /g)).toBe(model.nodes.length);
     expect(count(html, /class="scheme-link /g)).toBe(model.links.length);
   });
@@ -88,9 +88,10 @@ const unescape = (s: string) => s.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&")
 
 /** Блоки узлов, значки «×N» и подписи с подложкой не выходят за viewBox; строки подписи помещаются в подложку. */
 function expectInsideViewBox(html: string) {
-  const vb = html.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/)!;
-  const W = Number(vb[1]);
-  const H = Number(vb[2]);
+  const svg = html.match(/<svg[^>]*role="group"[^>]*>/)![0];
+  const vb = attr(svg, "viewBox")!.split(" ").slice(2);
+  const W = Number(vb[0]);
+  const H = Number(vb[1]);
   const eps = 0.5;
   const box = (tag: string) => ["x", "y", "width", "height"].map((k) => Number(attr(tag, k))) as [number, number, number, number];
   const inside = ([x, y, w, h]: [number, number, number, number]) => {
@@ -117,6 +118,7 @@ function expectInsideViewBox(html: string) {
     }
   }
   expect(checked).toBeGreaterThan(0);
+  return W;
 }
 
 describe("схема вписана в окно: ничего не выходит за viewBox", () => {
@@ -138,8 +140,7 @@ describe("схема вписана в окно: ничего не выходи�
           it(`${name}, сырьё ${excludeRaw ? "исключено" : "строится"}, вода ${water ? "вкл." : "выкл."}, ${size.label}`, () => {
             const { html } = draw({ ...p, excludeRaw }, water, size);
             expect(html).not.toMatch(/NaN|Infinity/);
-            expectInsideViewBox(html);
-            const w = Number(html.match(/viewBox="0 0 ([\d.]+)/)![1]);
+            const w = expectInsideViewBox(html);
             if (!size.narrow) expect(w).toBe(size.width);
             else expect(w).toBeGreaterThanOrEqual(size.width);
           });

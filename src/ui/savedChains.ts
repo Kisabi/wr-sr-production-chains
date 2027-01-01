@@ -8,7 +8,7 @@ import { dicts, fill, type Lang } from "../i18n";
 import { choiceStatus, isPendingVehicleModel, requiredMods } from "./mods/pending";
 import { checkUtilityOptions, DEFAULT_UTILITY_OPTIONS, parseUtilityOptions, type UtilityOptions } from "./utilityOptions";
 import { checkWasteOptions, DEFAULT_WASTE_OPTIONS, parseWasteOptions, type WasteOptions } from "./wasteOptions";
-import { formatBuildings, formatFactories, formatGoals, formatSignificant } from "./format";
+import { vehicleRateText, formatBuildings, formatFactories, formatGoals, formatSignificant } from "./format";
 import { perDayUnit, resourceName } from "./names";
 import {
   DEFAULT_EXACT_LOAD,
@@ -49,7 +49,8 @@ export const BUNDLE_FORMAT = "wrsr-chains/bundle";
  * utilities (электростанция, очистные, скважина сводки «Что подключить»). 4 — фиксированные остатки. Снимки версий 1–3 читаются: недостающие поля
  * по умолчанию, без предупреждения. Файл новее CHAIN_VERSION — отказ.
  */
-export const CHAIN_VERSION = 4;
+export const CHAIN_VERSION = 5;
+const snapshotVersion = (state: ChainSnapshotState): 4 | 5 => state.vehicleTargets.some(v => v.queue) ? 5 : 4;
 /** Имя по умолчанию — названия целей (ресурсы, затем модели) через «, », не длиннее (с многоточием). */
 export const DEFAULT_NAME_MAX = 40;
 
@@ -85,7 +86,7 @@ export interface ChainSnapshotState {
 
 export interface ChainSnapshot {
   format: typeof CHAIN_FORMAT;
-  version: typeof CHAIN_VERSION;
+  version: 4 | typeof CHAIN_VERSION;
   id: string;
   name: string;
   /** ISO 8601. */
@@ -100,7 +101,7 @@ export interface ChainSnapshot {
 
 export interface ChainBundle {
   format: typeof BUNDLE_FORMAT;
-  version: typeof CHAIN_VERSION;
+  version: 4 | typeof CHAIN_VERSION;
   chains: ChainSnapshot[];
 }
 
@@ -367,14 +368,14 @@ export function parseSnapshot(v: unknown, ctx: ParseContext): ParseResult<ChainS
   const { state, warnings } = normalizeState(o.state);
   if ("fixedStock" in o.state) {
     const fixed = readFixedStock(o.state.fixedStock);
-    if (o.version !== 4 || !fixed) return { ok: false, error: { kind: "format" } };
+    if ((o.version !== 4 && o.version !== 5) || !fixed) return { ok: false, error: { kind: "format" } };
     state.fixedStock = fixed;
   }
   const now = ctx.now.toISOString();
   const createdAt = isDate(o.createdAt) ? o.createdAt : now;
   const snapshot: ChainSnapshot = {
     format: CHAIN_FORMAT,
-    version: CHAIN_VERSION,
+    version: snapshotVersion(state),
     id: typeof o.id === "string" && o.id !== "" ? o.id : ctx.newId(),
     name: typeof o.name === "string" ? o.name.trim() : "",
     createdAt,
@@ -521,7 +522,7 @@ export function makeSnapshot(state: ChainSnapshotState, name: string, ctx: SaveC
   const s = cleanState(state);
   return {
     format: CHAIN_FORMAT,
-    version: CHAIN_VERSION,
+    version: snapshotVersion(s),
     id: ctx.newId(),
     name: name.trim(),
     createdAt: now,
@@ -543,7 +544,7 @@ export function chainQuantity(data: GameData | null, targets: readonly NameTarge
     const n = vehicleAmount(v);
     if (n === null) return "";
     if (v.period === "buildings") return formatFactories(n, lang);
-    return formatSignificant(n, 12, lang) + " " + (v.period === "month" ? dicts[lang].vehUnitMonth : dicts[lang].vehUnitYear);
+    return vehicleRateText(formatSignificant(n, 12, lang), v.period, lang);
   }
   const t = targets[0];
   if (!t?.targetMode) return "";
@@ -730,7 +731,7 @@ export function applySnapshot(v1: Saved, s: ChainSnapshot): { v1: Saved; targets
 export const exportChainText = (s: ChainSnapshot): string => `${JSON.stringify(s, null, 2)}\n`;
 
 export const exportBundleText = (chains: readonly ChainSnapshot[]): string =>
-  `${JSON.stringify({ format: BUNDLE_FORMAT, version: CHAIN_VERSION, chains: [...chains] } satisfies ChainBundle, null, 2)}\n`;
+  `${JSON.stringify({ format: BUNDLE_FORMAT, version: chains.some(c => c.version === 5) ? 5 : 4, chains: [...chains] } satisfies ChainBundle, null, 2)}\n`;
 
 /** wrsr-chain-<имя>.json: в имени — буквы любого языка, цифры, пробел, «-», «_»; пробелы → «-». */
 export function chainFileName(name: string): string {

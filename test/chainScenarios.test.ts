@@ -45,7 +45,7 @@ it("глинозём и малый химзавод — единственный
         expect(lines.head).toBe(exactLoad ? "0,00 т/день" : "0,65 т/день");
         expect(lines.sub).toBe(exactLoad ? "Целиком в цепочку" : "Излишек");
       }
-      expect(hidden.links.some(l => l.target === goal.id)).toBe(false);
+      expect(hidden.links.filter(l => l.target === goal.id)).toEqual(flows);
     }
   }
 });

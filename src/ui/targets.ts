@@ -1,6 +1,6 @@
 // Список целей панели ввода: хранение (targets.v2 — цели, переопределения производителя и «без излишков»), миграция с targets.v1
 // и со старой одной цели, новая цель, смена режима. Чистые функции, без DOM (кроме load/save — обёрток над localStorage).
-import { MAX_FACTORY_MODELS, buildingDlcOn, isLineResource, producersOf, selectedProducer, unitsPerDay, type ChainResult, type ChainTarget, type DlcId, type GameData, type OutputOptions, type ProducerMode, type VehicleTargetMode } from "../core";
+import { MAX_FACTORY_QUEUE, type FactoryBatch, MAX_FACTORY_MODELS, buildingDlcOn, isLineResource, producersOf, selectedProducer, unitsPerDay, type ChainResult, type ChainTarget, type DlcId, type GameData, type OutputOptions, type ProducerMode, type VehicleTargetMode } from "../core";
 import type { Lang } from "../i18n";
 import { formatBuildings, formatTons } from "./format";
 import { perDayUnit, resourceName } from "./names";
@@ -486,6 +486,8 @@ export interface VehicleTargetInput {
    * Нет поля — одна модель (model) с долей 100 % (старые сохранения). В режимах «в месяц / в год» поля нет.
    */
   models?: FactoryModel[];
+  /** Ordered batches. Absence preserves legacy workday shares. */
+  queue?: FactoryBatch[];
 }
 
 /** Модель ряда завода: id и вес (доля мощности линии = вес / сумма весов ряда). */
@@ -495,19 +497,21 @@ export interface FactoryModel {
 }
 
 /** Запись цели-техники в хранилище и в сохранённой цепочке: models пишется только в режиме «зданий». */
-export const serializeVehicle = ({ model, amount, period, models }: VehicleTargetInput): VehicleTargetInput => ({
+export const serializeVehicle = ({ model, amount, period, models, queue }: VehicleTargetInput): VehicleTargetInput => ({
   model,
   amount,
   period,
-  ...(period === "buildings" && models && models.length > 0 ? { models: models.map((m) => ({ model: m.model, weight: m.weight })) } : {}),
+  ...(period === "buildings" && queue ? { queue: queue.map(({ model, count }) => ({ model, count })) } :
+    period === "buildings" && models && models.length > 0 ? { models: models.map((m) => ({ model: m.model, weight: m.weight })) } : {}),
 });
 
 /** Ряд моделей строки: у «зданий» — models (или одна model с весом 1); в периодах — одна модель. */
-export const factoryModelsOf = (v: Pick<VehicleTargetInput, "model" | "period" | "models">): FactoryModel[] =>
+export const factoryModelsOf = (v: Pick<VehicleTargetInput, "model" | "period" | "models" | "queue">): FactoryModel[] =>
+  v.period === "buildings" && v.queue ? v.queue.map(({ model }) => ({ model, weight: 1 })) :
   v.period === "buildings" && v.models && v.models.length > 0 ? v.models : [{ model: v.model, weight: 1 }];
 
-/** Новая цель-техника: 1 шт в месяц. */
-export const defaultVehicleTarget = (model: string): VehicleTargetInput => ({ model, amount: "1", period: "month" });
+/** Новая цель-техника: один завод, в очереди одна машина. */
+export const defaultVehicleTarget = (model: string): VehicleTargetInput => ({ model, amount: "1", period: "buildings", queue: [{ model, count: 1 }] });
 
 const isPeriod = (v: unknown): v is VehicleTargetMode => v === "buildings" || v === "month" || v === "year";
 
@@ -516,6 +520,15 @@ export function parseVehicleTarget(v: unknown): VehicleTargetInput | null {
   if (!isObj(v) || typeof v.model !== "string" || v.model === "" || !isPeriod(v.period)) return null;
   const amount = typeof v.amount === "string" ? v.amount : typeof v.amount === "number" && Number.isFinite(v.amount) ? String(v.amount) : null;
   if (amount === null) return null;
+  if (v.period === "buildings" && v.queue !== undefined) {
+    if (!Array.isArray(v.queue) || !v.queue.length || v.queue.length > MAX_FACTORY_QUEUE) return null;
+    const queue: FactoryBatch[] = [];
+    for (const b of v.queue) {
+      if (!isObj(b) || typeof b.model !== "string" || !b.model || typeof b.count !== "number" || !Number.isSafeInteger(b.count) || b.count < 1) return null;
+      queue.push({ model: b.model, count: b.count });
+    }
+    return { model: queue[0]!.model, amount, period: v.period, queue };
+  }
   const models = v.period === "buildings" ? parseFactoryModels(v.models) : [];
   if (models.length === 0) return { model: v.model, amount, period: v.period };
   return { model: models[0]!.model, amount, period: v.period, models };
@@ -575,7 +588,7 @@ export function mergeVehicleTargets<T extends VehicleTargetInput>(list: readonly
   const out: T[] = [];
   for (const v of list) {
     // Завод с несколькими моделями (итерация 3, п. 4) ни во что не сливается и ничего не принимает: модель в нём — часть ряда.
-    if ((v.models?.length ?? 0) > 1) {
+    if (v.queue || (v.models?.length ?? 0) > 1) {
       out.push(v);
       continue;
     }
@@ -605,6 +618,10 @@ export function pruneUnknownVehicles<T extends VehicleTargetInput>(list: readonl
   let changed = false;
   const out: T[] = [];
   for (const v of list) {
+    if (v.queue) {
+      out.push(v); // Q-29: сохраняем недоступные позиции до восстановления модели.
+      continue;
+    }
     // Завод: неизвестные модели выпадают из ряда, строка остаётся, пока в ряду есть известные.
     const models = v.period === "buildings" && v.models ? v.models : undefined;
     const ids = models ? models.map((m) => m.model) : [v.model];

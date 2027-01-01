@@ -1,3 +1,4 @@
+import { HelpLink } from "./Help";
 import { UtilityMetrics } from "./UtilityMetrics";
 import { Fragment, type ComponentChildren } from "preact";
 import { useId, useRef, useState } from "preact/hooks";
@@ -6,7 +7,7 @@ import type { BuildingNameMode } from "../settings";
 import { TABS, type Tab, type UtilitiesSection } from "../storage";
 import { visibleWasteRows, type BuildingRow, type Cell, type NotCounted, type ResourceRow, type SkipInfo, type ViewModel, type WarningItem, type WasteAmountView, type WasteBar, type WasteView } from "../viewModel";
 import { nextAutoIcon, TableWrap, type FitInfo } from "./TableWrap";
-import { BuildingCardView, SkipCardView } from "./Cards";
+import { BuildingCardView, Flows, MetricTable, SkipCardView, type Metric } from "./Cards";
 import { HoverCard, InfoTip, Tip } from "./HoverCard";
 import { compactPowerBound, compactTableText, EMPTY_NUM, NumberBody, NumText } from "./NumText";
 import { CountCell, Head } from "./TableHead";
@@ -20,6 +21,8 @@ import { ProducerSelect } from "./ProducerSelect";
 import { MiniSwitch } from "./SettingSwitch";
 import { ModelIcon } from "./ModelIcon";
 import type { ConnectCard, ConnectRow, ConnectView } from "../connectView";
+import { CycleMaterials } from "./CycleTip";
+import type { CycleView } from "../vehicleRows";
 import type { LineTipRow } from "../vehicleOutput";
 import { BoltIcon, ChevronIcon, DropIcon, GaugeDemandIcon, GaugeFullIcon, Icon, WarnIcon, WorkerIcon } from "./Icon";
 
@@ -38,7 +41,7 @@ function StaffBreakdown({ t, staff, id }: { t: Dict; staff: ViewModel["staffing"
         <tbody>{staff.rows.map(cells)}</tbody>
         <tfoot>{cells(staff.total)}</tfoot>
       </table>
-      <p>{t.staffScope}</p>
+      <p>{t.staffScope} <HelpLink t={t} topic="staff" /></p>
     </div>
   );
 }
@@ -104,13 +107,22 @@ function PowerBound({ text }: { text: string }) {
   return short === text ? <>{text}</> : <Tip text={text} label={text}>{short}</Tip>;
 }
 
-function ConnectRowView({ t, r }: { t: Dict; r: ConnectRow }) {
+function ConnectRowView({ t, r, power }: { t: Dict; r: ConnectRow; power?: ConnectRow[] }) {
+  const rows: Metric[] = r.id === "sum" && power
+    ? power.filter(x => ["chain", "waterSupply", "processing", "sum"].includes(x.id) && x.value)
+      .map(x => [x.label, x.value + " " + t.unitMW])
+    : [];
   const label = (
     <span class="connect-label">
       {r.icon && <Icon icon={r.icon} alt="" size={16} />}
       <span class="connect-name">{r.label}</span>
       {r.count && <span class="connect-count num">{r.count}</span>}
-      {r.estimate ? <WaterEstimateTip estimate={r.estimate} /> : r.hint && <InfoTip text={r.hint} label={r.label} />}
+      {rows.length ? (
+        <HoverCard class="tip info-tip" label={t.tipPowerPeak + ". " + rows.map(([label, value]) => label + ": " + value).join(". ")}
+          content={() => <MetricTable symbol={<BoltIcon />} emphasis={r.label} title={t.tipPowerPeak} rows={rows} note={t.powerMinNote} />}>
+          <span aria-hidden="true">i</span>
+        </HoverCard>
+      ) : r.estimate ? <WaterEstimateTip estimate={r.estimate} /> : r.hint && <InfoTip text={r.hint} label={r.label} />}
     </span>
   );
   const body = (
@@ -166,7 +178,7 @@ function ConnectCardView({ t, c, onSection }: { t: Dict; c: ConnectCard; onSecti
       <ul class="connect-rows">{c.rows.map((r, index) => <Fragment key={r.id}>
         {c.id === "waste" && index === 2 && <li class="connect-route-divider" aria-hidden="true" />}
         {r.routeMark && <li class="connect-route-mark" aria-hidden="true">{r.routeMark}</li>}
-        <ConnectRowView t={t} r={r} />
+        <ConnectRowView t={t} r={r} power={c.id === "power" ? c.rows : undefined} />
       </Fragment>)}</ul>
     </div>
   );
@@ -231,21 +243,24 @@ function WasteAmount({ t, a, name, sub, unit, children }: { t: Dict; a: WasteAmo
 }
 
 /** Полоса «Доля»: смешанные и опасные разными цветами; минимальная ширина задаётся всей полосе. */
-function WasteShareBar({ t, w, bar, share, name }: { t: Dict; w: WasteView; bar: WasteBar; share: string; name: string }) {
+function WasteShareBar({ t, w, bar, share, name, mixed, hazardous, total }: { mixed: string; hazardous: string; total: string; t: Dict; w: WasteView; bar: WasteBar; share: string; name: string }) {
   const sum = bar.mixed + bar.hazardous;
   if (!(sum > BAR_EPS)) return <span class="dim">—</span>;
   const pct = (v: number) => `${(Math.min(1, v) * 100).toFixed(2)}%`;
   const label = `${name}: ${t.wasteColShare} ${share}`;
   return (
-    <Tip class="wbar" text={label} label={label} focusable={false}>
+    <HoverCard class="tip wbar" label={label} content={() => <MetricTable title={name} emphasis={t.wasteColTotal} rows={[
+      [w.mixedName, mixed + " " + w.unit, w.mixedIcon], [w.hazardousName, hazardous + " " + w.unit, w.hazardousIcon],
+      [t.wasteColTotal, total + " " + w.unit], [t.wasteColShare, share],
+    ]} />}>
       <span class="wbar-track" aria-hidden="true">
         <span class="wbar-fill" style={{ width: pct(sum) }}>
-          {bar.mixed > BAR_EPS && <span class="wbar-seg wbar-mixed" style={{ width: pct(bar.mixed / sum) }} title={w.mixedName} />}
-          {bar.hazardous > BAR_EPS && <span class="wbar-seg wbar-hazardous" style={{ width: pct(bar.hazardous / sum) }} title={w.hazardousName} />}
+          {bar.mixed > BAR_EPS && <span class="wbar-seg wbar-mixed" style={{ width: pct(bar.mixed / sum) }} />}
+          {bar.hazardous > BAR_EPS && <span class="wbar-seg wbar-hazardous" style={{ width: pct(bar.hazardous / sum) }} />}
         </span>
       </span>
       <span class="wbar-text num" aria-hidden="true">{share}</span>
-    </Tip>
+    </HoverCard>
   );
 }
 
@@ -311,7 +326,7 @@ export function WasteTable({ t, w, showAll, onShowAll }: { t: Dict; w: WasteView
                   </span>
                 </th>
                 <td class="num"><span class="mul" aria-hidden="true">×</span>{r.count}</td>
-                <td class="wbar-cell"><WasteShareBar t={t} w={w} bar={r.bar} share={r.share} name={r.name} /></td>
+                <td class="wbar-cell"><WasteShareBar t={t} w={w} bar={r.bar} mixed={r.mixed.text} hazardous={r.hazardous.text} total={r.total} share={r.share} name={r.name} /></td>
                 <td class="num"><WasteAmount t={t} a={r.mixed} name={w.mixedName} sub={r.name} unit={w.unit}><NumText text={r.mixed.text} hasTip={r.mixed.composition.length > 0} /></WasteAmount></td>
                 <td class="num"><WasteAmount t={t} a={r.hazardous} name={w.hazardousName} sub={r.name} unit={w.unit}><NumText text={r.hazardous.text} hasTip={r.hazardous.composition.length > 0} /></WasteAmount></td>
                 <td class="num"><NumText text={r.total} /></td>
@@ -321,7 +336,7 @@ export function WasteTable({ t, w, showAll, onShowAll }: { t: Dict; w: WasteView
             <tr class="waste-total dt-total">
               <th scope="row" class="name">{t.wasteColTotal}</th>
               <td class="num">{w.total.count}</td>
-              <td class="wbar-cell"><WasteShareBar t={t} w={w} bar={w.total.bar} share={totalShare} name={t.wasteColTotal} /></td>
+              <td class="wbar-cell"><WasteShareBar t={t} w={w} bar={w.total.bar} mixed={w.total.mixed} hazardous={w.total.hazardous} total={w.total.total} share={totalShare} name={t.wasteColTotal} /></td>
               <td class="num"><WasteAmount t={t} a={w.mixed} name={w.mixedName} unit={w.unit}><NumText text={w.total.mixed} hasTip={w.mixed.composition.length > 0} /></WasteAmount></td>
               <td class="num"><WasteAmount t={t} a={w.hazardous} name={w.hazardousName} unit={w.unit}><NumText text={w.total.hazardous} hasTip={w.hazardous.composition.length > 0} /></WasteAmount></td>
               <td class="num"><NumText text={w.total.total} /></td>
@@ -446,9 +461,20 @@ export function Tabs({ t, tab, onTab, statsMark, extra, children }: { t: Dict; t
 // --- Таблица ---------------------------------------------------------------
 
 /** grp — последняя колонка группы: справа тонкая вертикальная линия (`grp-end`, app.css). */
-const Num = ({ c, grp, estimate, digits = 2 }: { c: string | Cell; digits?: number; grp?: boolean; estimate?: WaterEstimate }) => {
+const groupTitle = (t: Dict, r: BuildingRow) =>
+  r.id === null ? t.staffChain : r.name + (r.count === "1" ? "" : " × " + r.count);
+
+
+const Num = ({ c, grp, estimate, digits = 2, values }: { c: string | Cell; digits?: number; grp?: boolean; estimate?: WaterEstimate; values?: { title: string; rows: Metric[]; note?: string } }) => {
   const cls = grp ? "num grp-end" : "num";
   if (estimate) return <td class={cls}><WaterEstimateTip estimate={estimate}><NumText hasTip text={typeof c === "string" ? c : c.text} /></WaterEstimateTip></td>;
+  const text = typeof c === "string" ? c : c.text;
+  if (values && text !== "—") {
+    const label = typeof c !== "string" && c.title ? text + ". " + c.title : text + ". " + values.title;
+    return <td class={cls}><HoverCard class="tip" label={label} content={() => <MetricTable {...values} />}>
+      <NumText hasTip digits={digits} text={text} />
+    </HoverCard></td>;
+  }
   if (typeof c === "string") return <td class={cls}><NumText text={c} /></td>;
   return <td class={cls}>{c.title ? <Tip text={compactTableText(c.text, digits) === c.text ? c.title : [c.text, c.title]} label={`${c.text}. ${c.title}`}><NumText hasTip digits={digits} text={c.text} /></Tip> : <NumText digits={digits} text={c.text} />}</td>;
 };
@@ -457,15 +483,30 @@ const Num = ({ c, grp, estimate, digits = 2 }: { c: string | Cell; digits?: numb
  * Работники: число и, если есть люди с высшим образованием, мелкая вторая строка «+ 250» (у «Итого» — «в т. ч. 250»);
  * места и распределение — в подсказке и для скринридера (колонка узкая, фраза в неё не помещается).
  */
-function WorkersCell({ r }: { r: BuildingRow }) {
+function WorkersCell({ t, r }: { t: Dict; r: BuildingRow }) {
   const p = r.professors;
   const lines = r.staffTip ?? (p ? [p.title ?? p.text] : []);
   if (!lines.length) return <Num c={r.workers} grp />;
+  const staff = r.staffBreakdown;
+  const title = groupTitle(t, r);
+  const pair = (label: string, values: { required: string; places: string }) => (
+    <tr><th scope="row">{label}</th><td>{values.required}</td><td>{values.places}</td></tr>
+  );
   return (
     <td class="num grp-end">
-      <Tip text={lines} label={lines.join(". ")}>
+      <HoverCard class="tip" label={title + ". " + lines.join(". ")} content={() => staff ? (
+        <div class="building-tip staff-tip">
+          <strong>{title}</strong>
+          <table>
+            <thead><tr><th scope="col">{t.staffCategory}</th><th scope="col">{t.staffRequired}</th><th scope="col">{t.staffPositions}</th></tr></thead>
+            <tbody>{pair(t.staffWorkers, staff.workers)}{staff.engineers && pair(t.staffSpecialists, staff.engineers)}</tbody>
+            {staff.engineers && <tfoot>{pair(t.totalRow, staff.total)}</tfoot>}
+          </table>
+          {r.staffNotes?.map((note, i) => <p key={i} class="hcard-line">{note}</p>)}
+        </div>
+      ) : lines.map((line, i) => <p key={i}>{line}</p>)}>
         <span aria-hidden="true"><NumText hasTip text={r.workers} />{p && <span class="num-sub">{p.text}</span>}</span>
-      </Tip>
+      </HoverCard>
     </td>
   );
 }
@@ -496,6 +537,8 @@ function OutputCell({ t, r, resourceName, onExactRow, mode, unit, card }: { card
   const toggle = r.exactLoad !== undefined && r.resource !== undefined;
   return (
     <Tag class="output grp-end">
+      <span class={toggle && o.main.length > 1 ? "out-products" : "out-single"}
+        style={toggle && o.main.length > 1 ? { gridTemplateRows: `repeat(${o.main.length}, 24px)` } : undefined}>
       {o.main.map((m, i) => (
         <span key={m.resource} class="out-main">
           <Icon icon={m.icon} alt={m.name} size={20} />
@@ -505,8 +548,11 @@ function OutputCell({ t, r, resourceName, onExactRow, mode, unit, card }: { card
           {i > 0 && r.jointRefinery && mode && <ModeButton t={t} actions={mode} resource={m.resource} name={m.name} icon={m.icon} unit={unit} />}
           {i === 0 && r.resource !== undefined && mode && <ModeButton t={t} actions={mode} resource={r.resource} name={resourceName} icon={m.icon} unit={unit} />}
           <span class="out-amount">
-            {card ? <span class="num out-text"><NumberBody text={m.fullText ?? m.text} /></span> : m.fullText ? (
-              <Tip class="num out-text out-compact" text={m.fullText} label={m.fullText}><NumText hasTip text={m.text} /></Tip>
+            {card ? <span class="num out-text"><NumberBody text={m.fullText ?? m.text} /></span> : m.daily ? (
+              <HoverCard class={m.fullText ? "num tip out-text out-compact" : "num tip out-text"} label={m.fullText ?? m.text}
+                content={() => <MetricTable title={m.name} symbol={<Icon icon={m.icon} alt="" size={20} />} emphasis={m.daily!.some(([key]) => key === t.tipMineOutput) ? t.tipMineOutput : t.colOutputShort} rows={m.daily!} note={m.dailyNote} />}>
+                <NumText hasTip text={m.text} />
+              </HoverCard>
             ) : <span class="num out-text"><NumText text={m.text} /></span>}
             {/* Загрузка — в той же строке, слот закреплён у всех строк с переключателем: режим не меняет размеры. */}
             {i === 0 && toggle && (!card || o.load) && (
@@ -521,6 +567,7 @@ function OutputCell({ t, r, resourceName, onExactRow, mode, unit, card }: { card
           </span>
         </span>
       ))}
+      </span>
       {r.existingTag && (
         <span class="out-tag">
           {card ? fill(t.rowExistingTag, { value: r.existingTag.value }) : <NumText text={fill(t.rowExistingTag, { value: r.existingTag.value })} />}
@@ -551,7 +598,8 @@ function LineOutputCell({ t, o }: { t: Dict; o: NonNullable<BuildingRow["output"
   const items = o.vehicles ?? [];
   if (items.length === 0) return <td class="output grp-end" />;
   const rows = o.vehiclesTable ?? [];
-  const tip = o.vehiclesTip ?? [];
+  const needs = o.lineNeeds ?? [];
+  const tip = [...(o.cycle ? [o.cycle.title, ...o.cycle.models.map(m => m.name + " ×" + m.count)] : []), ...(o.vehiclesTip ?? []), ...(needs.length ? [t.lineNeeds, ...needs.map(f => f.name + " " + f.text)] : [])];
   const single = items.length === 1 ? items[0]! : null;
   const label = `${fill(t.lineOutputLabel, { list: items.map((v) => v.text).join(", ") })}${o.load ? `, ${fill(t.outputLoad, { value: o.load })}` : ""}. ${tip.join(" ")}`;
   return (
@@ -560,8 +608,16 @@ function LineOutputCell({ t, o }: { t: Dict; o: NonNullable<BuildingRow["output"
         <span class="out-veh-icons">
           {items.map((v) => <ModelIcon key={v.model} t={t} model={v.model} icon={v.icon} size={24} />)}
         </span>
-        <HoverCard class="tip out-veh-sum" label={label} content={() => <LineTipTable t={t} head={o.vehiclesHead ?? ""} rows={rows} />}>
-          <span aria-hidden="true">
+        <HoverCard class="tip out-veh-sum" label={label} content={() => (
+          <div class="hcard-body">
+            <LineTipTable t={t} head={o.vehiclesHead ?? ""} rows={rows} cycle={o.cycle} />
+            {o.cycle ? <CycleMaterials t={t} cycle={o.cycle} /> : needs.length > 0 && <>
+              <strong class="line-needs">{t.lineNeeds}</strong>
+              <Flows items={needs} />
+            </>}
+          </div>
+        )}>
+          <span class="out-veh-values" aria-hidden="true">
             {single && <span class="num out-veh-amount"><NumText hasTip text={single.ownAmount} /></span>}
             {o.load && <span class="out-load">{o.load}</span>}
           </span>
@@ -572,15 +628,17 @@ function LineOutputCell({ t, o }: { t: Dict; o: NonNullable<BuildingRow["output"
 }
 
 /** Мини-таблица подсказки линии: шапка с загрузкой и строки «модель | в сутки | в месяц | в год | доля трудодней». */
-function LineTipTable({ t, head, rows }: { t: Dict; head: string; rows: LineTipRow[] }) {
+function LineTipTable({ t, head, rows, cycle }: { t: Dict; head: string; rows: LineTipRow[]; cycle?: CycleView }) {
   return (
     <div class="line-tip">
       <p class="hcard-line">{head}</p>
+      {cycle && <strong>{t.vehCycleOne} · {cycle.title}</strong>}
       <table>
         <thead>
           <tr>
             <th scope="col">{t.lineColModel}</th>
             <th scope="col" class="num">{t.lineColDay}</th>
+            {cycle && <th class="num" scope="col">{t.vehCycleCol}</th>}
             <th scope="col" class="num">{t.lineColMonth}</th>
             <th scope="col" class="num">{t.lineColYear}</th>
             <th scope="col" class="num">{t.lineColShare}</th>
@@ -591,6 +649,7 @@ function LineTipTable({ t, head, rows }: { t: Dict; head: string; rows: LineTipR
             <tr key={r.model}>
               <th scope="row"><span class="named"><Icon icon={r.icon} alt="" size={20} /><span>{r.name}</span></span></th>
               <td class="num">{r.perDay}</td>
+              {cycle && <td class="num">{cycle.models.find(m => m.model === r.model)?.count}</td>}
               <td class="num">{r.perMonth}</td>
               <td class="num">{r.perYear}</td>
               <td class="num">{r.share}</td>
@@ -602,33 +661,6 @@ function LineTipTable({ t, head, rows }: { t: Dict; head: string; rows: LineTipR
   );
 }
 
-/** Группы «Как считается»: заголовок и абзацы (порядок — от зданий к хранению). */
-export function howGroups(t: Dict): [string, string[]][] {
-  return [
-    [t.howGroupBuildings, [t.how1, t.how2, t.howProfessors, t.how3, t.how10, t.how9, t.how6, t.how13, t.howForestry]],
-    [t.howGroupPower, [t.how4, t.howConnect, t.howConnectUtilities]],
-    [t.howGroupWater, [t.how5, t.how11, t.how8, t.how7, t.how12]],
-    [t.howGroupModes, [t.howModes]],
-    [t.howGroupWaste, [t.howWaste, t.howWastePath]],
-    [t.howGroupVehicles, [t.howVehicles1, t.howVehicles2, t.howVehicles3]],
-    [t.howGroupStorage, [t.how14, t.howMods]],
-  ];
-}
-
-/** «Как считается» под результатом: раскрывающийся блок с группами. */
-export function HowItWorks({ t }: { t: Dict }) {
-  return (
-    <details class="how">
-      <summary>{t.howTitle}</summary>
-      {howGroups(t).map(([title, items]) => (
-        <section key={title} class="how-group">
-          <h3>{title}</h3>
-          <ul>{items.map((x) => <li key={x}>{x}</li>)}</ul>
-        </section>
-      ))}
-    </details>
-  );
-}
 
 /** Источник «Уже есть»: «стат.» / «вручную», пояснение — в подсказке. */
 function SrcTag({ t, src }: { t: Dict; src: "stats" | "manual" }) {
@@ -800,24 +832,46 @@ export function BuildingsTable({ t, vm, nameMode, detail = false, onProducer, on
   if (rows.length === 0 && !hasSupply) return <p class="muted">{t.noBuildings}</p>;
   const ic = vm.icons;
   const cols = detail ? 10 : 6;
-  const cells = (r: BuildingRow, estimates?: ViewModel["waterEstimates"]) =>
-    detail ? (
+  const cells = (r: BuildingRow, estimates?: ViewModel["waterEstimates"]) => {
+    const title = groupTitle(t, r);
+    const amount = (text: string, unit: string) => text === "—" ? text : text + " " + unit;
+    const water = {
+      title,
+      rows: [
+        [t.tipDrinking, amount(r.water, t.colPerDayM3)],
+        [t.tipIndustrial, amount(r.techWater, t.colPerDayM3)],
+        [t.tipWaterUse, amount(r.waterTotal, t.colPerDayM3)],
+        [t.utilTileFlow, amount(r.sewage, t.colPerDayM3)],
+      ] as Metric[],
+      note: r.sewageTitle, emphasis: t.tipWaterUse, symbol: <DropIcon />,
+    };
+    const power = {
+      title,
+      rows: [
+        [t.tipPowerProcess, amount(r.processMW, t.unitMW)],
+        [t.tipPowerPeak, amount(r.totalMW.text, t.unitMW)],
+        [t.tipEnergyDay, amount(r.totalMWh.text, t.summaryPowerMWhUnit)],
+      ] as Metric[],
+      note: r.totalMW.title, emphasis: t.tipPowerPeak, symbol: <BoltIcon />,
+    };
+    return detail ? (
       <>
-        <WorkersCell r={r} />
-        <Num c={r.water} estimate={estimates?.drinking} />
-        <Num c={r.techWater} />
-        <Num c={{ text: r.sewage, ...(r.sewageTitle ? { title: r.sewageTitle } : {}) }} grp estimate={estimates?.sewage} />
-        <Num c={r.processMW} />
-        <Num c={r.totalMW} />
-        <Num c={r.totalMWh} digits={1} />
+        <WorkersCell t={t} r={r} />
+        <Num c={r.water} values={water} estimate={estimates?.drinking} />
+        <Num c={r.techWater} values={water} />
+        <Num c={{ text: r.sewage, ...(r.sewageTitle ? { title: r.sewageTitle } : {}) }} grp values={water} estimate={estimates?.sewage} />
+        <Num c={r.processMW} values={power} />
+        <Num c={r.totalMW} values={power} />
+        <Num c={r.totalMWh} values={power} digits={1} />
       </>
     ) : (
       <>
-        <WorkersCell r={r} />
-        <Num c={{ text: r.waterTotal, ...(r.waterTotalTitle ? { title: r.waterTotalTitle } : {}) }} grp estimate={estimates?.consumption} />
-        <Num c={r.totalMW} />
+        <WorkersCell t={t} r={r} />
+        <Num c={{ text: r.waterTotal, ...(r.waterTotalTitle ? { title: r.waterTotalTitle } : {}) }} grp values={water} estimate={estimates?.consumption} />
+        <Num c={r.totalMW} values={power} />
       </>
     );
+  };
   const details = (r: BuildingRow) =>
     fill(t.rowDetails, { drinking: r.water, technical: r.techWater, sewage: r.sewage, process: r.processMW, mwh: r.totalMWh.text });
   const toggle = (id: string) =>
@@ -879,7 +933,7 @@ export function BuildingsTable({ t, vm, nameMode, detail = false, onProducer, on
           <tr class={detail ? "th-groups" : undefined}>
             <th scope="col" rowSpan={rs} class={iconOnly ? "th-name th-name-icon" : "th-name"}>{t.colBuilding}</th>
             <Head label={t.colCountShort} hint={t.colCountHint} rowSpan={rs} />
-            <Head label={t.colOutputShort} hint={t.colOutput} num={false} grp rowSpan={rs} />
+            <Head label={t.colOutputShort} hint={rows.some(r => r.output?.vehicles?.length) ? t.lineOutputHint : t.colOutput} num={false} grp rowSpan={rs} />
             <Head hint={t.colWorkersHint} svg={WorkerIcon} grp rowSpan={rs} />
             {detail ? (
               <>
@@ -1034,7 +1088,7 @@ function ResCell({ main, caption, tip, label }: { main: ComponentChildren; capti
     <div class="res-cell">
       <span class="res-cell-main">{main}</span>
       {lines.length > 0 ? (
-        <Tip class="res-cap" text={lines} label={label ?? lines.join(" ")} focusable={false}>
+        <Tip class="res-cap" text={lines} label={label ?? lines.join(" ")}>
           <span class="res-cap-in" aria-hidden="true">{caption}</span>
         </Tip>
       ) : (
@@ -1130,9 +1184,9 @@ const BAR_EPS = 1e-9;
 function BalanceBar({ t, r, unit }: { t: Dict; r: ResourceRow; unit: string }) {
   const b = r.bar;
   const parts: { key: string; v: number; label: string; text: string }[] = [
-    { key: "existing", v: b.existing, label: t.resBarExisting, text: r.existing && !r.existing.all ? r.existing.used : "" },
+    { key: "existing", v: b.existing, label: t.resBarExisting, text: b.existingText },
     { key: "raw", v: b.raw, label: t.resBarRaw, text: b.rawText ?? "" },
-    { key: "produced", v: b.produced, label: t.resBarProduced, text: r.produced },
+    { key: "produced", v: b.produced, label: t.resBarUsed, text: b.producedText },
     { key: "import", v: b.imported, label: t.resBarImport, text: r.importText },
   ].filter((x) => x.v > BAR_EPS);
   const covered = parts.reduce((a, x) => a + x.v, 0);
@@ -1140,19 +1194,18 @@ function BalanceBar({ t, r, unit }: { t: Dict; r: ResourceRow; unit: string }) {
   if (scale <= BAR_EPS) return <span class="dim">—</span>;
   const pct = (v: number) => `${((v / scale) * 100).toFixed(2)}%`;
   const u = unit === "" ? r.unit : unit;
-  const lines = [
-    `${t.resBarNeed}: ${withUnit(r.need, u)}`,
-    ...parts.map((x) => `${x.label}: ${x.text !== "" ? withUnit(x.text, u) : ""}`.trim()),
-    ...(b.surplus > BAR_EPS ? [`${t.resBarSurplus}: ${withUnit(r.surplus, u)}`] : []),
-  ];
+  const rows: Metric[] = [[t.resColNeed, withUnit(r.need, u)]];
+  for (const x of parts) rows.push([x.label, withUnit(x.text, u)]);
+  if (b.surplus > BAR_EPS) rows.push([t.resColSurplus, withUnit(r.surplus, u)]);
   return (
-    <Tip class="bal" text={lines} label={lines.join("; ")} focusable={false}>
+    <HoverCard class="tip bal" label={r.name + ". " + rows.map(([label, value]) => label + ": " + value).join("; ")}
+      content={() => <MetricTable title={r.name} symbol={<Icon icon={r.icon} alt="" size={20} />} emphasis={t.resColNeed} rows={rows} />}>
       <span class="bal-track" aria-hidden="true">
         {parts.map((x) => <span key={x.key} class={`bal-seg bal-${x.key}`} style={{ width: pct(x.v) }} />)}
         {b.surplus > BAR_EPS && <span class="bal-seg bal-surplus" style={{ width: pct(b.surplus) }} />}
         {b.need > BAR_EPS && <span class="bal-need" style={{ left: pct(b.need) }} />}
       </span>
-    </Tip>
+    </HoverCard>
   );
 }
 
@@ -1218,12 +1271,14 @@ export function ResourcesTab({ t, rows, mode, stats, settingsHref, frozen }: { f
           </label><InfoTip text={t.statsAutofillHint} label={t.statsAutofill} /></span>
           <ExportFreeSwitch t={t} id={`${uid}-ef`} checked={stats.exportFree} enabled={exportOn} hint={exportHint} onChange={stats.onExportFree} />
           {toSettings}
+          <HelpLink t={t} topic="stats" />
         </div>
       ) : (
         <div class="stats-bar">
           <span class="muted">{t.resNoStats}</span>
           <ExportFreeSwitch t={t} id={`${uid}-ef`} checked={false} enabled={false} hint={exportHint} onChange={() => {}} />
           {toSettings}
+          <HelpLink t={t} topic="stats" />
         </div>
       )}
       <BalanceLegend t={t} />
@@ -1293,7 +1348,7 @@ export function ResourcesTab({ t, rows, mode, stats, settingsHref, frozen }: { f
                           label={`${t.resRawInput} ${withUnit(r.bar.rawText, u)}. ${t.resRawInputHint}`}
                         />
                       ) : r.producedFull ? (
-                        <Tip text={withUnit(r.producedFull, u)}><NumText text={withUnit(r.produced, u)} /></Tip>
+                        <Tip text={withUnit(r.producedFull, u)}><NumText hasTip text={withUnit(r.produced, u)} /></Tip>
                       ) : <NumText text={withUnit(r.produced, u)} />}
                     </td>
                     <ExistingCellView t={t} r={r} mode={mode} unit={u} />

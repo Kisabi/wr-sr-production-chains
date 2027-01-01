@@ -19,6 +19,7 @@ import { BoltIcon, DropIcon, Icon } from "./Icon";
 import { UtilityMetrics } from "./UtilityMetrics";
 import { BuildingPick, DisposalTab, WasteBuildingCardView } from "./WastePath";
 import { HoverCard, useHoverCard } from "./HoverCard";
+import { MetricTable, type Metric } from "./Cards";
 import { SkipMark, WasteCompositionView } from "./Results";
 
 export interface UtilitiesTabProps {
@@ -152,6 +153,12 @@ function BlockTitle({ children }: { children: ComponentChildren }) {
 
 /** Порядок каждого раздела: название и линия → плитки → выбор зданий → таблицы → примечания. */
 function PowerSection({ t, v, value, onPick, icons }: { t: Dict; v: UtilitiesView["power"]; value: string; onPick: (id: string) => void; icons?: { power?: string; workers?: string } }) {
+  const capacity: Metric[] = [
+    [t.utilTileNeed, v.demand + " " + t.summaryPowerMWhUnit],
+    [t.utilTilePerPlant, v.perPlant + " " + t.summaryPowerMWhUnit],
+    [t.utilTileCount, v.count],
+    [t.utilPlantCapacity, v.capacity + " " + t.summaryPowerMWhUnit],
+  ];
   return (
     <div class="waste-body utilities-section" data-section="power">
       <section class="util-block" data-block="power" aria-label={t.utilSectionPower}>
@@ -167,7 +174,10 @@ function PowerSection({ t, v, value, onPick, icons }: { t: Dict; v: UtilitiesVie
             <span class="wbar-track" aria-hidden="true">
               <span class="wbar-seg bal-produced" style={{ width: Math.min(1, v.capacityShare.fraction) * 100 + "%" }} />
             </span>
-            <strong>{v.capacityShare.text}</strong>
+            <HoverCard class="tip" label={t.utilCapacityShare + " " + v.capacityShare.text}
+              content={() => <MetricTable symbol={<BoltIcon />} emphasis={t.utilPlantCapacity} title={t.utilCapacityShare + " · " + v.capacityShare!.text} rows={capacity} />}>
+              <strong>{v.capacityShare.text}</strong>
+            </HoverCard>
           </div>
         )}
         <StationCard amount={v.capacity} unit={t.summaryPowerMWhUnit} caption={t.utilPlantCapacity} t={t} n={v.needs} icons={icons} title={t.utilNeedsTitle} note={t.staffStationNote} pick={{ label: t.utilPlantLabel, opts: v.options, value, onPick }} />

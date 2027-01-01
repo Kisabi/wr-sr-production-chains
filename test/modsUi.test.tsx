@@ -85,7 +85,7 @@ describe("Настройки → «Моды»", () => {
     expect(html).not.toContain(ru.modsRemoveConfirm);
   });
 
-  it("удаление — с подтверждением «Удалить? Да / Нет»", () => {
+  it("удаление — с подтверждением «Удалить мод? Удалить / Отмена»", () => {
     const [m] = modViews([nii], data, "ru");
     const html = render(<ModItem t={ru} m={m!} onToggle={noop} onRemove={noop} initialConfirm />);
     expect(html).toContain(ru.modsRemoveConfirm);

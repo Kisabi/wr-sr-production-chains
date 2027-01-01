@@ -5,7 +5,8 @@ import { render } from "preact-render-to-string";
 import { describe, expect, it } from "vitest";
 import { calculateChain, dumpFill, type ChainInput, type GameData, type WasteComposition } from "../src/core";
 import { dicts } from "../src/i18n";
-import { howGroups, WasteTab } from "../src/ui/components/Results";
+import { helpTopics } from "../src/ui/components/Help";
+import { WasteTab } from "../src/ui/components/Results";
 import { fitLabel } from "../src/ui/components/Scheme";
 import { WasteNeedsBlock, DisposalTab, dumpNodeLines } from "../src/ui/components/WastePath";
 import { schemeColumns } from "../src/ui/sankey";
@@ -174,7 +175,7 @@ describe("узел свалки: три числа", () => {
     expect(d).toMatchObject({ name: "Средняя свалка", capacity: "220 т", loss: "0,27 т/день", inflow: "13,12 т/день", days: "Одна заполнится за 17 дн.", perYear: "В год ≈ 22 свалки", toNotFill: "Чтобы не заполнялись: 49" });
     expect(d.enough).toBeUndefined();
     const e = wastePathView(p, data, "en").dump!;
-    expect([e.days, e.perYear, e.toNotFill]).toEqual(["One fills up in 17 days", "Per year ≈ 22 dumps", "So that none fills up: 49"]);
+    expect([e.days, e.perYear, e.toNotFill]).toEqual(["Days to fill one dump: 17", "Per year ≈ 22 dumps", "So that none fills up: 49"]);
   });
 
   it("сталь 43 т/день: зола 2,22 — одна за 112 дн., в год 4, чтобы не заполнялись 9; в подписи узла — дни", () => {
@@ -360,8 +361,8 @@ describe("нужды переработки", () => {
 });
 
 describe("тексты", () => {
-  it("«Как считается»: путь переработки в группе «Мусор» (ru / en); выветривание — май–декабрь, округлено вниз", () => {
-    const waste = howGroups(ru).find(([title]) => title === ru.howGroupWaste)![1];
+  it("«Справка»: путь переработки в группе «Мусор» (ru / en); выветривание — май–декабрь, округлено вниз", () => {
+    const waste = helpTopics(ru).find(item => item.id === "waste")!.details!.flatMap(([, texts]) => texts);
     expect(waste).toContain(ru.howWastePath);
     for (const re of [/вкладка «Коммуникации»/, /10 % уничтожается, 90 %/, /0,049 т на 1 т/, /120 м пути/, /май–декабрь/, /январь–апрель не проверены/, /до самого опустошения потеря постоянна/, /округлено вниз/, /на карточке игры число выше/, /× 365/, /калорийность/]) expect(ru.howWastePath).toMatch(re);
     for (const re of [/Utilities tab/, /10% of the "hazardous" kind is destroyed/, /0\.049 t per 1 t/, /120 m of path/, /May–December/, /January–April were not checked/, /rounded down/, /× 365/, /game card/, /rounded up/]) expect(en.howWastePath).toMatch(re);

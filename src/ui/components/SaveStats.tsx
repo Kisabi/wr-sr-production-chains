@@ -1,6 +1,7 @@
 // Статистика сохранения (2.2b; раскладка — 2.2c, итерация 6). Настройки → «Статистика сохранения»: файл загружен — строка состояния
 // (дата, период, «Другой файл», «Забыть»), переключатели, таблица ресурсов и отчёт по раскрытию; не загружен — зона загрузки.
 // Переключатель «Уже есть» из статистики (S-62, вариант а) — здесь и над таблицей вкладки «Ресурсы».
+import { HelpLink } from "./Help";
 import { useRef, useState } from "preact/hooks";
 import { fill, type Dict } from "../../i18n";
 import type { StatsView } from "../stats/view";
@@ -104,6 +105,7 @@ export function SaveStats({ t, view, yearChoice, loading, error, autofill, onAut
       {view?.shortWarning && <p class="mods-warn">{view.shortWarning}</p>}
 
       <SettingSwitch label={t.statsAutofill} hint={t.statsAutofillHint} checked={autofill} disabled={!view} onChange={onAutofill} />
+      <HelpLink t={t} topic="stats" />
       {!view && <small class="hint">{t.statsNeedFile}</small>}
 
       {view && (

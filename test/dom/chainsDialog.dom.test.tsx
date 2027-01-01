@@ -23,7 +23,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-async function mount(onClose: () => void) {
+async function mount(onClose: () => void, onRename = noop, onSaveAs = noop) {
   host = document.createElement("div");
   document.body.append(host);
   const opener = document.createElement("button");
@@ -35,7 +35,7 @@ async function mount(onClose: () => void) {
   await act(() => {
     render(
       <ChainsDialog t={dicts.ru} rows={rows} currentId="a" modified={false} unreadable={false} messages={[]} defaultName="Сталь"
-        returnFocusTo={{ current: opener }} onClose={onClose} onLoad={noop} onRename={noop} onDelete={noop} onExport={noop} onExportAll={noop} onSaveAs={noop} onImport={noop} />,
+        returnFocusTo={{ current: opener }} onClose={onClose} onLoad={noop} onRename={onRename} onDelete={noop} onExport={noop} onExportAll={noop} onSaveAs={onSaveAs} onImport={noop} />,
       mountPoint,
     );
   });
@@ -68,15 +68,36 @@ describe("ChainsDialog в DOM", () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it("Enter при смене имени подтверждает только переименование и возвращает фокус", async () => {
+    const rename = vi.fn(), save = vi.fn();
+    await mount(noop, rename, save);
+    await act(() => { document.querySelector<HTMLElement>('[data-act="rename"]')!.click(); });
+    const field = document.querySelector<HTMLInputElement>(".chain-rename input")!;
+    expect(document.activeElement).toBe(field);
+    expect(document.querySelector(".chain-rename .btn-confirm")?.textContent).toBe(dicts.ru.chainRenameOk);
+    await act(() => {
+      field.value = "Сталь";
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(() => { expect(press(field, "Enter")).toBe(false); });
+    expect(rename).toHaveBeenCalledWith("a", "Сталь");
+    expect(save).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(document.querySelector('[data-act="rename"]'));
+  });
+
   it("Esc во время подтверждения удаления отменяет подтверждение, диалог остаётся", async () => {
     const onClose = vi.fn();
     await mount(onClose);
     const del = document.body.querySelector<HTMLElement>('[data-act="delete"]')!;
     await act(() => { del.click(); });
     expect(document.body.querySelector('[data-act="confirmDelete"], [data-autofocus]')).not.toBeNull();
+    expect(document.activeElement?.textContent).toBe(dicts.ru.chainNo);
+    expect(document.querySelector(".chain-confirm .btn-confirm")).toBeNull();
+    expect(document.querySelector(".chain-confirm .btn-danger")?.textContent).toBe(dicts.ru.chainYes);
     await act(() => { press(document.activeElement!, "Escape"); });
     expect(onClose).not.toHaveBeenCalled();
     expect(document.body.querySelector('[data-act="delete"]')).not.toBeNull();
+    expect(document.activeElement).toBe(document.querySelector('[data-act="delete"]'));
   });
 
   it("Tab с последнего элемента переходит на первый (фокус-ловушка)", async () => {

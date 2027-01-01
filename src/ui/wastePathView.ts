@@ -1,5 +1,5 @@
 // Путь переработки мусора → вкладка «Утилизация» (этап 2.4.0, шаги 3 и 3б; SPEC «Мусор» → «Переработка мусора»). Без DOM.
-// Только показ: числа — из ChainResult.wastePath (core/wastePath.ts); оговорки — в «Как считается», не в строках.
+// Только показ: числа — из ChainResult.wastePath (core/wastePath.ts); оговорки — в справке, не в строках.
 // Схема пути — ui/wasteScheme.ts (узлы и ленты); здесь — тексты: выбор печи и свалки, карточки зданий пути, свалка, нужды.
 import { BASE_MW_PER_WORKER, WASTE_KIND_RESOURCE, type GameData, type WasteInfraBuilding, type WastePathResult, type WastePathStage } from "../core";
 import { dicts, fill, type Lang } from "../i18n";

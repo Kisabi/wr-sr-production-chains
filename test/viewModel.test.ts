@@ -208,10 +208,35 @@ describe("toViewModel: колонки воды", () => {
 });
 
 describe("toViewModel: колонка «Выпуск»", () => {
+  it("полоса учитывает только использованную часть выпуска", () => {
+    const vm = toViewModel(chain({}), real, "ru");
+    expect(vm.resources.find(r => r.resource === "steel")!.bar).toMatchObject({
+      produced: 10, producedText: "10,00", surplus: 33,
+    });
+  });
+
+  it("общая потребность и добыча по типам шахт разделены", () => {
+    const result = chain({
+      targets: [{ resource: "rawiron", perDay: 171625 }], quality: 0.6, exactLoad: true, excludeRaw: false,
+      deposits: {
+        "vanilla:iron_mine": { groups: [{ quality: 0.2, count: 1 }], rest: 0.6 },
+        "dlc3:mine_iron": { groups: [{ quality: 0.6, count: 1 }] },
+      },
+    });
+    const vm = toViewModel(result, real, "ru");
+    for (const id of ["vanilla:iron_mine", "dlc3:mine_iron"]) {
+      const item = rowOf(vm, id).output!.main[0]!;
+      expect(item.dailyNote).toContain("для всех типов шахт");
+      expect(item.daily?.map(([label]) => label)).toEqual(["Нужно добыть всего", "Добыча этих шахт", "Максимальная добыча"]);
+      expect(item.daily![0]![1]).not.toBe(item.daily![1]![1]);
+    }
+  });
+
   it("обычный режим: т/день по produced, без загрузки", () => {
     const vm = toViewModel(chain({}), real, "ru");
     expect(rowOf(vm, "vanilla:steel_mill_v2").output).toEqual({
-      main: [{ resource: "steel", name: "Сталь", icon: real.resources.steel!.icon, text: "43,00 т" }],
+      main: [{ resource: "steel", name: "Сталь", icon: real.resources.steel!.icon, text: "43,00 т",
+        daily: [["Нужно произвести", "10,00 т/день"], ["Выпуск", "43,00 т/день"], ["Излишек", "33,00 т/день"]] }],
       side: [],
     });
   });

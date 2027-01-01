@@ -29,8 +29,8 @@ describe("A6а · S-129 и S-16 — совместный выпуск НПЗ", (
       const oil = model.links.filter(l => l.target === "b:" + id && l.resource === "oil");
       expect(oil).toHaveLength(1);
       expect(oil[0]!.perDay).toBeCloseTo(50);
-      expect(model.links.find(l => l.target === "sur:bitumen")?.perDay).toBeCloseTo(5);
-      expect(withoutSurplus(model).links.filter(l => l.source === "b:" + id).map(l => l.perDay).sort()).toEqual([10, 25]);
+      expect(model.links.find(l => l.target === "tgt:bitumen")?.perDay).toBeCloseTo(15);
+      expect(withoutSurplus(model).links.filter(l => l.source === "b:" + id).map(l => l.perDay).sort()).toEqual([15, 25]);
       for (const lang of ["ru", "en"] as const) {
         const row = toViewModel(r, data, lang).buildings.find(b => b.id === id)!;
         expect(row.output!.main.map(x => x.resource)).toEqual(["fuel", "bitumen"]);
@@ -104,7 +104,7 @@ describe("A6а · S-129 и S-16 — совместный выпуск НПЗ", (
       expect(sink.balance?.internal).toBeCloseTo(8);
       expect(sink.balance?.surplus).toBeCloseTo(125 * 10 / 75 - 8);
       expect(m.links.filter(l => l.target === sink.id)).toHaveLength(1);
-      expect(withoutSurplus(m).links.some(l => l.target === sink.id)).toBe(false);
+      expect(withoutSurplus(m).links.some(l => l.target === sink.id)).toBe(true);
       expect(m.nodes.some(n => n.id === "sur:fuel")).toBe(false);
     }
   });
@@ -116,8 +116,8 @@ describe("A6а · S-129 и S-16 — совместный выпуск НПЗ", (
     expect(r.nodes.oil.demand).toBeCloseTo(107);
     expect(r.surplus).toEqual(expect.arrayContaining([target("bitumen", 15), target("fuel", 18), target("kerosene", 15)]));
     const links = sankeyModel(r, data, { showWater: false }).links;
-    expect(links.find(l => l.target === "tgt:bitumen")?.source).toBe("b:" + space);
-    expect(links.find(l => l.target === "sur:bitumen")?.source).toBe("b:" + classic);
+    expect(links.filter(l => l.target === "tgt:bitumen").map(l => l.source).sort()).toEqual(["b:" + space, "b:" + classic].sort());
+    expect(links.some(l => l.target === "sur:bitumen")).toBe(false);
   });
 
   it("внутренний спрос, вывоз и запасы учитываются до выбора общей мощности", () => {

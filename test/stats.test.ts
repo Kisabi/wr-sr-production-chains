@@ -323,5 +323,8 @@ describe("показ статистики", () => {
     expect(row("cement")).toMatchObject({ fillable: true, export: "62,96" });
     expect(row("plants").fillable).toBe(false);
     expect(statsView(data, { fileName: "stats.ini", summary: summary("27347") }, false, "en").shortWarning).toContain("35 days");
+    const oneDay = { fileName: "stats.ini", summary: { ...summary("27347"), days: 1 } };
+    expect(statsView(data, oneDay, false, "en").shortWarning).toContain("one day");
+    expect(statsView(data, oneDay, false, "ru").shortWarning).toContain("один день");
   });
 });

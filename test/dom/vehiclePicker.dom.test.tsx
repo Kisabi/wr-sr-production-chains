@@ -127,6 +127,28 @@ describe("VehiclePicker в DOM", () => {
   });
 });
 
+it("валюта пересчитывает вкладки, сохраняет запрос и не выбирает модель", async () => {
+  const { onPick } = await mount();
+  const search = document.querySelector<HTMLInputElement>(".vp-search")!;
+  const currency = (value: string) => document.querySelector<HTMLInputElement>(`.vp-currency input[value="${value}"]`)!;
+  const total = () => [...document.querySelectorAll(".vp-tab-count")].reduce((n, el) => n + Number(el.textContent), 0);
+  expect(currency("all").checked).toBe(true);
+  for (const value of ["rub", "usd", "all"]) {
+    await act(() => { currency(value).click(); });
+    expect(total()).toBe(items.filter(item => value === "all" || item.currency === value).length);
+  }
+  await act(() => {
+    search.value = "ЗиЛ-130";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(() => { currency("usd").click(); });
+  expect(search.value).toBe("ЗиЛ-130");
+  expect(total()).toBe(0);
+  await act(() => { currency("rub").click(); });
+  expect(total()).toBeGreaterThan(0);
+  expect(onPick).not.toHaveBeenCalled();
+});
+
 it("навыки экскаватора доступны в быстрой сортировке и сбрасываются при смене вида", async () => {
   await mount();
   await openKind();

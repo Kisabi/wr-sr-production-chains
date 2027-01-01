@@ -4,11 +4,13 @@ import { fill, type Dict, type Lang } from "../../i18n";
 import type { TargetMode, VehicleCostView } from "../storage";
 import { MAX_TARGETS, MAX_VEHICLE_TARGETS, MIN_TARGETS, targetRaw, type TargetInput } from "../targets";
 import type { DlcId, VehicleTargetMode } from "../../core";
-import { MAX_FACTORY_MODELS } from "../../core";
+import { MAX_FACTORY_MODELS, MAX_FACTORY_QUEUE } from "../../core";
 import type { FactorySlotView, FactoryView, VehicleRowView } from "../vehicleRows";
+import { MODS_ANCHOR } from "./Mods";
 import type { VehicleCard } from "../vehicleCard";
 import { pickAction, type PickerItem, type PickerSort, type SortDir } from "../vehiclePicker";
-import { InfoTip, useHoverCard } from "./HoverCard";
+import { CycleTip } from "./CycleTip";
+import { HoverCard, InfoTip, useHoverCard } from "./HoverCard";
 import { VehicleCardView } from "./VehicleCard";
 import { VehiclePicker } from "./VehiclePicker";
 import { SettingSwitch } from "./SettingSwitch";
@@ -113,6 +115,8 @@ export interface VehicleTargetsProps {
   onFactoryAdd: (key: number, model: string) => void;
   onFactoryReplace: (key: number, index: number, model: string) => void;
   onFactoryRemove: (key: number, index: number) => void;
+  onFactoryMode: (key: number, queued: boolean) => void;
+  onFactoryMove: (key: number, index: number, delta: number) => void;
   onFactoryShare: (key: number, index: number, text: string) => boolean;
   onRemove: (key: number) => void;
   /** Новая строка «1 шт в месяц»; модель уже есть — строки сливаются. Ключ строки для фокуса; null — не добавлена. */
@@ -332,6 +336,8 @@ export function VehicleTargetRow(p: {
   /** Завод: слот index (число) — заменить модель, "add" — добавить; el — кнопка, на которую вернётся фокус. */
   onOpenSlot: (slot: number | "add", el: HTMLElement | null) => void;
   onRemoveSlot: (index: number) => void;
+  onMode: (queued: boolean) => void;
+  onMove: (index: number, delta: number) => void;
   onShare: (index: number, text: string) => boolean;
   onProducer: (resource: string, id: string) => void;
   onResetProducer: (resource: string) => void;
@@ -351,7 +357,8 @@ export function VehicleTargetRow(p: {
   const byBuildings = row.input.period === "buildings";
   const fac = row.factory;
   /** Несколько моделей в ряду: в периоды не перейти (период работает с одной моделью). */
-  const locked = fac !== undefined && fac.slots.length > 1;
+  const locked = fac !== undefined && (fac.slots.length > 1 || (row.input.queue?.[0]?.count ?? 1) > 1);
+  const lockReason = row.input.queue ? t.vehPlanLock : t.vehModeLocked;
   return (
     <li ref={ref} class={row.notComputed ? "target-item veh-item veh-off" : "target-item veh-item"}>
       <span class="veh-name" title={row.input.model}>
@@ -395,8 +402,8 @@ export function VehicleTargetRow(p: {
         <div class="seg" role="radiogroup" aria-label={fill(t.vehPeriodLabel, { name: row.name })}>
           {PERIODS.map((m) => (
             <label key={m} class="seg-item">
-              <input type="radio" name={`${id}-period`} value={m} checked={row.input.period === m} aria-label={locked && m !== "buildings" ? `${label[m]}. ${t.vehModeLocked}` : label[m]} disabled={locked && m !== "buildings"} onChange={() => p.onPeriod(m)} />
-              <span title={locked && m !== "buildings" ? t.vehModeLocked : label[m]} aria-hidden="true">
+              <input type="radio" name={`${id}-period`} value={m} checked={row.input.period === m} aria-label={locked && m !== "buildings" ? `${label[m]}. ${lockReason}` : label[m]} disabled={locked && m !== "buildings"} onChange={() => p.onPeriod(m)} />
+              <span title={locked && m !== "buildings" ? lockReason : label[m]} aria-hidden="true">
                 <span class="lbl-full">{label[m]}</span>
                 <span class="lbl-short">{short[m]}</span>
               </span>
@@ -409,9 +416,16 @@ export function VehicleTargetRow(p: {
         </button>
       </div>
       {row.notes?.map((n) => <small key={n} class="target-hint veh-unknown" role="status">{n}</small>)}
-      {fac && <FactoryBlock t={t} row={row} fac={fac} onOpenSlot={p.onOpenSlot} onRemoveSlot={p.onRemoveSlot} onShare={p.onShare} onProducer={p.onProducer} onResetProducer={p.onResetProducer} />}
+      {fac && <FactoryBlock t={t} row={row} fac={fac} onMode={p.onMode} onMove={p.onMove} onOpenSlot={p.onOpenSlot} onRemoveSlot={p.onRemoveSlot} onShare={p.onShare} onProducer={p.onProducer} onResetProducer={p.onResetProducer} />}
       {row.notComputed ? (
-        <small id={`${id}-hint`} class="target-hint veh-unknown">{row.notComputed}</small>
+        <small id={`${id}-hint`} class="target-hint veh-unknown">
+          {row.notComputed}
+          {row.pendingMod && <> <a class="help-link" href={`#${MODS_ANCHOR}`}>{t.navSettings} → {t.modsTitle}</a></>}
+        </small>
+      ) : fac?.cycle ? (
+        <small id={`${id}-hint`} class="target-hint">
+          <HoverCard class="tip" label={row.hint} content={() => <CycleTip t={t} cycle={fac.cycle!} />}>{row.hint}</HoverCard>
+        </small>
       ) : row.hintShared ? (
         <small id={`${id}-hint`} class="target-hint has-tip" title={row.hintShared}>
           {row.hint}
@@ -424,16 +438,96 @@ export function VehicleTargetRow(p: {
   );
 }
 
-/**
- * Завод (режим «зданий»): «Строится на» — здание линии (vanilla / ES, как у ресурса), ряд слотов-иконок моделей (наведение — карточка,
- * нажатие — заменить модель, крестик — убрать), под иконкой поле доли в %, в конце «+» (пока моделей меньше MAX_FACTORY_MODELS).
- */
+/** Перенос партии за иконку, без перехвата ввода количества и обычного нажатия. */
+function useBatchOrder(move: (index: number, delta: number) => void) {
+  const active = useRef<{
+    id: number; x: number; y: number; from: number; to: number;
+    slots: HTMLElement[]; moving: boolean;
+  } | null>(null);
+  const suppressClick = useRef(false);
+  const commit = (slots: HTMLElement[], from: number, to: number) => {
+    if (!slots[to] || from === to) return;
+    move(from, to - from);
+    requestAnimationFrame(() => slots[to]?.querySelector<HTMLButtonElement>(".fslot-btn")?.focus());
+  };
+  const finish = (apply: boolean) => {
+    const drag = active.current;
+    active.current = null;
+    if (!drag?.moving) return;
+    const slot = drag.slots[drag.from]!;
+    slot.style.removeProperty("transform");
+    slot.classList.remove("moving");
+    drag.slots[drag.to]?.classList.remove("drop-target");
+    suppressClick.current = true;
+    if (apply) commit(drag.slots, drag.from, drag.to);
+  };
+  const entries = (root: HTMLElement) => Array.from(root.querySelectorAll<HTMLElement>(".fslot"));
+  const handlers: preact.JSX.IntrinsicElements["div"] = {
+    onDragStart: e => e.preventDefault(),
+    onPointerDown(e) {
+      if (!e.isPrimary || e.button !== 0) return;
+      suppressClick.current = false;
+      const button = (e.target as Element).closest<HTMLButtonElement>(".fslot-btn");
+      if (!button) return;
+      const slots = entries(e.currentTarget);
+      const from = slots.indexOf(button.parentElement!);
+      if (from < 0) return;
+      button.setPointerCapture(e.pointerId);
+      active.current = { id: e.pointerId, x: e.clientX, y: e.clientY, slots, from, to: from, moving: false };
+    },
+    onPointerMove(e) {
+      const drag = active.current;
+      if (!drag || drag.id !== e.pointerId) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.moving && Math.hypot(dx, dy) < 6) return;
+      drag.moving = true;
+      const slot = drag.slots[drag.from]!;
+      slot.classList.add("moving");
+      slot.style.transform = `translate(${dx}px, ${dy}px)`;
+      drag.slots[drag.to]?.classList.remove("drop-target");
+      drag.to = drag.slots.findIndex((s, i) => {
+        if (i === drag.from) return false;
+        const r = s.getBoundingClientRect();
+        return e.clientX >= r.left - 3 && e.clientX <= r.right + 3 && e.clientY >= r.top - 3 && e.clientY <= r.bottom + 3;
+      });
+      drag.slots[drag.to]?.classList.add("drop-target");
+    },
+    onPointerUp(e) { if (active.current?.id === e.pointerId) finish(true); },
+    onLostPointerCapture(e) { if (active.current?.id === e.pointerId) finish(false); },
+    onPointerCancel(e) { if (active.current?.id === e.pointerId) finish(false); },
+    onClickCapture(e) {
+      if (suppressClick.current && e.detail !== 0) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+      suppressClick.current = false;
+    },
+    onKeyDown(e) {
+      if (e.key === "Escape" && active.current) {
+        e.stopPropagation();
+        finish(false);
+        return;
+      }
+      if (!e.ctrlKey || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+      const button = e.target as HTMLElement;
+      if (!button.matches(".fslot-btn")) return;
+      e.preventDefault();
+      const slots = entries(e.currentTarget);
+      const i = slots.indexOf(button.parentElement!);
+      commit(slots, i, i + (e.key === "ArrowLeft" ? -1 : 1));
+    },
+  };
+  return handlers;
+}
+
 function FactoryBlock(p: {
   t: Dict;
   row: VehicleRowView;
   fac: FactoryView;
   onOpenSlot: (slot: number | "add", el: HTMLElement | null) => void;
   onRemoveSlot: (index: number) => void;
+  onMode: (queued: boolean) => void;
+  onMove: (index: number, delta: number) => void;
   onShare: (index: number, text: string) => boolean;
   onProducer: (resource: string, id: string) => void;
   onResetProducer: (resource: string) => void;
@@ -443,6 +537,9 @@ function FactoryBlock(p: {
   /** Введённый текст долей, пока поле в фокусе (нормированное значение его не перебивает): ok — ввод допустим. */
   const [drafts, setDrafts] = useState<Record<number, { text: string; ok: boolean }>>({});
   const several = fac.slots.length > 1;
+  const reorder = useBatchOrder(p.onMove);
+  const queue = row.input.queue;
+  const locked = several || (queue?.[0]?.count ?? 1) > 1;
   const badShare = Object.values(drafts).some((d) => !d.ok);
   const lineName = fac.producer?.name ?? "";
   return (
@@ -468,24 +565,37 @@ function FactoryBlock(p: {
           </div>
         </div>
       )}
-      <div class="fslots" role="group" aria-label={t.vehFactoryRow}>
+      <div class="factory-plan">
+        <div class="seg" role="radiogroup" aria-label={t.vehPlan}>
+          {[true, false].map(q => (
+            <label class="seg-item" key={String(q)}>
+              <input type="radio" name={id + "-plan"} checked={!!queue === q} disabled={locked && !!queue !== q}
+                onChange={() => { setDrafts({}); p.onMode(q); }} />
+              <span>{q ? t.vehQueue : t.vehShares}</span>
+            </label>
+          ))}
+        </div>
+        <InfoTip label={t.vehPlan} text={[queue ? t.vehQueueHelp : t.vehSharesHelp, locked ? t.vehPlanLock : ""].filter(Boolean).join(" ")} />
+        {queue && <small class="muted">{t.vehBatchHelp}</small>}
+      </div>
+      <div class={queue && several ? "fslots reorder" : "fslots"} {...(queue && several ? reorder : {})} role="group" aria-label={t.vehFactoryRow}>
         {fac.slots.map((s, i) => {
           const draft = drafts[i];
-          const shown = draft !== undefined ? draft.text : String(s.share);
+          const shown = draft !== undefined ? draft.text : String(queue?.[i]?.count ?? s.share);
           return (
-            <div key={s.model} class={s.notComputed ? "fslot fslot-off" : "fslot"}>
-              <SlotIcon t={t} slot={s} index={i} onOpen={(el) => p.onOpenSlot(i, el)} />
+            <div key={queue ? i : s.model} class={s.notComputed ? "fslot fslot-off" : "fslot"}>
+              <SlotIcon t={t} slot={s} count={queue?.[i]?.count} index={i} onOpen={(el) => p.onOpenSlot(i, el)} />
               {several && <button type="button" class="fslot-remove" title={t.vehSlotRemove} aria-label={`${t.vehSlotRemove} · ${s.name}`} onClick={() => p.onRemoveSlot(i)}>×</button>}
-              {several ? (
+              {several || queue ? (
                 <input
                   type="number"
                   class="fslot-pct"
-                  min="0"
-                  max="100"
-                  step="any"
-                  inputMode="decimal"
+                  min={queue ? "1" : "0"}
+                  max={queue ? undefined : "100"}
+                  step={queue ? "1" : "any"}
+                  inputMode={queue ? "numeric" : "decimal"}
                   value={shown}
-                  aria-label={fill(t.vehShareLabel, { name: s.name })}
+                  aria-label={queue ? fill(t.vehBatch, { n: i + 1, name: s.name }) : fill(t.vehShareLabel, { name: s.name })}
                   aria-invalid={draft !== undefined && !draft.ok ? "true" : "false"}
                   aria-describedby={badShare ? `${id}-bad` : undefined}
                   onInput={(e) => {
@@ -510,16 +620,16 @@ function FactoryBlock(p: {
           </button>
         )}
       </div>
-      {fac.full && <small class="muted">{fill(t.vehSlotFull, { n: MAX_FACTORY_MODELS })}</small>}
-      {badShare && <small id={`${id}-bad`} class="target-hint veh-unknown" role="alert">{t.vehShareInvalid}</small>}
+      {fac.full && <small class="muted">{fill(queue ? t.vehBatchMax : t.vehSlotFull, { n: queue ? MAX_FACTORY_QUEUE : MAX_FACTORY_MODELS })}</small>}
+      {badShare && <small id={`${id}-bad`} class="target-hint veh-unknown" role="alert">{queue ? t.vehBatchBad : t.vehShareInvalid}</small>}
       {row.notComputed && several && <span class="sr-only">{row.notComputed}</span>}
     </div>
   );
 }
 
 /** Слот ряда: иконка модели 36 px (наведение — карточка, нажатие — меню «заменить / убрать»). */
-function SlotIcon({ t, slot, index, onOpen }: { t: Dict; slot: FactorySlotView; index: number; onOpen: (el: HTMLElement) => void }) {
-  const label = fill(t.vehSlot, { n: index + 1, name: slot.name, share: `${slot.share} %` });
+function SlotIcon({ t, slot, count, index, onOpen }: { t: Dict; slot: FactorySlotView; count: number | undefined; index: number; onOpen: (el: HTMLElement) => void }) {
+  const label = fill(t.vehSlot, { n: index + 1, name: slot.name, share: count ? `×${count}` : `${slot.share} %` });
   return (
     <button type="button" class="fslot-btn" aria-haspopup="dialog" aria-label={label} title={slot.notComputed ? `${slot.name}: ${slot.notComputed}` : t.vehSlotReplace} onClick={(e) => onOpen(e.currentTarget)}>
       <ModelIcon t={t} model={slot.model} icon={slot.icon} size={36} />
@@ -726,6 +836,8 @@ export function InputPanel(p: Props) {
                     onOpenPicker={(el) => openPicker(row.key, el)}
                     onOpenSlot={(slot, el) => openPicker(row.key, el, slot)}
                     onRemoveSlot={(i) => veh.onFactoryRemove(row.key, i)}
+                    onMode={q => veh.onFactoryMode(row.key, q)}
+                    onMove={(i, delta) => veh.onFactoryMove(row.key, i, delta)}
                     onShare={(i, text) => veh.onFactoryShare(row.key, i, text)}
                     onProducer={p.onProducer}
                     onResetProducer={p.onResetProducer}
@@ -750,7 +862,7 @@ export function InputPanel(p: Props) {
           items={veh.picker.items}
           empty={veh.picker.empty}
           year={year}
-          {...(slotMode ? { lockKind: pickerRow!.factory!.kind, lineName: pickerRow!.factory!.producer?.name, taken: new Set(pickerRow!.factory!.slots.map((s) => s.model)), pickLabel: t.vehAddToRow } : {})}
+          {...(slotMode ? { lockKind: pickerRow!.factory!.kind, lineName: pickerRow!.factory!.producer?.name, taken: new Set(pickerRow!.input.queue ? [] : pickerRow!.factory!.slots.map((s) => s.model)), pickLabel: t.vehAddToRow } : {})}
           {...(pickerRow && !(slotMode && picker!.slot === "add") ? { current: slotMode && typeof picker!.slot === "number" ? pickerRow.factory!.slots[picker!.slot]?.model : pickerRow.input.model } : {})}
           card={veh.picker.card}
           {...(veh.picker.catName ? { catName: veh.picker.catName } : {})}

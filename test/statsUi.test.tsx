@@ -88,14 +88,14 @@ describe("вкладка «Ресурсы» со статистикой", () => 
     expect(none).toContain(ru.statsExportFreeNeedFile);
   });
 
-  it("«Уже есть» из статистики: источник «стат.», «свободно X, взято Y», кнопка режима «Уже есть»", () => {
+  it("«Уже есть» из статистики: источник «стат.», «свободно X, использовано Y», кнопка режима «Уже есть»", () => {
     const iron = vm.resources.find((r) => r.resource === "iron")!;
     expect(iron.existing).toMatchObject({ src: "stats", all: false, used: "5,81" });
-    expect(iron.existing!.sub).toBe("свободно 5,81, взято 5,81");
+    expect(iron.existing!.sub).toBe("свободно 5,81, использовано 5,81");
     // Подпись одна и короткая; полный текст и источник — в подсказке (aria-label ячейки). Бейдж источника при длинной подписи — в подсказке.
     expect(html).toContain("своб. 5,81 · взято 5,81");
     expect(html).toContain(`стат.: ${ru.resSrcStatsHint}`);
-    expect(html).toContain("свободно 5,81, взято 5,81");
+    expect(html).toContain("свободно 5,81, использовано 5,81");
     expect(html).toContain(`aria-label="Источник ресурса «${iron.name}»: Уже есть"`);
     expect(iron.statsValue).toBeUndefined(); // ручной записи нет — «↺» не нужен
   });

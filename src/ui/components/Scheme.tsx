@@ -1,10 +1,11 @@
+import { HelpLink } from "./Help";
 import { isWorkerIcon, WorkerIcon } from "./Icon";
 // Вкладка «Схема»: Sankey всей цепочки. Модель — ui/sankey.ts, раскладка — ui/sankeyLayout.ts (d3-sankey), отрисовка — здесь.
 import type { ComponentChildren } from "preact";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { ChainResult, GameData } from "../../core";
 import { fill, type Dict, type Lang } from "../../i18n";
-import { formatBuildings, formatMineTypes, formatMines, formatPercent, formatSignificant, formatWater } from "../format";
+import { formatBuildings, formatMineTypes, formatMines, formatNonzeroPercent, formatSignificant, formatWater } from "../format";
 import { badgeTexts, buildingLabels, dailyFlow, resourceName, type BuildingLabel } from "../names";
 import { resourceGroups, type ResourceGroup } from "../resourceGroups";
 import { connected, sankeyModel, withoutSurplus, type SankeyModel } from "../sankey";
@@ -14,7 +15,7 @@ import type { BuildingNameMode } from "../settings";
 import type { VehicleCard } from "../vehicleCard";
 import { massText, type VehicleOutput } from "../vehicleOutput";
 import type { BuildingCard } from "../viewModel";
-import { BuildingCardView } from "./Cards";
+import { BuildingCardView, MetricTable, type Metric } from "./Cards";
 import { InfoTip, useHoverCard } from "./HoverCard";
 import { VehicleCardView } from "./VehicleCard";
 
@@ -116,7 +117,7 @@ export interface NodeLines {
 type LineCtx = Pick<Ctx, "t" | "lang" | "data" | "labels" | "nameMode" | "expanded"> & Partial<Pick<Ctx, "branchOff" | "vehicles">>;
 
 const loadText = (c: Pick<Ctx, "t" | "lang">, load: number | undefined) =>
-  (load ?? 1) < FULL_LOAD ? fill(c.t.outputLoad, { value: formatPercent(load ?? 0, c.lang) }) : undefined;
+  (load ?? 1) < FULL_LOAD ? fill(c.t.outputLoad, { value: formatNonzeroPercent(load ?? 0, c.lang) }) : undefined;
 
 export function nodeLines(c: LineCtx, n: LabelNode): NodeLines {
   const r = n.resource ? resourceName(c.data, n.resource, c.lang) : "";
@@ -280,23 +281,25 @@ export function pillBox(iconX: number, iconY: number, icon: number, textW: numbe
 function NodeCard({ c, n }: { c: Ctx; n: LaidNode }) {
   const href = iconOf(c, n);
   const b = n.balance;
-  const amount = (label: string, value: number) => <p class="hcard-row num">{label} · {valueText(c, n.resource, value)}</p>;
+  const amounts: Metric[] = [];
+  const amount = (label: string, value: number) => amounts.push([label, valueText(c, n.resource, value)]);
+  if (b) {
+    amount(c.t.schemePlanned, b.planned);
+    amount(c.t.resColProduced, b.produced);
+    if (b.imported > 0) amount(c.t.resColImport, b.imported);
+    if (b.raw > 0) amount(c.t.resBarRaw, b.raw);
+    if (b.existing > 0) amount(c.t.existingTitle, b.existing);
+    amount(c.t.schemeInternal, b.internal);
+    if (!n.surplusOnly) amount(c.t.schemeExport, n.inPerDay);
+    if (b.surplus > 0) amount(n.surplusOnly ? c.t.resColSurplus : c.t.schemeIncludedSurplus, b.surplus);
+  }
   return (
     <div class="hcard-body">
       <div class="hcard-head">
         {href ? <img class="icon" src={import.meta.env.BASE_URL + href} width={48} height={48} alt="" /> : null}
         <strong>{nodeName(c, n)}</strong>
       </div>
-      {b ? <>
-        {amount(c.t.schemePlanned, b.planned)}
-        {amount(c.t.resColProduced, b.produced)}
-        {b.imported > 0 && amount(c.t.resColImport, b.imported)}
-        {b.raw > 0 && amount(c.t.schemeRaw, b.raw)}
-        {b.existing > 0 && amount(c.t.existingTitle, b.existing)}
-        {amount(c.t.schemeInternal, b.internal)}
-        {!n.surplusOnly && amount(c.t.schemeExport, n.inPerDay)}
-        {b.surplus > 0 && amount(c.t.resColSurplus, b.surplus)}
-      </> : <p class="hcard-row num">
+      {b ? <MetricTable rows={amounts} emphasis={n.surplusOnly ? c.t.resColSurplus : c.t.schemeExport} /> : <p class="hcard-row num">
         {n.model !== undefined ? (c.vehicles?.get(n.model)?.linkText ?? "") : n.kind === "raw" || n.kind === "import" || n.kind === "stock" ? valueText(c, n.resource, n.outPerDay) : valueText(c, n.resource, n.inPerDay)}
       </p>}
     </div>
@@ -593,12 +596,12 @@ export function SankeyView({ t, model, adapter, labelDeps, ariaLabel, dialogLabe
     [model, size, expanded, ...labelDeps],
   );
 
-  // Выделение снимается при смене схемы (узла может не стать). Esc: сначала выделение, затем «Развернуть».
+  // Выделение снимается при смене схемы (узла может не стать). Esc: сначала подсказка, затем выделение, затем «Развернуть».
   useEffect(() => { setSelected(null); setHover(null); }, [model]);
   useEffect(() => {
     if (selected === null && !expanded) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || document.querySelector(".hcard")) return;
       setHover(null);
       if (selected !== null) setSelected(null);
       else {
@@ -821,13 +824,14 @@ export function Scheme({ t, lang, data, result, cards, nameMode, showWater, onSh
       dialogLabel={t.tabScheme}
       options={<>
         {toggle}
-        {full.nodes.some(n => n.kind === "surplus" || n.surplusOnly) && (
+        {full.nodes.some(n => n.kind === "surplus") && (
           <label class="switch">
             <input type="checkbox" role="switch" checked={hideSurplus} onChange={e => setHideSurplus(e.currentTarget.checked)} />
             <span class="switch-track" aria-hidden="true" />
             <span>{t.schemeHideSurplus}</span>
           </label>
         )}
+        <HelpLink t={t} topic="scheme" />
       </>}
       {...(initialSize ? { initialSize } : {})}
       footer={

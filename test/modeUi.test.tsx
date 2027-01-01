@@ -42,8 +42,8 @@ describe("кнопка режима в таблице «Здания»", () => {
     expect(html).toMatch(/exact-btn[^>]*>.*?<\/button><button[^>]*class="exact-btn mode-btn/s);
   });
 
-  it("частично покрытый ресурс — метка «уже есть N · вручную» под выпуском", () => {
-    expect(html).toMatch(/class="out-tag"[^>]*>уже есть 100,00<span[^>]*class="hc-trigger tip src-tag"><span aria-hidden="true">вручную<\/span>/);
+  it("частично покрытый ресурс — метка «своё N · вручную» под выпуском", () => {
+    expect(html).toMatch(/class="out-tag"[^>]*>своё 100,00<span[^>]*class="hc-trigger tip src-tag"><span aria-hidden="true">вручную<\/span>/);
   });
 
   it("«Не строятся (своё или импорт): N зданий»: внизу таблицы, список — по раскрытию", () => {
@@ -89,10 +89,10 @@ describe("вкладка «Ресурсы»", () => {
     expect(html).not.toContain(`aria-label="${label("alumina", "Производить")}"`);
   });
 
-  it("«Уже есть»: «есть X, взято Y» и источник «вручную»; «Всё» — «всё своё»", () => {
+  it("«Уже есть»: «доступно X, использовано Y» и источник «вручную»; «Всё» — «всё своё»", () => {
     const bauxite = vm.resources.find((r) => r.resource === "bauxite")!;
     expect(bauxite.existing).toMatchObject({ src: "manual", all: false });
-    expect(bauxite.existing!.sub).toMatch(/^есть 100,00, взято /);
+    expect(bauxite.existing!.sub).toMatch(/^доступно 100,00, использовано /);
     const coal = vm.resources.find((r) => r.resource === "coal");
     if (coal?.existing) {
       expect(coal.existing.all).toBe(true);
@@ -168,7 +168,7 @@ describe("узел схемы «Уже есть»", () => {
   it("подпись и значение; свой вид узла", () => {
     const lines = nodeLines(base, node);
     expect(lines.name).toBe(resourceName(data, "bauxite", "ru"));
-    expect(lines.sub).toMatch(/^уже есть · 100/);
+    expect(lines.sub).toMatch(/^своё · 100/);
     expect(readFileSync("src/styles/app.css", "utf8")).toContain(".node-stock .scheme-block");
   });
 

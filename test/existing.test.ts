@@ -242,7 +242,7 @@ describe("схема: потоки сходятся", () => {
     const r = run(LINEAR, [["A", 2.5], ["B", 1]], { existing: { B: 2 } });
     const m = sankeyModel(r, LINEAR, { showWater: true });
     expect(sum(m, (l) => l.source === "stk:B")).toBeCloseTo(2, 9);
-    expect(sum(m, (l) => l.target === "tgt:B")).toBeCloseTo(1, 9);
+    expect(sum(m, (l) => l.target === "tgt:B")).toBeCloseTo(1.5, 9);
     expect(sum(m, (l) => l.source === "b:vanilla:b")).toBeCloseTo(4, 9); // ⌈3.5⌉ зданий
   });
 });

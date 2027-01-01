@@ -356,7 +356,8 @@ export function Select({ options: all, value, label, onPick, children, class: cl
                   role="option"
                   aria-selected={o.id === value}
                   class={(o.id === active ? "sel-opt active" : "sel-opt") + (o.muted ? " sel-muted" : "")}
-                  title={o.title}
+                  title={o.detail ? undefined : o.title}
+                  aria-description={o.detail ? o.title : undefined}
                   onPointerMove={e => {
                     if (e.pointerType === "touch") return;
                     hovered.current = o.id;

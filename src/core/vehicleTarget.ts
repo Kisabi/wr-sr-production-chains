@@ -203,7 +203,7 @@ export const lineTargets = (demands: readonly VehicleDemand[]): { resource: stri
 // Завод (итерация 3 версии 2.2.0, п. 4): режим «зданий» — N линий одного вида, на них ряд из 1–5 моделей с долями мощности
 // ---------------------------------------------------------------------------
 
-/** Больше моделей в ряду завода не бывает. */
+/** Лимит прежнего ряда с долями мощности. */
 export const MAX_FACTORY_MODELS = 5;
 
 /** Модель ряда: id и вес (доля мощности линии = вес / сумма весов). */
@@ -282,4 +282,74 @@ export function factoryTargets(catalog: VehicleCatalog, f: FactoryInput): Vehicl
     const wd = cost?.computed ? cost.workDays : 0;
     return { model: m.model, unitsPerDay: wd > 0 && W > 0 ? (shares[i]! * W) / wd : 0 };
   });
+}
+
+/** Q-27. Лимит позиций цикла, включая повторы одной модели. */
+export const MAX_FACTORY_QUEUE = 24;
+
+export interface FactoryBatch {
+  model: string;
+  count: number;
+}
+
+export interface FactoryCycleInput {
+  lines: number;
+  workers: number;
+  queue: readonly FactoryBatch[];
+}
+
+export interface FactoryCycle {
+  line: LineKind;
+  /** Один оборот одной линии. При нулевой мощности срок неизвестен. */
+  workDays: number;
+  days: number | null;
+  resources: Record<string, number>;
+  batches: (FactoryBatch & { workDays: number; share: number })[];
+  /** Средний суточный выпуск всех линий, одинаковые модели объединены. */
+  demands: VehicleDemand[];
+}
+
+export type FactoryCycleResult =
+  | { ok: true; cycle: FactoryCycle }
+  | { ok: false; reason: "length" | "capacity" | "quantity" | "mixedLines" }
+  | { ok: false; reason: "models"; errors: VehicleTargetError[] };
+
+/**
+ * Q-26. Повторяется вся заданная очередь. Сначала считаем труд и материалы
+ * одного цикла, затем переводим количества в обычный спрос цепочки за сутки.
+ * Веса старого ряда и округлённые проценты в этом расчёте не участвуют.
+ */
+export function factoryCycle(catalog: VehicleCatalog, { lines, workers, queue }: FactoryCycleInput): FactoryCycleResult {
+  if (!queue.length || queue.length > MAX_FACTORY_QUEUE) return { ok: false, reason: "length" };
+  if (!Number.isSafeInteger(lines) || lines < 0 || !Number.isFinite(workers) || workers < 0 || !Number.isFinite(lines * workers)) {
+    return { ok: false, reason: "capacity" };
+  }
+  if (queue.some(({ count }) => !Number.isSafeInteger(count) || count < 1)) return { ok: false, reason: "quantity" };
+
+  // На этом шаге единица времени — один цикл. Общий разбор каталога
+  // суммирует штуки одинаковых моделей, исходный порядок остаётся в queue.
+  const { demands: perCycle, errors } = resolveVehicleTargets(catalog, queue.map(b => ({ model: b.model, unitsPerDay: b.count })));
+  if (errors.length) return { ok: false, reason: "models", errors };
+  const line = perCycle[0]!.line;
+  if (perCycle.some(d => d.line !== line)) return { ok: false, reason: "mixedLines" };
+
+  const byModel = new Map(perCycle.map(d => [d.model, d]));
+  const resources: Record<string, number> = {};
+  for (const { resources: cost, unitsPerDay: count } of perCycle) {
+    for (const [id, tons] of Object.entries(cost)) resources[id] = (resources[id] ?? 0) + count * tons;
+  }
+  const workDays = lineWorkDays(perCycle).get(line)!;
+  const cyclesPerDay = lines * workers / workDays;
+  return {
+    ok: true,
+    cycle: {
+      line, workDays, resources,
+      days: cyclesPerDay > 0 ? workDays / workers : null,
+      batches: queue.map(({ model, count }) => {
+        const labor = count * byModel.get(model)!.workDays;
+        return { model, count, workDays: labor, share: labor / workDays };
+      }),
+      demands: perCycle.map(d => ({ ...d, unitsPerDay: d.unitsPerDay * cyclesPerDay })),
+    },
+  };
 }

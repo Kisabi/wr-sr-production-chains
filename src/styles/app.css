@@ -216,7 +216,10 @@ fieldset { margin: 0; padding: 0; border: none; min-width: 0; }
 .modal.veh-picker { width: min(960px, calc(100vw - 16px)); height: min(calc(100dvh - 16px), 760px); max-height: calc(100dvh - 16px); overflow: hidden; scrollbar-gutter: auto; gap: 10px; padding: 14px 16px; }
 .vp-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .vp-search { flex: 1 1 260px; width: auto; }
-.vp-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; flex: none; }
+.vp-categories { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; border-bottom: 1px solid var(--line); }
+.vp-tabs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; overflow-y: hidden; }
+.vp-categories .vp-kind { padding-bottom: 3px; }
+.vp-categories .kg-pop { left: auto; right: 0; }
 .vp-tab { flex: none; min-height: 36px; padding: 4px 12px; background: none; color: var(--text); border: 0; border-bottom: 3px solid transparent;
   font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .vp-tab[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--accent); }
@@ -228,7 +231,10 @@ fieldset { margin: 0; padding: 0; border: none; min-width: 0; }
 .vp-tab-empty { color: var(--text-muted); opacity: 0.65; }
 .vp-filters { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 6px 8px; font-size: 14px; }
 .vp-kind { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.vp-sort { display: contents; }
+.vp-currency { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.vp-currency .seg { min-height: 34px; }
+.vp-currency .seg-item > span { min-width: 34px; justify-content: center; }
+.vp-sort { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 420px; min-width: 0; }
 .vp-filter-label { color: var(--text-muted); }
 .vp-kind .sel-trigger, .vp-sort .sel-trigger { min-height: 34px; padding: 0 8px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--border-strong); }
 .vp-quick { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: 7px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
@@ -237,14 +243,12 @@ fieldset { margin: 0; padding: 0; border: none; min-width: 0; }
 .vp-quick-btn:hover { background: var(--surface-2); color: var(--text); }
 .vp-quick-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 .vp-quick-btn:is(:hover, [aria-pressed="true"]) .vp-quick-arrow { opacity: 1; }
-.vp-sort .vp-sort-sel { flex: 0 1 174px; }
-.vp-sort-face { display: grid; min-width: 0; text-align: left; }
-.vp-sort-face > span { overflow: hidden; text-overflow: ellipsis; }
-@media (min-width: 900px) {
-  .vp-sort > .vp-filter-label { display: none; }
-}
-.vp-sort-face > span { grid-area: 1 / 1; white-space: nowrap; }
-.vp-sort-ghost { visibility: hidden; }
+.vp-sort .vp-sort-sel { max-width: 270px; }
+.vp-sort-face { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vp-shortcuts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+.vp-skills { display: flex; align-items: center; gap: 8px; font-size: 13px; flex: 1 1 320px; min-width: 0; }
+.vp-skills .vp-quick { min-width: 0; }
+.vp-skills .vp-quick-btn { overflow-wrap: anywhere; }
 .vp-sort-dir { flex: none; width: 34px; min-height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 6px; background: var(--bg); color: var(--text); box-shadow: inset 0 0 0 1px var(--border-strong); font-size: 16px; line-height: 1; cursor: pointer; }
 .vp-sort-dir:hover { box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); }
 /* «Вид»: кнопка и поповер с сеткой групп в 2 колонки (KindGrid); «Все» — на всю ширину, число моделей приглушённо справа. */
@@ -544,6 +548,9 @@ table.buildings.compact .dep-breakdown { padding-left: 0; }
 .btn { display: inline-flex; align-items: center; justify-content: center; line-height: 1.2; min-height: 36px; padding: 0 14px; background: var(--surface); color: var(--text); border: 1px solid var(--border-strong);
   border-radius: 6px; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.btn:active:not(:disabled) { box-shadow: inset 0 0 0 1px currentColor; }
+.btn-confirm:not(:disabled) { background: var(--confirm-bg); color: var(--confirm); border-color: var(--confirm); }
+.btn-confirm:hover:not(:disabled) { background: var(--confirm-hover); color: var(--confirm); border-color: var(--confirm); }
 .btn:disabled { opacity: 0.55; cursor: default; }
 .btn-sm { min-height: 30px; padding: 0 10px; font-size: 13px; }
 .btn-danger { border-color: var(--danger); color: var(--danger); }
@@ -559,7 +566,11 @@ table.buildings.compact .dep-breakdown { padding-left: 0; }
 /* Четыре кнопки — две колонки одинаковой ширины и высоты (в панели 300 px: два ряда по две, без «рваного» края). */
 .chain-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; flex: 1 1 100%; min-width: 0; }
 .chain-buttons > .btn { min-width: 0; justify-content: center; text-align: center; }
-.chain-confirm-text { flex-basis: 100%; }
+.chain-confirm-text { flex-basis: 100%; overflow-wrap: anywhere; }
+:is(.chain-bar, .chains-dialog, .settings, .dep-dialog) .btn {
+  max-width: 100%; white-space: normal; overflow-wrap: anywhere; padding-block: 4px;
+}
+:is(.chain-error, .chains-note, .chains-msg, .mod-name, .mods-warn, .stats-head, .dep-name) { overflow-wrap: anywhere; }
 .chain-label > .chain-mod { flex: none; white-space: nowrap; }
 .chain-dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 .chain-error { flex-basis: 100%; margin: 0; font-size: 13px; }
@@ -602,8 +613,8 @@ table.buildings.compact .dep-breakdown { padding-left: 0; }
 .chains-saveas { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
 .stock-notice { padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; margin-bottom: 10px; }
 .stock-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.chains-saveas-row { display: flex; gap: 6px; }
-.chains-saveas-row input { flex: 1; min-width: 0; }
+.chains-saveas-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.chains-saveas-row input { flex: 1 1 160px; min-width: 0; }
 .chains-foot { display: flex; flex-wrap: wrap; gap: 8px; }
 .chains-import { display: inline-flex; align-items: center; position: relative; cursor: pointer; }
 .chains-import:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -822,7 +833,8 @@ table.dt.buildings tbody > tr > *, table.dt.buildings tfoot > tr > * { padding-b
 table.dt.buildings .grp-end { padding-inline-end: 8px; }
 table.dt.buildings th.th-group.grp-end { padding-inline-start: 8px; }
 table.dt.buildings .grp-end, table.dt.buildings tr:not(.not-counted) > th.name, table.dt.buildings thead th.th-name, table.dt.buildings td.gap-name { box-shadow: inset -1px 0 0 var(--line); }
-table.dt.buildings .th-sub th.grp-end { padding-inline: 8px; text-align: center; }
+table.dt.buildings .th-sub th.grp-end { padding-inline: 8px; text-align: right; }
+table.dt.buildings tr.th-groups > th.th-group.grp-end:not([colspan]) { text-align: right; }
 table.dt.buildings .grp-end + *, table.dt.buildings th.name + *, table.dt.buildings thead th.th-name + * { padding-inline-start: 8px; }
 table.buildings tfoot th.name { overflow: hidden; text-overflow: ellipsis; }
 /* Подпись колонки: иконка и текст; текст переносится внутри колонки фиксированной ширины и не налезает на соседние. */
@@ -854,6 +866,22 @@ td.output { font-variant-numeric: tabular-nums; overflow: hidden; }
 .out-text { flex: none; white-space: nowrap; }
 .out-main:has(.out-compact) { gap: 2px; }
 .out-main .out-compact { font-size: 13px; }
+.out-single { display: contents; }
+/* Один переключатель и одна загрузка на все основные продукты здания. */
+.out-products {
+  display: grid;
+  grid-template-columns: 20px 22px auto max-content max-content;
+  justify-content: start;
+  align-items: center;
+  column-gap: 4px;
+}
+.out-products:has(.out-compact) { column-gap: 2px; }
+.out-products .out-main, .out-products .out-amount { display: contents; }
+.out-products .out-main > :first-child { grid-column: 1; }
+.out-products .exact-btn:not(.mode-btn) { grid-area: 1 / 2 / -1 / 3; }
+.out-products .mode-btn { grid-column: 3; }
+.out-products .out-text { grid-column: 4; }
+.out-products .out-load { grid-area: 1 / 5 / -1 / 6; }
 .out-load { white-space: nowrap; flex: none; width: 40px; font-size: 12px; color: var(--text-muted); cursor: help; }
 .exact-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px; padding: 2px;
   background: none; border: 1px solid transparent; border-radius: 4px; color: var(--text-muted); cursor: pointer; }
@@ -905,14 +933,47 @@ table.res-table .mode-btn-text { width: 100%; justify-content: flex-start; }
 .out-veh-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .out-veh-icons { display: flex; flex-wrap: wrap; gap: 3px; min-width: 0; }
 .model-icon { display: inline-flex; flex: none; }
-.out-veh-sum { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.out-veh-sum { min-width: 0; }
+.out-veh-values { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.out-veh-values .out-load { width: auto; }
 .out-veh-amount { white-space: nowrap; }
 .hcard:has(.line-tip) { max-width: min(560px, calc(100vw - 16px)); }
+.hcard:has(.line-tip, .building-tip, .line-materials, .veh-card) { max-height: calc(100dvh - 16px); overflow: auto; overscroll-behavior: contain; }
+.hcard[data-scrollable] { pointer-events: auto; }
 .line-tip table { border-collapse: collapse; font-size: 12px; }
 .line-tip th, .line-tip td { padding: 2px 8px 2px 0; text-align: left; font-weight: 400; white-space: nowrap; }
 .line-tip thead th { color: var(--text-muted); border-bottom: 1px solid var(--line); }
 .line-tip .num { text-align: right; padding-right: 0; padding-left: 10px; }
 .line-tip .named { display: inline-flex; align-items: center; gap: 6px; }
+.line-tip th:first-child, .line-tip thead th.num { white-space: normal; }
+.line-tip .named, .line-tip .named > span { min-width: 0; overflow-wrap: anywhere; }
+.line-needs { padding-top: 6px; }
+.staff-tip :is(th, td):nth-child(2) {
+  padding-inline: 8px;
+  color: var(--text);
+  background: var(--accent-soft);
+  font-weight: 700;
+}
+.staff-tip :is(th, td):last-child { color: var(--text-muted); font-weight: 400; }
+.line-needs + .hcard-flows .hcard-flow-name { overflow-wrap: anywhere; }
+.building-tip { overflow-wrap: anywhere; }
+.building-tip table { width: 100%; margin-top: 6px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.building-tip :is(th, td) { padding: 3px 0 3px 10px; text-align: right; }
+.building-tip th:first-child { padding-left: 0; text-align: left; white-space: normal; }
+.building-tip thead th { white-space: normal; }
+.building-tip table { max-width: 100%; }
+.building-tip td.num { white-space: normal; overflow-wrap: anywhere; }
+.building-tip th { font-weight: inherit; }
+.metric-heading { display: flex; align-items: center; gap: 6px; }
+.metric-heading svg { width: 16px; height: 16px; flex: none; }
+.building-tip th .icon { vertical-align: middle; margin-right: 5px; }
+.line-tip :is(th, td):nth-child(2), .water-estimate :is(dt, dd):has(strong),
+.building-tip .metric-total { font-weight: 700; background: var(--accent-soft); }
+.building-tip .metric-total th:first-child { padding-left: 4px; }
+.building-tip .metric-total td.num, .line-tip .num:nth-child(2) { padding-right: 4px; }
+.building-tip thead { color: var(--text-muted); border-bottom: 1px solid var(--line); }
+.building-tip tfoot { font-weight: 700; border-top: 1px solid var(--line); }
+.building-tip .hcard-line { margin-top: 5px; font-size: 12px; color: var(--text-muted); }
 
 /* Выпадающий список с иконками (Select): производитель в таблице и панели целей, модель техники в Настройках. */
 .sel-trigger { display: flex; align-items: center; gap: 6px; flex: 1 1 0; min-width: 0; min-height: 36px; padding: 0 4px; margin: 0;
@@ -1002,6 +1063,8 @@ table.res-table .mode-btn-text { width: 100%; justify-content: flex-start; }
 .scheme { display: flex; flex-direction: column; gap: 8px; }
 .scheme-options { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
 .scheme-expand { margin-left: auto; }
+.scheme-options .topic-link { margin-left: auto; }
+.scheme-options .topic-link + .scheme-expand { margin-left: 0; }
 /* «Развернуть»: схема поверх страницы, раскладка — под окно. */
 .scheme-expanded { position: fixed; inset: 0; z-index: 50; padding: 12px; overflow: auto; background: var(--bg); }
 .switch:has(input:disabled) { cursor: not-allowed; opacity: 0.7; }
@@ -1134,7 +1197,6 @@ table.res-table .branch-off { white-space: normal; }
 tr.res-group th { padding-top: 16px; font-size: 12px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.03em; }
 tr.res-group th .unit { text-transform: none; letter-spacing: 0; }
 tr.res-outside th.name, tr.res-outside td { color: var(--text-muted); }
-.how-group h3 { margin: 12px 0 4px; font-size: 14px; color: var(--text); }
 .box { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; box-shadow: var(--shadow); }
 .box h2 { margin: 0 0 8px; font-size: 15px; }
 .flow-list, .warn-list { list-style: none; margin: 0; padding: 0; }
@@ -1251,9 +1313,42 @@ table.waste-table th.name { font-weight: 400; white-space: nowrap; overflow: hid
 .waste-comp-share { min-width: 40px; text-align: right; font-weight: 650; }
 .waste-comp-tons { min-width: 72px; text-align: right; color: var(--text-muted); }
 
-.how { color: var(--text-muted); }
-.how ul { margin: 0; padding-left: 20px; }
-.how summary { cursor: pointer; color: var(--text); font-weight: 600; }
+.help-link { color: var(--text); text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+.help-link:hover { color: var(--accent); }
+.topic-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  vertical-align: middle;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-decoration: none;
+  padding-block: 3px;
+}
+.topic-link svg { width: 16px; height: 16px; flex: none; }
+.topic-link:is(:hover, :focus-visible) { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.topic-link:is(:hover, :focus-visible) svg { color: var(--accent); }
+.stats-bar .topic-link { flex: none; }
+.staff-breakdown .topic-link { margin-inline-start: 6px; }
+.help-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.help-head h2 { font-size: 20px; margin: 0; }
+.help-head a { flex: none; text-decoration: none; }
+.help-layout { display: grid; grid-template-columns: 232px minmax(0, 1fr); align-items: start; gap: 20px; }
+.help-article { padding: clamp(14px, 3vw, 28px); line-height: 1.55; overflow-wrap: anywhere; }
+.help-article h3 { margin: 0; font-size: 19px; line-height: 1.3; }
+.help-article p { margin: 10px 0 16px; max-width: 80ch; }
+.help-example { border-left: 3px solid var(--accent); background: var(--surface-2); padding: 10px 14px; margin: 16px 0; }
+.help-example p { margin: 3px 0 0; }
+.help-article details { border-top: 1px solid var(--line); }
+.help-article summary { padding: 10px 0; cursor: pointer; font-weight: 600; }
+.help-article summary:hover { color: var(--accent); }
+@media (max-width: 720px) {
+  .help-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .help-layout select { width: 100%; }
+  .sections a { white-space: normal; padding: 5px 4px; display: grid; align-items: center; }
+}
 
 /* --- Подвал ------------------------------------------------------------- */
 .app-footer { text-align: center; color: var(--text-muted); font-size: 12px; padding: 16px 20px; border-top: 1px solid var(--line); }
@@ -1313,11 +1408,10 @@ table.waste-table th.name { font-weight: 400; white-space: nowrap; overflow: hid
 .mods-report-part ul { margin: 4px 0; padding-left: 20px; font-size: 13px; max-height: 240px; overflow: auto; }
 .mods { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .mod { padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: 8px; }
-.mod-off { opacity: 0.65; }
+.mod-off .mod-name { color: var(--text-muted); }
 .mod-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.mod-name { display: flex; flex-direction: column; flex: 1; min-width: 160px; }
-.mod-confirm { display: inline-flex; align-items: center; gap: 6px; }
-.btn-danger { color: var(--danger); }
+.mod-name { display: flex; flex-direction: column; flex: 1; min-width: min(160px, 100%); }
+.mod-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .mod-buildings summary { cursor: pointer; font-size: 13px; color: var(--text-muted); margin-top: 6px; }
 .mod-buildings ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .mod-buildings li { display: flex; align-items: center; gap: 8px; font-size: 13px; }
@@ -1389,6 +1483,17 @@ table.dt th.th-group .th-head { justify-content: center; }
 /* Завод (итерация 3, п. 4): здание линии, ряд слотов-иконок моделей с долями и «+». Слоты переносятся — горизонтальной прокрутки в панели нет. */
 .veh-line-icon { cursor: default; padding: 0 6px; }
 .factory { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; min-width: 0; }
+.factory-plan { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.factory-plan .seg-item > span { min-height: 28px; padding: 0 7px; }
+.factory-plan .seg-item input:disabled { cursor: not-allowed; }
+.fslots.reorder .fslot-btn { touch-action: none; cursor: grab; user-select: none; }
+.fslots.reorder .fslot-btn > * { pointer-events: none; }
+.fslots .fslot.moving { z-index: 4; pointer-events: none; opacity: .9; }
+.fslots .fslot.moving * { pointer-events: none; }
+.fslots .fslot.drop-target .fslot-btn { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fslots.reorder:has(.moving) { cursor: grabbing; }
+.cycle-materials { margin-top: 10px; }
+.cycle-tip p { margin: 8px 0 0; }
 .fslots { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; min-width: 0; }
 .fslot { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 46px; min-width: 0; }
 .fslot-btn, .fslot-add { display: flex; align-items: center; justify-content: center; width: 46px; height: 44px; padding: 0; box-sizing: border-box;

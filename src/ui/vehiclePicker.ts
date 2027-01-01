@@ -32,6 +32,7 @@ export type SortValues = Partial<Record<Exclude<PickerSort, "name" | "cat">, num
 /** Строка списка: всё, что нужно для показа, фильтра и сортировки (считается один раз на каталог и язык). */
 export interface PickerItem {
   id: string;
+  currency?: VehicleModel["currency"];
   name: string;
   icon?: string;
   dlc?: Dlc;
@@ -130,6 +131,7 @@ export function pickerItems(catalog: VehiclesFile, t: Dict, lang: Lang, modNames
       ...(dlc ? { dlc } : {}),
       tab: tabOf(catalog, v),
       cats: v.cats ?? [],
+      currency: v.currency,
       yearsText: yearsText(t, v.years),
       years: v.years,
       ...(Object.keys(sortVals).length > 0 ? { sortVals } : {}),
@@ -186,6 +188,8 @@ export const inYear = (years: VehicleModel["years"], year: number): boolean => !
 
 export interface PickerFilter {
   tab: LineKind;
+  /** Валюта покупки. Без фильтра видны также модели с неизвестной валютой. */
+  currency?: VehicleModel["currency"];
   /** Группа фильтра игры; CAT_ALL — все. */
   cat: string;
   query: string;
@@ -258,6 +262,7 @@ export function filterPicker(items: readonly PickerItem[], f: PickerFilter): Pic
     if (f.dlcs && (it.dlc === "dlc3" || it.dlc === "dlc5") && !dlcEnabled(it.dlc, f.dlcs)) continue;
     if (q !== "" && !it.search.includes(q)) continue;
     if (f.year !== null && !inYear(it.years, f.year)) continue;
+    if (f.currency && it.currency !== f.currency) continue;
     tabCounts[it.tab]++;
     if (it.tab !== f.tab) continue;
     inTab++;

@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { render } from "preact-render-to-string";
 import { describe, expect, it } from "vitest";
-import type { GameData } from "../src/core";
+import { factoryCycle, type GameData } from "../src/core";
 import { dicts } from "../src/i18n";
 import { InputPanel, type VehicleTargetsProps } from "../src/ui/components/InputPanel";
 import { buildingLabels } from "../src/ui/names";
@@ -26,10 +26,26 @@ describe.skipIf(!existsSync(VEH) || !existsSync(DATA))("завод в панел
   const ctx: FactoryCtx = { workers: 400, lineName: "Автозавод", kind: "vehicle", lineResource: "line:vehicle", overridden: false };
   const view = (models: { model: string; weight: number }[], amount = "2", t = ru) =>
     vehicleRows([{ key: 1, model: models[0]!.model, amount, period: "buildings", models }], catalog, [], null, labels, t, t === ru ? "ru" : "en", () => ctx)[0]!;
+  it("малый расход ткани за сутки показывается в кг, с точностью без длинного хвоста", () => {
+    const queue = [{ model: T813, count: 1 }];
+    const cycle = factoryCycle(catalog, { queue, lines: 1, workers: 400 });
+    const row = vehicleRows([{ key: 1, model: T813, amount: "1", period: "buildings", queue }],
+      catalog, [], null, labels, ru, "ru", () => ({ ...ctx, cycle }))[0]!;
+    expect(row.factory!.cycle!.materials.find(m => m.name === "fabric")!.day).toMatch(/^1,554\s*кг$/);
+  });
+
+  it.each(["ru", "en"] as const)("A10.6 · темп меньше одной машины за сутки в обеих подсказках · %s", lang => {
+    const queue = [F125, "vanilla:snow_kaz_256b", T813].map((model, i) => ({ model, count: i === 1 ? 2 : 1 }));
+    const cycle = factoryCycle(catalog, { queue, lines: 1, workers: 200 });
+    const row = vehicleRows([{ key: 1, model: F125, amount: "1", period: "buildings", queue }],
+      catalog, [], null, labels, dicts[lang], lang, () => ({ ...ctx, workers: 200, cycle }))[0]!;
+    expect(row.factory!.cycle!.models[0]!.day).toBe(lang === "ru" ? "0,069" : "0.069");
+  });
+
   const vehProps = (rows: ReturnType<typeof view>[]): VehicleTargetsProps => ({
     rows,
     picker: { items: null, empty: "", lang: "ru", card: () => null },
-    onRequest: noop, onAmount: noop, onPeriod: noop, onModel: noop, onFactoryAdd: noop, onFactoryReplace: noop, onFactoryRemove: noop, onFactoryShare: () => true, onRemove: noop, onAdd: () => null,
+    onRequest: noop, onAmount: noop, onPeriod: noop, onModel: noop, onFactoryAdd: noop, onFactoryReplace: noop, onFactoryRemove: noop, onFactoryMode: noop, onFactoryMove: noop, onFactoryShare: () => true, onRemove: noop, onAdd: () => null,
   });
   const panel = (rows: ReturnType<typeof view>[], t = ru) =>
     render(
@@ -66,7 +82,7 @@ describe.skipIf(!existsSync(VEH) || !existsSync(DATA))("завод в панел
 
   it("при нескольких моделях кнопки «в месяц / в год» заблокированы с пояснением", () => {
     const html = panel([view([{ model: F125, weight: 1 }, { model: T813, weight: 1 }])]);
-    const disabled = html.match(/<input type="radio"[^>]*disabled[^>]*>/g) ?? [];
+    const disabled = html.match(/<input type="radio"[^>]*-period[^>]*disabled[^>]*>/g) ?? [];
     expect(disabled).toHaveLength(2);
     expect(html).toContain(ru.vehModeLocked);
   });

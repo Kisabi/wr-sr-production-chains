@@ -14,7 +14,7 @@ import {
   setShare,
   unitsPerDay,
 } from "../src/core/vehicleTarget";
-import { dropForeignKinds, factoryAdd, factoryFull, factoryRemove, factoryReplace, factoryShare, factoryShares, switchVehicleMode } from "../src/ui/factory";
+import { dropForeignKinds, factoryMode, factoryMove, factoryAdd, factoryFull, factoryRemove, factoryReplace, factoryShare, factoryShares, switchVehicleMode } from "../src/ui/factory";
 import { checkVehicles, normalizeState } from "../src/ui/savedChains";
 import { factoryModelsOf, mergeVehicleTargets, parseChain, parseVehicleTarget, pruneUnknownVehicles, serializeChain, serializeVehicle, type VehicleTargetInput } from "../src/ui/targets";
 import { buildChainInput } from "../src/ui/chainInput";
@@ -121,6 +121,41 @@ describe("factoryTargets: мощность завода делится по до
 
 const row = (over: Partial<VehicleTargetInput> = {}): VehicleTargetInput => ({ model: F125, amount: "2", period: "buildings", ...over });
 
+describe("A10.5 — редактирование очереди", () => {
+  const single: VehicleTargetInput = { model: F125, period: "buildings", amount: "1", queue: [{ model: F125, count: 1 }] };
+
+  it("добавление последней модели увеличивает партию, повтор через другую создаёт позицию", () => {
+    const second = factoryAdd(single, T813)!;
+    const pair = factoryAdd(second, T813)!;
+    const three = factoryAdd(pair, F125)!;
+    expect(three.queue!.map(b => b.count)).toEqual([1, 2, 1]);
+    const moved = factoryMove(three, 1, -1);
+    expect(moved.model).toBe(T813);
+    expect(factoryShare(moved, 0, "0.5")).toBeNull();
+    const edited = factoryShare(moved, 0, "6")!;
+    expect(factoryReplace(edited, 0, F125)!.queue![0]).toEqual({ model: F125, count: 6 });
+    expect(factoryRemove(edited, 0)!.model).toBe(F125);
+    expect(parseChain(serializeChain([], {}, {}, {}, [edited])).vehicles).toEqual([edited]);
+  });
+
+  it("смена плана доступна только при одной машине, старые веса не становятся количеством", () => {
+    const shares = factoryMode(single, false);
+    expect(shares.queue).toBeUndefined();
+    expect(factoryMode(shares, true)).toEqual(single);
+    const two = factoryAdd(single, F125)!;
+    expect(factoryMode(two, false)).toBe(two);
+    expect(switchVehicleMode(two, "year", 2).blocked).toBe(true);
+    expect(mergeVehicleTargets([single, shares])).toEqual([single, shares]);
+  });
+
+  it("проверка каталога не удаляет отсутствующую модель, повреждённый цикл не обрезается", () => {
+    const missing = factoryAdd(single, "unknown")!;
+    expect(pruneUnknownVehicles([missing], id => id === F125)).toEqual({ list: [missing], unknown: [] });
+    expect(parseVehicleTarget({ ...single, queue: Array(25).fill(single.queue![0]) })).toBeNull();
+    expect(parseVehicleTarget({ ...single, queue: [{ model: F125, count: 0 }] })).toBeNull();
+  });
+});
+
 describe("операции над рядом (ui/factory.ts)", () => {
   it("добавление: доли выравниваются, лимит 5, повтор нельзя", () => {
     let v = row({ models: [{ model: F125, weight: 70 }, { model: T813, weight: 30 }] });
@@ -221,7 +256,7 @@ describe("переключение режима", () => {
     const { v } = switchVehicleMode({ model: F125, amount, period: "month" }, "buildings", pace);
     expect(v.period).toBe("buildings");
     expect(v.amount).toBe("3");
-    expect((v as VehicleTargetInput).models).toEqual([{ model: F125, weight: 1 }]);
+    expect((v as VehicleTargetInput).queue).toEqual([{ model: F125, count: 1 }]);
     expect(switchVehicleMode({ model: F125, amount: "0.0001", period: "year" }, "buildings", pace).v.amount).toBe("1");
     expect(switchVehicleMode({ model: F125, amount: "5", period: "year" }, "buildings", null).v.amount).toBe("1");
   });

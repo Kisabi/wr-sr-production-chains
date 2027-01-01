@@ -48,6 +48,13 @@ describe("карточки", () => {
 describe("placeCard", () => {
   const view = { width: 1280, height: 800 };
   const card = { width: 300, height: 200 };
+  it("высокую карточку размещает слева от числа, на узком экране удерживает в окне", () => {
+    const tall = { width: 300, height: 450 };
+    const p = placeCard({ left: 950, top: 380, right: 1000, bottom: 420 }, tall, view);
+    expect(p.left + tall.width).toBeLessThan(950);
+    const narrow = placeCard({ left: 10, top: 250, right: 60, bottom: 270 }, tall, { width: 320, height: 560 });
+    expect(narrow.top + tall.height).toBeLessThanOrEqual(552);
+  });
   it("справа от элемента, если помещается — не перекрывает элемент", () => {
     const p = placeCard({ left: 100, top: 100, right: 140, bottom: 140 }, card, view);
     expect(p.left).toBeGreaterThanOrEqual(140);

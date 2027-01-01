@@ -45,7 +45,7 @@ export function modViews(mods: readonly StoredMod[], base: Pick<GameData, "resou
  * и «Включить «…»» у сохранённых, но выключенных. Все включены — undefined.
  */
 export function neededModsNotice(
-  state: { recipe: Record<string, string>; deposits: Record<string, unknown>; vehicleTargets?: readonly { model: string; models?: readonly { model: string }[] }[] },
+  state: { recipe: Record<string, string>; deposits: Record<string, unknown>; vehicleTargets?: readonly { model: string; models?: readonly { model: string }[]; queue?: readonly { model: string }[] }[] },
   mods: readonly StoredMod[],
   lang: Lang,
 ): { text: string; enable: { itemId: string; label: string }[] } | undefined {

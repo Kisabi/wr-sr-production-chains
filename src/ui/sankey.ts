@@ -75,7 +75,7 @@ const baseValue = (l: Pick<SankeyLink, "perDay" | "vehicle">) => (l.vehicle ? l.
 
 /** Скрытие лент излишков сохраняет все цели и их фактические значения. */
 export function withoutSurplus(model: SankeyModel): SankeyModel {
-  const hidden = new Set(model.nodes.filter(n => n.kind === "surplus" || n.surplusOnly).map(n => n.id));
+  const hidden = new Set(model.nodes.filter(n => n.kind === "surplus").map(n => n.id));
   return {
     ...model,
     nodes: model.nodes.filter(n => n.kind !== "surplus"),
@@ -114,8 +114,10 @@ export function sankeyModel(result: ChainResult, data: GameData, opts: { showWat
     if (!(perDay > EPS)) return;
     const key = `${source}\0${target}\0${resource}`;
     const l = links.get(key);
-    if (l) l.perDay += perDay;
-    else links.set(key, { source, target, resource, perDay, unit: unitOf(resource), layoutValue: extra.vehicle ? extra.vehicle.massPerDay : perDay, ...extra });
+    if (l) {
+      l.perDay += perDay;
+      l.layoutValue = baseValue(l);
+    } else links.set(key, { source, target, resource, perDay, unit: unitOf(resource), layoutValue: extra.vehicle ? extra.vehicle.massPerDay : perDay, ...extra });
   };
 
   const stock = (r: string) => node({ id: `stk:${r}`, kind: "stock", resource: r });
@@ -211,10 +213,10 @@ export function sankeyModel(result: ChainResult, data: GameData, opts: { showWat
       if (isLineResource(p.resource)) continue;
       const rest = p.perDay - outflow(b, p.resource);
       if (!(rest > EPS)) continue;
-      // Заменяем пустую цель фактическим остатком, сохраняя его происхождение.
+      // Весь свободный выпуск цели идёт в один узел, включая излишек каждого производителя.
       const goal = nodes.get(`tgt:${p.resource}`);
-      if (goal?.balance && p.resource !== DRINKING_WATER && exportsByResource.get(p.resource)! <= EPS) {
-        goal.surplusOnly = true;
+      if (goal?.balance && p.resource !== DRINKING_WATER) {
+        if (exportsByResource.get(p.resource)! <= EPS) goal.surplusOnly = true;
         link(b, goal.id, p.resource, rest);
         continue;
       }

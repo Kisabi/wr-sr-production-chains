@@ -51,7 +51,9 @@ describe("отрисовка «≥» в итоге электричества", 
   it("строка «Итого»: «≥» в МВт и МВт·ч", () => {
     // 2.2c: подсказка — Tip (наведение, фокус, нажатие), а не title ячейки.
     const cells = [...tfoot(html).matchAll(/<td class="num"><span tabindex="0" aria-label="[^"]*" class="hc-trigger tip">([^<]*)</g)];
-    expect(cells.map((c) => c[1])).toEqual([expect.stringMatching(/^≥ \d/), expect.stringMatching(/^≥ \d/)]);
+    // У воды и мощности процесса теперь тоже есть подсказки. Граница — только у двух последних итогов.
+    expect(cells.slice(0, -2).every(c => !c[1]!.includes("≥"))).toBe(true);
+    expect(cells.slice(-2).map((c) => c[1])).toEqual([expect.stringMatching(/^≥ \d/), expect.stringMatching(/^≥ \d/)]);
   });
 
   it("сводка: «≥» в МВт и МВт·ч/сут., подсказка в title, без «точно/оценка»", () => {
@@ -252,7 +254,7 @@ describe("таблица: количество, линии групп, заго�
     const css = readFileSync("src/styles/app.css", "utf8");
     expect(css).toContain("table.dt.buildings .grp-end { padding-inline-end: 8px; }");
     expect(css).toContain("table.dt.buildings tr:not(.not-counted) > th.name");
-    expect(css).toContain("table.dt.buildings .th-sub th.grp-end { padding-inline: 8px; text-align: center; }");
+    expect(css).toContain("table.dt.buildings .th-sub th.grp-end { padding-inline: 8px; text-align: right; }");
   });
 
   it("шапка «Подробно» в два уровня: работники — иконкой, группы «Вода, м³/сут.» и «Электричество» — иконкой и текстом (2.2c, итерация 3)", () => {

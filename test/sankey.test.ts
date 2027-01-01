@@ -132,10 +132,10 @@ describe("вывоз цели после внутреннего потребле
       expect(n.balance!.surplus).toBeCloseTo(surplus);
       expect(sum(m.links.filter(l => l.source === "stk:steel").map(l => l.perDay))).toBeCloseTo(stock);
       const incoming = m.links.filter(l => l.target === n.id);
-      expect(incoming.length).toBe(exported ? 1 : 0);
-      expect(incoming[0]?.perDay ?? 0).toBeCloseTo(exported);
+      expect(incoming.length).toBe(exported + surplus ? 1 : 0);
+      expect(incoming[0]?.perDay ?? 0).toBeCloseTo(exported + surplus);
       const laid = layoutSankey(m, 800).nodes.find(x => x.id === n.id)!;
-      expect(laid.inPerDay).toBeCloseTo(exported);
+      expect(laid.inPerDay).toBeCloseTo(exported + surplus);
       expect(Number.isFinite(laid.by0)).toBe(true);
     }
   });
@@ -152,15 +152,15 @@ describe("линейная цепочка", () => {
   const m = sankeyModel(r, LINEAR, { showWater: false });
 
   it("узлы: здания, цель, излишки", () => {
-    expect(ids(m)).toEqual(["b:vanilla:a", "b:vanilla:b", "b:vanilla:c", "sur:A", "sur:B", "sur:C", "tgt:A"]);
+    expect(ids(m)).toEqual(["b:vanilla:a", "b:vanilla:b", "b:vanilla:c", "sur:B", "sur:C", "tgt:A"]);
     expect(m.nodes.find((n) => n.id === "b:vanilla:b")).toMatchObject({ kind: "building", buildingId: "vanilla:b", built: 5 });
   });
 
   it("ленты: поставщик → потребитель, цель, излишки по зданиям", () => {
     expect(linkOf(m, "b:vanilla:c", "b:vanilla:b", "C")!.perDay).toBeCloseTo(12.5, 9);
     expect(linkOf(m, "b:vanilla:b", "b:vanilla:a", "B")!.perDay).toBeCloseTo(4.5, 9);
-    expect(linkOf(m, "b:vanilla:a", "tgt:A", "A")!.perDay).toBeCloseTo(2.5, 9);
-    expect(linkOf(m, "b:vanilla:a", "sur:A", "A")!.perDay).toBeCloseTo(0.5, 9);
+    expect(linkOf(m, "b:vanilla:a", "tgt:A", "A")!.perDay).toBeCloseTo(3, 9);
+    expect(linkOf(m, "b:vanilla:a", "sur:A", "A")).toBeUndefined();
     expect(linkOf(m, "b:vanilla:c", "sur:C", "C")!.perDay).toBeCloseTo(1.5, 9);
     expect(m.links.every((l) => l.layoutValue === l.perDay && l.unit === "t")).toBe(true);
   });
@@ -171,8 +171,8 @@ describe("линейная цепочка", () => {
     // Здания по глубине, цель — в последней колонке, излишки — на колонку правее своего здания.
     expect(l.columns).toBe(4);
     const layerOf = Object.fromEntries(l.nodes.map((n) => [n.id, n.layer]));
-    expect(layerOf).toEqual({ "b:vanilla:c": 0, "b:vanilla:b": 1, "b:vanilla:a": 2, "tgt:A": 3, "sur:A": 3, "sur:B": 2, "sur:C": 1 });
-    expect(l.nodes.filter((n) => n.last).map((n) => n.id).sort()).toEqual(["sur:A", "tgt:A"]);
+    expect(layerOf).toEqual({ "b:vanilla:c": 0, "b:vanilla:b": 1, "b:vanilla:a": 2, "tgt:A": 3, "sur:B": 2, "sur:C": 1 });
+    expect(l.nodes.filter((n) => n.last).map((n) => n.id).sort()).toEqual(["tgt:A"]);
   });
 });
 
@@ -217,7 +217,7 @@ describe("побочный выход", () => {
     const r2 = run(data, { A: 2, X: 0.5 });
     const m2 = sankeyModel(r2, data, { showWater: false });
     expect(m2.nodes.filter((n) => n.buildingId === "vanilla:a")).toHaveLength(1);
-    expect(linkOf(m2, "b:vanilla:a", "tgt:X", "X")!.perDay).toBeCloseTo(0.5, 9);
+    expect(linkOf(m2, "b:vanilla:a", "tgt:X", "X")!.perDay).toBeCloseTo(1.5, 9);
     expectBalance(m2, r2, data);
   });
 });
@@ -393,7 +393,7 @@ describe("цель в м³", () => {
     const m = sankeyModel(r, data, { showWater: false });
     expect(m.waterForced).toBe(true);
     expect(m.showWater).toBe(true);
-    expect(linkOf(m, "b:vanilla:well", "tgt:water", "water")!.perDay).toBeCloseTo(100, 9);
+    expect(linkOf(m, "b:vanilla:well", "tgt:water", "water")!.perDay).toBeCloseTo(148, 9);
     expectBalance(m, r, data);
   });
 

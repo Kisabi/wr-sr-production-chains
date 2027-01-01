@@ -3,6 +3,7 @@ import {
   buildingDlc,
   buildingFlows,
   depositTypeCapacity,
+  isDepositMine,
   nodeUsesBuilding,
   CHEMICALS,
   buildingPower,
@@ -50,7 +51,7 @@ import { utilitiesView, type UtilitiesView } from "./utilityView";
 import { wastePathView, type WastePathView } from "./wastePathView";
 import { wasteSchemeModel, type WasteSchemeModel } from "./wasteScheme";
 import { machineGroups, machineOptions, type MachineCard, type MachineOption } from "./machineCards";
-import { TABLE_ROUND_FROM, DASH, formatBuildings, formatInt, formatMW, formatMWh, formatQuantity, formatPercent, formatTons, formatTonsCompact, smallMass, formatWasteTons, formatWastePercent, formatWater, formatWaterOrDash } from "./format";
+import { TABLE_ROUND_FROM, DASH, formatBuildings, formatInt, formatMW, formatMWh, formatQuantity, formatNonzeroPercent, formatPercent, formatTons, formatTonsCompact, smallMass, formatWasteTons, formatWastePercent, formatWater, formatWaterOrDash } from "./format";
 import { splitWater, waterEstimate, type WaterEstimates } from "./waterEstimate";
 import { buildingLabels, dailyFlow, dlcName, type Dlc, isSelectable, perDayUnit, resourceName, shortUnit } from "./names";
 import type { ResourceModes } from "./targets";
@@ -77,6 +78,8 @@ export interface SkipInfo {
 
 export interface BuildingRow {
   staffTip?: string[];
+  staffBreakdown?: ReturnType<typeof staffView>["chainBreakdown"];
+  staffNotes?: string[];
   /** id здания; у строки «Итого» — null. */
   id: string | null;
   name: string;
@@ -240,6 +243,7 @@ export interface CardMachine {
 
 /** Карточка здания (наведение на иконку или название в таблице). */
 export interface BuildingCard {
+  lineNeeds?: CardFlow[];
   id: string;
   name: string;
   icon?: string;
@@ -276,6 +280,8 @@ export interface BuildingCard {
 /** Один ресурс в колонке «Выпуск»: «210,00 т» или «200,00 из 210,00 т» (без излишков). */
 export interface OutputItem {
   fullText?: string;
+  daily?: [string, string][];
+  dailyNote?: string;
   resource: string;
   name: string;
   icon?: string;
@@ -299,7 +305,10 @@ export interface OutputCell {
   /** Мини-таблица подсказки линии (п. 5): шапка «Загрузка линии: …» и строки по моделям; vehiclesTip — то же текстом для скринридера. */
   vehiclesHead?: string;
   vehiclesTable?: LineTipRow[];
+  cycle?: import("./vehicleRows").CycleView;
   vehiclesTip?: string[];
+  /** Суточные входы всей линии, независимо от способа поставки. */
+  lineNeeds?: CardFlow[];
 }
 
 /** Вариант в выпадающем списке производителя. */
@@ -447,6 +456,9 @@ export interface ResourceRow {
 
 /** Числа полосы баланса, в единицах ресурса в день; produced — производство под спрос (без излишка). */
 export interface ResourceBar {
+  /** Покрытие спроса, без излишка и округления крупных чисел в колонках. */
+  producedText: string;
+  existingText: string;
   need: number;
   existing: number;
   raw: number;
@@ -715,26 +727,58 @@ function outputCell(id: string, b: ChainBuildingRow, result: ChainResult, data: 
   // как у зданий «без излишков»; трудодни и разбивка по моделям — в подсказке ячейки.
   if (data.buildings[id]?.kind === "productionLine") {
     const lo = lineOutput(result, id, vehicles, lang);
-    return { main: [], side: [], vehicles: lo?.items ?? [], vehiclesTip: lo?.tip ?? [], ...(lo ? { vehiclesHead: lo.head, vehiclesTable: lo.rows } : {}), ...(lo ? { load: formatPercent(b.load, lang) } : {}) };
+    // Несколько разных планов одного завода не имеют общего цикла.
+    const shown = vehicles.filter(v => lo?.items.some(item => item.model === v.model));
+    const cycle = shown.length && shown.every(v => v.cycle === shown[0]!.cycle) ? shown[0]!.cycle : undefined;
+    // В resources уже учтён темп каждой модели. Округляем только сумму.
+    const inputs = new Map<string, number>();
+    for (const model of result.vehicles ?? []) {
+      if (model.producerId !== id) continue;
+      for (const [resource, value] of Object.entries(model.resources)) {
+        if (value > 0) inputs.set(resource, (inputs.get(resource) ?? 0) + value);
+      }
+    }
+    const lineNeeds = [...inputs].sort((a, b) => b[1] - a[1]).map(([resource, value]) => ({
+      resource, name: resourceName(data, resource, lang), icon: data.resources[resource]?.icon,
+      text: dailyFlow(data, resource, value, lang),
+    }));
+    return {
+      ...(cycle ? { cycle } : {}),
+      main: [], side: [], vehicles: lo?.items ?? [], vehiclesTip: lo?.tip ?? [],
+      ...(lo ? { vehiclesHead: lo.head, vehiclesTable: lo.rows, load: formatNonzeroPercent(b.load, lang), lineNeeds } : {}),
+    };
   }
   const mainIds = b.demand.map((d) => d.resource).filter((r) => nodeUsesBuilding(result.nodes[r], id));
   const made = (r: string) => b.produced.find((p) => p.resource === r)?.perDay ?? 0;
   const main = mainIds.map((r) => {
-    const value = formatTons(made(r), lang);
     const node = result.nodes[r]!;
     const actual = made(r);
+    const value = formatTons(actual, lang);
+    const net = node.demand - node.existing;
+    const mine = data.buildings[id] && isDepositMine(data.buildings[id]!);
+    const shared = node.deposits && [...node.deposits.groups, node.deposits.extra].some(g => g.count > 0 && g.buildingId !== id);
+    const info = shared ? { dailyNote: t.tipMineShared } : {};
+    const day = (v: number) => dailyFlow(data, r, v, lang);
+    const daily: [string, string][] = [
+      ...(node.existing > EPS ? [[t.resColNeed, day(node.demand)], [t.resBarExisting, day(node.existing)]] as [string, string][] : []),
+      [mine ? t.tipAllMines : t.tipNetDemand, day(net)],
+      [mine ? t.tipMineOutput : t.colOutputShort, day(actual)],
+    ];
+    // У разных типов шахт общий спрос. Излишек узла нельзя приписать конкретному типу.
+    if (!shared) daily.push([t.resColSurplus, day(actual - net > EPS ? actual - net : 0)]);
     const compact = (v: number) => v >= TABLE_ROUND_FROM ? formatInt(v, lang) : formatTonsCompact(v, lang);
     if (!node.exactLoad) return actual >= TABLE_ROUND_FROM
-      ? { ...item(r, compact(actual)), fullText: item(r, value).text }
-      : item(r, value);
+      ? { ...item(r, compact(actual)), ...info, daily, fullText: item(r, value).text }
+      : { ...item(r, value), ...info, daily };
     // Залежи: у шахт разное богатство — выпуск всех шахт узла, а не ⌈n⌉ × выпуск одной.
     const capacity = node.deposits ? depositTypeCapacity(node.deposits, id) : node.built * node.outPerBuilding;
     const of = formatTons(capacity, lang);
+    daily.push([mine ? t.tipMineMax : t.tipCapacity, day(capacity)]);
     // Колонка рассчитана на «9 999,99 из 9 999,99 т»; длиннее — «375 / 480 т» без хвостовых нулей, но не обрезка многоточием.
     if (Math.max(actual, capacity) >= TABLE_ROUND_FROM || value.length + of.length > OUTPUT_FULL_CHARS) {
-      return { ...item(r, compact(actual) + " / " + compact(capacity)), fullText: item(r, fill(t.outputOf, { value, of })).text };
+      return { ...item(r, compact(actual) + " / " + compact(capacity)), ...info, daily, fullText: item(r, fill(t.outputOf, { value, of })).text };
     }
-    return item(r, fill(t.outputOf, { value, of }));
+    return { ...item(r, fill(t.outputOf, { value, of })), ...info, daily };
   });
   const side = b.produced.filter((p) => !mainIds.includes(p.resource)).map((p) => item(p.resource, formatTons(p.perDay, lang)));
   return mainIds.some((r) => result.nodes[r]!.exactLoad) ? { main, side, load: formatPercent(b.load, lang) } : { main, side };
@@ -882,15 +926,23 @@ export function toViewModel(result: ChainResult, data: GameData, lang: Lang, opt
     const node = resource !== undefined ? result.nodes[resource] : undefined;
     const b = data.buildings[id];
     const skipped = skippedInfo(totals.skipped, data, lang);
+    const output = outputCell(id, totals, result, data, lang, opts.vehicles);
     const card0 = opts.flow ? buildingCard(data, id, result, opts.flow, lang, labels) : undefined;
+    if (card0 && output.lineNeeds?.length) card0.lineNeeds = output.lineNeeds;
     // Залежи: разбивка узла, который это здание покрывает (тип шахты с заданными залежами).
     const dep = nodeUsesBuilding(node, id) ? node?.deposits : undefined;
     const card = card0 && dep && resource !== undefined ? { ...card0, deposits: depositLines(dep, data, resource, lang, id) } : card0;
+    const reserve = !!b && (isWaterTreatment(b) || (!!b.typeToken && isWaterMine(b)));
+    const tip = staff.buildingTip(id, reserve);
+    const staffNotes = tip?.notes;
+    if (staffNotes && !reserve && !tip?.machinesOnly && node) staffNotes.unshift(node.exactLoad || b?.kind === "productionLine" ? t.staffByDemand : t.staffFull);
     return {
       ...r,
-      staffTip: staff.buildingTip(id, !!b && (isWaterTreatment(b) || (!!b.typeToken && isWaterMine(b)))),
+      staffTip: tip?.lines,
+      staffNotes,
+      staffBreakdown: staff.buildingBreakdown(id),
       ...(totals.jointRefinery ? { jointRefinery: true } : {}),
-      output: outputCell(id, totals, result, data, lang, opts.vehicles),
+      output,
       ...(pick ? { auto: autoReason(pick, data, lang, resource, labels) } : lineSkipped ? { auto: fill(t.autoDlcSkipped, { dlc: dlcName(t, lineSkipped) }) } : {}),
       // «Без излишков» нет у водоочистной и у линии: обе всегда по загрузке.
       ...(node && b && !isWaterTreatment(b) && b.kind !== "productionLine" ? { exactLoad: node.exactLoad } : {}),
@@ -920,7 +972,8 @@ export function toViewModel(result: ChainResult, data: GameData, lang: Lang, opt
   }, lang, true);
   // Итог — всегда «≥»; ноль печатается числом («≥ 0,00»), а не «—».
   const lower = (text: string): Cell => ({ text: LOWER_BOUND_PREFIX + text, title: t.powerMinNote });
-  const total0: BuildingRow = { ...total00, staffTip: staff.chainTip, totalMW: lower(formatQuantity(industry.maxMW, 2, lang)), totalMWh: lower(formatQuantity(industry.maxMWhPerDay, 1, lang)) };
+  const total0: BuildingRow = { ...total00, staffTip: staff.chainTip, staffBreakdown: staff.chainBreakdown,
+    totalMW: lower(formatQuantity(industry.maxMW, 2, lang)), totalMWh: lower(formatQuantity(industry.maxMWhPerDay, 1, lang)) };
   // Сырьё исключено: электричество сырья в итог не входит. Маркер сноски — в подписи строки «Итого *», не в числах
   // (звёздочка в числовой ячейке не помещалась в колонку); сам «≥» от этого не зависит (S-46, S-31).
   const rawNote = (c: Cell): Cell => ({ text: c.text, title: c.title ? `${c.title}
@@ -1102,11 +1155,14 @@ export function resourceRows(result: ChainResult, data: GameData, lang: Lang, op
     const output = produced.get(r) ?? 0;
     const surplus = sum(result.surplus, r);
     const raw = sum(result.rawInputs, r);
+    const usedOutput = Math.max(0, output - surplus);
     const bar: ResourceBar = {
+      producedText: num(usedOutput),
+      existingText: num(ex?.used ?? 0),
       need: node?.demand ?? 0,
       existing: ex?.used ?? 0,
       raw,
-      produced: Math.max(0, output - surplus),
+      produced: usedOutput,
       imported: sum(imp, r),
       surplus,
       ...(raw > EPS ? { rawText: formatTons(raw, lang) } : {}),
